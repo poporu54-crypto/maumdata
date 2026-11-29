@@ -10,6 +10,7 @@ import { getNtsBatchCompanyStatus, type NtsCompanyStatus } from "@/lib/ntsApi";
 import { getNpsBplcInfo } from "@/lib/npsApi";
 import { findDartCode } from "@/lib/dartMap";
 import { refreshRssFeedSnapshot } from "@/lib/seoFeeds";
+import { submitBizNosToIndexNow, submitUrlsToIndexNow } from "@/lib/indexNow";
 
 const SERVICE_KEY = process.env.DATA_PORTAL_SERVICE_KEY || "";
 const FTC_SERVICE_KEY = process.env.FTC_SERVICE_KEY || SERVICE_KEY;
@@ -568,6 +569,8 @@ export interface DiscoverNewBusinessesReport {
   skippedExistingCount: number;
   skippedInactiveCount: number;
   timedOutEarly: boolean;
+  indexNowSubmittedCount: number;
+  indexNowStatus: number | null;
   samples: Array<{
     source: "corp" | "ftc";
     bNo: string;
@@ -823,9 +826,21 @@ export async function discoverAndStoreNewBusinesses(
     ftcOffsetFromEnd: nextFtcOffset,
   });
 
-  // 신규 기업이 1건 이상 추가되었고 시간 여유가 있으면 RSS 스냅샷을 즉시 갱신해 검색엔진 피드에 반영
-  if (corpDiscoveredCount + ftcDiscoveredCount > 0 && !isOverBudget()) {
+  // 신규 기업이 1건 이상 추가되었고 시간 여유가 있으면 RSS 스냅샷 갱신 + IndexNow 실시간 배치 색인 요청
+  let indexNowSubmittedCount = 0;
+  let indexNowStatus: number | null = null;
+  if (insertedBNosInRun.size > 0 && !isOverBudget()) {
     await withTimeout(refreshRssFeedSnapshot(), 4000, 0).catch(() => {});
+    const urlsToPing = [
+      ...Array.from(insertedBNosInRun).map((bNo) => `/biz/${bNo}`),
+      "/rss.xml",
+    ];
+    const idxRes = await submitUrlsToIndexNow(urlsToPing, {
+      source: "cron_discover_businesses",
+      timeoutMs: 4000,
+    });
+    indexNowSubmittedCount = idxRes.submittedCount;
+    indexNowStatus = idxRes.status;
   }
 
   const finishedAt = new Date().toISOString();
@@ -846,6 +861,8 @@ export async function discoverAndStoreNewBusinesses(
     skippedExistingCount,
     skippedInactiveCount,
     timedOutEarly,
+    indexNowSubmittedCount,
+    indexNowStatus,
     samples,
   };
 
@@ -879,7 +896,7 @@ export async function ingestNewBusinessesFromBulkCheck(
   const targets = candidates.filter((c) => !existingOrInvalid.has(c.bNo));
   if (targets.length === 0) return 0;
 
-  let inserted = 0;
+  const insertedBNos: string[] = [];
   for (const target of targets) {
     try {
       const [corpInfo, ftcInfo]: [CorpBasicOutline | null, FtcMailOrderBusiness | null] =
@@ -918,7 +935,7 @@ export async function ingestNewBusinessesFromBulkCheck(
           konexYn: corpInfo.enpKonexYn === "Y" ? "Y" : "N",
         };
         await saveSingleCorpCandidate(rawCorp, target.nts);
-        inserted++;
+        insertedBNos.push(target.bNo);
       } else if (ftcInfo && cleanStr(ftcInfo.cmpNm)) {
         const rawFtc: RawFtcCandidate = {
           bNo: target.bNo,
@@ -937,7 +954,7 @@ export async function ingestNewBusinessesFromBulkCheck(
           isCorp: isCorporateBizNo(target.bNo),
         };
         await saveSingleFtcCandidate(rawFtc, target.nts);
-        inserted++;
+        insertedBNos.push(target.bNo);
       }
 
       await sleep(150);
@@ -946,5 +963,12 @@ export async function ingestNewBusinessesFromBulkCheck(
     }
   }
 
-  return inserted;
+  if (insertedBNos.length > 0) {
+    await submitBizNosToIndexNow(insertedBNos, {
+      source: "bulk_check_ingest",
+      timeoutMs: 4000,
+    });
+  }
+
+  return insertedBNos.length;
 }

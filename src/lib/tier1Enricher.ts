@@ -8,6 +8,7 @@ import {
   resolveMarketBoard,
 } from "@/lib/directoryConfig";
 import { rebuildAndSaveOverviewSnapshot } from "@/lib/directoryApi";
+import { submitBizNosToIndexNow } from "@/lib/indexNow";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -30,6 +31,8 @@ export interface Tier1EnrichBatchReport {
   npsEnrichedCount: number;
   prunedViewLogsCount: number;
   snapshotsRefreshed: boolean;
+  indexNowSubmittedCount: number;
+  indexNowStatus: number | null;
   samples: Array<{
     bNo: string;
     name: string;
@@ -141,6 +144,7 @@ export async function runSafeTier1EnrichmentBatch(
   let closedMarkedCount = 0;
   let financeEnrichedCount = 0;
   let npsEnrichedCount = 0;
+  const updatedBNosForIndexNow: string[] = [];
   const samples: Tier1EnrichBatchReport["samples"] = [];
 
   // 1. 국세청 단 1회 배치 호출로 전체 후보의 최신 납세상태·과세유형 검증
@@ -180,6 +184,7 @@ export async function runSafeTier1EnrichmentBatch(
         [cand.b_no, newBStt, newBSttCd, newTaxType, newTaxTypeCd]
       );
       closedMarkedCount++;
+      updatedBNosForIndexNow.push(cand.b_no);
       samples.push({
         bNo: cand.b_no,
         name: cand.b_nm,
@@ -350,6 +355,10 @@ export async function runSafeTier1EnrichmentBatch(
       ]
     );
 
+    if (finAdded || npsAdded) {
+      updatedBNosForIndexNow.push(cand.b_no);
+    }
+
     if (samples.length < 15) {
       samples.push({
         bNo: cand.b_no,
@@ -380,6 +389,17 @@ export async function runSafeTier1EnrichmentBatch(
     }
   }
 
+  let indexNowSubmittedCount = 0;
+  let indexNowStatus: number | null = null;
+  if (updatedBNosForIndexNow.length > 0) {
+    const idxRes = await submitBizNosToIndexNow(updatedBNosForIndexNow, {
+      source: "cron_enrich_tier1",
+      timeoutMs: 4000,
+    });
+    indexNowSubmittedCount = idxRes.submittedCount;
+    indexNowStatus = idxRes.status;
+  }
+
   const finishedAt = new Date().toISOString();
   const report: Tier1EnrichBatchReport = {
     startedAt,
@@ -392,6 +412,8 @@ export async function runSafeTier1EnrichmentBatch(
     npsEnrichedCount,
     prunedViewLogsCount,
     snapshotsRefreshed,
+    indexNowSubmittedCount,
+    indexNowStatus,
     samples,
   };
 

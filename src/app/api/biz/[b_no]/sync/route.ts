@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { getLocalBusiness, syncAndCacheBusinessData } from "@/app/biz/[b_no]/utils/dataLoader";
 import { validateBizrNo } from "@/lib/bizValidation";
 import { guardApiRequest } from "@/lib/apiBotGuard";
+import { submitBizNosToIndexNow } from "@/lib/indexNow";
 
 export const dynamic = "force-dynamic";
 
@@ -68,6 +69,21 @@ export async function POST(
     }
 
     console.log(`[Async Sync API] Successfully synced and cached: ${business?.b_nm || cleanBNo}`);
+
+    // DB에 없던 신규 실존 기업(유효 상호명 보유)이 최초 등록된 경우 응답 지연 없이 IndexNow 즉시 색인 요청
+    const validName =
+      business?.b_nm &&
+      business.b_nm !== "상호 정보 없음" &&
+      business.b_nm !== "상호 미등록 사업자" &&
+      business.b_nm !== "불러오는 중...";
+    if (!existingBiz && validName) {
+      after(async () => {
+        await submitBizNosToIndexNow([cleanBNo], {
+          source: "biz_sync_new",
+          timeoutMs: 4000,
+        });
+      });
+    }
 
     return NextResponse.json({
       success: true,
