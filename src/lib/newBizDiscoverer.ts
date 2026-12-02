@@ -648,7 +648,7 @@ export async function discoverAndStoreNewBusinesses(
       // 국세청 단 1회 배치 검증 (최대 50건)
       const ntsBatch = await withTimeout(
         getNtsBatchCompanyStatus(freshCandidates.map((c) => c.bNo)),
-        6000,
+        10000,
         null
       );
       if (!ntsBatch) continue;
@@ -751,7 +751,7 @@ export async function discoverAndStoreNewBusinesses(
 
         const ntsBatch = await withTimeout(
           getNtsBatchCompanyStatus(freshCandidates.map((c) => c.bNo)),
-          6000,
+          10000,
           null
         );
         if (!ntsBatch) continue;

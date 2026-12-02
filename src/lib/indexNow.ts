@@ -1,7 +1,8 @@
 import { query } from "@/lib/db";
 
 const DEFAULT_INDEXNOW_KEY = "acd41360cdad21e591956cb37edb7e50";
-const INDEXNOW_ENDPOINT = "https://api.indexnow.org/IndexNow";
+const INDEXNOW_HUB_ENDPOINT = "https://api.indexnow.org/IndexNow";
+const INDEXNOW_NAVER_ENDPOINT = "https://searchadvisor.naver.com/indexnow";
 const LAST_SUBMIT_SETTING_KEY = "indexnow_last_submit_v1";
 
 const SITE_ORIGIN = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.maumdata.com")
@@ -85,7 +86,10 @@ export interface IndexNowSubmitResult {
   attempted: boolean;
   ok: boolean;
   status: number | null;
+  hubStatus?: number | null;
+  naverStatus?: number | null;
   submittedCount: number;
+  naverSubmittedCount?: number;
   skippedReason?: string;
   error?: string;
 }
@@ -95,7 +99,10 @@ async function recordIndexNowSubmitLog(payload: {
   source: string;
   ok: boolean;
   status: number | null;
+  hubStatus: number | null;
+  naverStatus: number | null;
   submittedCount: number;
+  naverSubmittedCount: number;
   sampleUrls: string[];
   error?: string;
 }): Promise<void> {
@@ -109,11 +116,56 @@ async function recordIndexNowSubmitLog(payload: {
   ).catch((err) => console.warn("[indexNow] Failed to save last submit log:", err));
 }
 
+async function postIndexNowBatch(
+  endpoint: string,
+  batch: string[],
+  timeoutMs: number,
+  label: string
+): Promise<{ status: number | null; accepted: number; error?: string }> {
+  if (batch.length === 0) {
+    return { status: null, accepted: 0 };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        Accept: "application/json, text/plain, */*",
+      },
+      body: JSON.stringify({
+        host: INDEXNOW_HOST,
+        key: INDEXNOW_KEY,
+        keyLocation: INDEXNOW_KEY_LOCATION,
+        urlList: batch,
+      }),
+      cache: "no-store",
+      signal: controller.signal,
+    });
+
+    if (res.status === 200 || res.status === 202) {
+      return { status: res.status, accepted: batch.length };
+    }
+    const errText = await res.text().catch(() => "");
+    const error = `${label} HTTP ${res.status}${errText ? `: ${errText.slice(0, 140)}` : ""}`;
+    console.warn(`[indexNow] Non-success response (${label}):`, error);
+    return { status: res.status, accepted: 0, error };
+  } catch (err: any) {
+    const error = `${label} ${err?.name === "AbortError" ? "timeout" : String(err?.message || err)}`;
+    console.warn(`[indexNow] Submit failed (${label}):`, error);
+    return { status: null, accepted: 0, error };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
- * IndexNow 공식 허브(`https://api.indexnow.org/IndexNow`)로 URL 배치 색인 요청을 전송합니다.
- * - 단일 호출로 Bing, Naver, Yandex, Seznam, Yep 등 모든 참여 검색엔진에 동시 전파됩니다.
+ * IndexNow 공용 허브(`api.indexnow.org`)와 네이버 전용 엔드포인트(`searchadvisor.naver.com/indexnow`)로
+ * URL 배치 색인 요청을 동시 병렬 전송합니다.
+ * - Bing, Naver(직송), Yandex, Seznam, Yep에 지연 없이 즉시 전파됩니다.
+ * - 네이버는 루트(`/`) 단독 전송 시 422를 반환하므로 네이버 배치에서는 하위 콘텐츠 경로만 선별합니다.
  * - 개발 환경(`NODE_ENV !== "production"`)에서는 `force: true`가 아니면 자동 스킵합니다.
- * - 예외를 밖으로 던지지 않으며 5초 타임아웃으로 메인 비즈니스 로직을 보호합니다.
  */
 export async function submitUrlsToIndexNow(
   rawUrls: string[],
@@ -156,65 +208,67 @@ export async function submitUrlsToIndexNow(
 
   // 배치당 최대 500개씩 분할 전송 (IndexNow 상한 10,000개 이내)
   const chunkSize = 500;
-  let lastStatus: number | null = null;
-  let totalAccepted = 0;
-  let lastError: string | undefined;
+  let lastHubStatus: number | null = null;
+  let lastNaverStatus: number | null = null;
+  let hubAccepted = 0;
+  let naverAccepted = 0;
+  const errors: string[] = [];
 
   for (let i = 0; i < urls.length; i += chunkSize) {
     const batch = urls.slice(i, i + chunkSize);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-    try {
-      const res = await fetch(INDEXNOW_ENDPOINT, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json; charset=utf-8",
-          Accept: "application/json, text/plain, */*",
-        },
-        body: JSON.stringify({
-          host: INDEXNOW_HOST,
-          key: INDEXNOW_KEY,
-          keyLocation: INDEXNOW_KEY_LOCATION,
-          urlList: batch,
-        }),
-        cache: "no-store",
-        signal: controller.signal,
-      });
-
-      lastStatus = res.status;
-      if (res.status === 200 || res.status === 202) {
-        totalAccepted += batch.length;
-      } else {
-        const errText = await res.text().catch(() => "");
-        lastError = `HTTP ${res.status}${errText ? `: ${errText.slice(0, 180)}` : ""}`;
-        console.warn(`[indexNow] Non-success response (${source}):`, lastError);
+    // 네이버 IndexNow는 루트(`/`) 단독 전송 시 422를 반환하므로 실제 콘텐츠 경로만 추출
+    const naverBatch = batch.filter((u) => {
+      try {
+        return new URL(u).pathname !== "/";
+      } catch {
+        return false;
       }
-    } catch (err: any) {
-      lastError = err?.name === "AbortError" ? "timeout" : String(err?.message || err);
-      console.warn(`[indexNow] Submit failed (${source}):`, lastError);
-    } finally {
-      clearTimeout(timer);
-    }
+    });
+
+    const [hubRes, naverRes] = await Promise.all([
+      postIndexNowBatch(INDEXNOW_HUB_ENDPOINT, batch, timeoutMs, `hub:${source}`),
+      naverBatch.length > 0
+        ? postIndexNowBatch(INDEXNOW_NAVER_ENDPOINT, naverBatch, timeoutMs, `naver:${source}`)
+        : Promise.resolve({ status: null, accepted: 0, error: undefined }),
+    ]);
+
+    if (hubRes.status !== null) lastHubStatus = hubRes.status;
+    if (naverRes.status !== null) lastNaverStatus = naverRes.status;
+    hubAccepted += hubRes.accepted;
+    naverAccepted += naverRes.accepted;
+    if (hubRes.error) errors.push(hubRes.error);
+    if (naverRes.error) errors.push(naverRes.error);
   }
 
-  const ok = totalAccepted > 0 && !lastError;
+  const primaryAccepted = Math.max(hubAccepted, naverAccepted);
+  const primaryStatus = lastNaverStatus === 200 || lastNaverStatus === 202
+    ? lastNaverStatus
+    : lastHubStatus ?? lastNaverStatus;
+  const ok = hubAccepted > 0 || naverAccepted > 0;
+  const errorSummary = errors.length > 0 ? errors.join(" | ") : undefined;
+
   await recordIndexNowSubmitLog({
     submittedAt: new Date().toISOString(),
     source,
     ok,
-    status: lastStatus,
-    submittedCount: totalAccepted,
+    status: primaryStatus,
+    hubStatus: lastHubStatus,
+    naverStatus: lastNaverStatus,
+    submittedCount: primaryAccepted,
+    naverSubmittedCount: naverAccepted,
     sampleUrls: urls.slice(0, 8),
-    ...(lastError ? { error: lastError } : {}),
+    ...(errorSummary ? { error: errorSummary } : {}),
   });
 
   return {
     attempted: true,
     ok,
-    status: lastStatus,
-    submittedCount: totalAccepted,
-    ...(lastError ? { error: lastError } : {}),
+    status: primaryStatus,
+    hubStatus: lastHubStatus,
+    naverStatus: lastNaverStatus,
+    submittedCount: primaryAccepted,
+    naverSubmittedCount: naverAccepted,
+    ...(errorSummary ? { error: errorSummary } : {}),
   };
 }
 
