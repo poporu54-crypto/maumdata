@@ -12,7 +12,8 @@ export interface PatentInfo {
 }
 
 const ACCESS_KEY = process.env.KIPRIS_ACCESS_KEY || "";
-const API_URL = "http://plus.kipris.or.kr/kipo-api/kipi/patUtiModInfoSearchSevice/getWordSearch"; // KIPRIS Plus getWordSearch API
+const API_URL = "https://plus.kipris.or.kr/kipo-api/kipi/patUtiModInfoSearchSevice/getAdvancedSearch";
+const KIPRIS_TIMEOUT_MS = 5000;
 
 /**
  * KIPRIS XML 응답을 직접 파싱하는 초경량 안전 파서
@@ -24,28 +25,34 @@ function parsePatentXml(xml: string): PatentInfo[] {
 
   while ((match = itemRegex.exec(xml)) !== null) {
     const block = match[1];
-    
+
     const getTagValue = (tag: string) => {
-      const regex = new RegExp(`<${tag}>(.*?)<\/${tag}>`);
+      const regex = new RegExp(`<${tag}>([\\s\\S]*?)<\\/${tag}>`, "i");
       const m = regex.exec(block);
-      return m ? m[1].replace(/<!\[CDATA\[(.*?)\]\]>/g, "$1").trim() : "";
+      return m ? m[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").trim() : "";
     };
 
     const applicationNumber = getTagValue("applicationNumber") || getTagValue("appNo") || "";
+    if (!applicationNumber) continue;
+
     const applicationDateRaw = getTagValue("applicationDate") || getTagValue("appDate") || "";
     const inventionTitle = getTagValue("inventionTitle") || getTagValue("title") || "지식재산권";
     const registerNumber = getTagValue("registerNumber") || getTagValue("regNo") || "";
     const registerDateRaw = getTagValue("registerDate") || getTagValue("regDate") || "";
     const applicantName = getTagValue("applicantName") || getTagValue("applicant") || "";
-    
-    let patentStatus = getTagValue("patentStatus") || getTagValue("status");
+
+    let patentStatus =
+      getTagValue("registerStatus") ||
+      getTagValue("patentStatus") ||
+      getTagValue("status");
     if (!patentStatus) {
       patentStatus = registerNumber ? "등록" : "공개";
     }
 
     const formatDate = (dateStr: string) => {
-      if (!dateStr || dateStr.length !== 8) return dateStr || "-";
-      return `${dateStr.slice(0, 4)}년 ${dateStr.slice(4, 6)}월 ${dateStr.slice(6, 8)}일`;
+      const digits = dateStr.replace(/[^0-9]/g, "");
+      if (digits.length !== 8) return dateStr || "-";
+      return `${digits.slice(0, 4)}년 ${digits.slice(4, 6)}월 ${digits.slice(6, 8)}일`;
     };
 
     list.push({
@@ -67,72 +74,101 @@ function parsePatentXml(xml: string): PatentInfo[] {
  * 회사 이름 정제 함수 (노이즈 단어 제거하여 일치 확률 극대화)
  */
 function sanitizeCorpName(name: string): string {
-  return name
+  return String(name || "")
     .replace(/\(.*?\)/g, "")
-    .replace(/주식회사/g, "")
-    .replace(/\(주\)/g, "")
+    .replace(/（.*?）/g, "")
+    .replace(/주식회사|\(주\)|（주）|㈜|유한회사|\(유\)|합자회사|사단법인|\(사\)|재단법인/g, "")
     .replace(/\s+/g, "")
     .trim()
     .toLowerCase();
 }
 
+function stripCorpSuffixForQuery(name: string): string {
+  return String(name || "")
+    .replace(/\(.*?\)/g, "")
+    .replace(/（.*?）/g, "")
+    .replace(/주식회사|\(주\)|（주）|㈜|유한회사|\(유\)/g, "")
+    .trim();
+}
+
 /**
- * 1. 로컬 DB에서 해당 기업이 보유한 특허/상표 지식재산권을 즉시 조회합니다. (실시간 외부 API 호출 차단)
+ * 단독·공동출원인 정밀 매칭 (동명 부분 문자열 오매칭 차단)
  */
-export async function getPatentsByCompany(companyNm: string, applicantNm: string, bNo?: string): Promise<PatentInfo[]> {
+function isApplicantMatched(applicantNameRaw: string, targetCleanName: string): boolean {
+  if (!applicantNameRaw || targetCleanName.length < 2) return false;
+  const appCleanName = sanitizeCorpName(applicantNameRaw);
+  if (!appCleanName) return false;
+  if (appCleanName === targetCleanName) return true;
+
+  // 1) 공동출원 구분자(|, ,, ;, /, 개행) 및 법인 수식어 경계로 분해하여 개별 출원인 정확 일치 검사
+  const segments = applicantNameRaw
+    .split(/[|,;/\n]+|주식회사|\(주\)|（주）|㈜|유한회사|\(유\)|합자회사|사단법인|\(사\)|재단법인/g)
+    .map((seg) => sanitizeCorpName(seg.replace(/\s*외\s*\d+.*$/, "")))
+    .filter(Boolean);
+  if (segments.some((seg) => seg === targetCleanName)) {
+    return true;
+  }
+
+  // 2) 공백 구분 공동출원인 토큰 검사
+  const spaceTokens = applicantNameRaw
+    .replace(/\(.*?\)/g, " ")
+    .replace(/주식회사|\(주\)|（주）|㈜|유한회사|\(유\)/g, " ")
+    .split(/\s+/)
+    .map((t) => sanitizeCorpName(t))
+    .filter(Boolean);
+  if (spaceTokens.some((tok) => tok === targetCleanName)) {
+    return true;
+  }
+
+  // 3) 부분 포함 허용 시 무관한 계열사/동명 부분 문자열("삼성" -> "삼성전자", "삼성전자" -> "삼성전자서비스") 배제
+  if (appCleanName.includes(targetCleanName)) {
+    const hasJointDelimiter = /[|,;/]|\s+외\s*\d+/.test(applicantNameRaw);
+    const ratio = targetCleanName.length / appCleanName.length;
+    if (hasJointDelimiter || ratio >= 0.75) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * 1. 로컬 DB에서 해당 기업이 보유한 특허/상표 지식재산권을 즉시 조회합니다. (b_no 엄격 조회)
+ */
+export async function getPatentsByCompany(companyNm: string, _applicantNm: string, bNo?: string): Promise<PatentInfo[]> {
   try {
-    const cleanCompanyNm = companyNm.trim();
+    const cleanCompanyNm = (companyNm || "").trim();
     const cleanBNo = (bNo || "").replace(/[^0-9]/g, "");
 
-    if (cleanBNo.length === 10) {
-      const directRes = await query(
-        `SELECT application_number as "applicationNumber",
-                application_date as "applicationDate",
-                invention_title as "inventionTitle",
-                patent_status as "patentStatus",
-                detail_url as "detailUrl"
-         FROM business_patents
-         WHERE b_no = $1
-         ORDER BY application_date DESC
-         LIMIT 5`,
-        [cleanBNo]
-      );
-      if (directRes.rows.length > 0) {
-        return directRes.rows.map((r) => ({
-          applicationNumber: r.applicationNumber || "",
-          applicationDate: r.applicationDate || "",
-          inventionTitle: r.inventionTitle || "지식재산권",
-          applicantName: cleanCompanyNm,
-          patentStatus: r.patentStatus || "등록",
-          detailUrl: r.detailUrl || "",
-        }));
-      }
+    if (cleanBNo.length !== 10) {
+      return [];
     }
 
-    if (!cleanCompanyNm) return [];
-
-    const res = await query(
-      `SELECT p.application_number as "applicationNumber",
-              p.application_date as "applicationDate",
-              p.invention_title as "inventionTitle",
-              p.patent_status as "patentStatus",
-              p.detail_url as "detailUrl",
-              b.b_nm as "applicantName"
-       FROM business_patents p
-       JOIN businesses b ON p.b_no = b.b_no
-       WHERE b.b_nm = $1
-       ORDER BY p.application_date DESC
-       LIMIT 5`,
-      [cleanCompanyNm]
+    const directRes = await query(
+      `SELECT application_number as "applicationNumber",
+              application_date as "applicationDate",
+              invention_title as "inventionTitle",
+              register_number as "registerNumber",
+              register_date as "registerDate",
+              applicant_name as "applicantName",
+              patent_status as "patentStatus",
+              detail_url as "detailUrl"
+       FROM business_patents
+       WHERE b_no = $1
+       ORDER BY application_date DESC
+       LIMIT 10`,
+      [cleanBNo]
     );
 
-    return res.rows.map(r => ({
+    return directRes.rows.map((r) => ({
       applicationNumber: r.applicationNumber || "",
       applicationDate: r.applicationDate || "",
       inventionTitle: r.inventionTitle || "지식재산권",
-      applicantName: r.applicantName || "",
+      registerNumber: r.registerNumber || undefined,
+      registerDate: r.registerDate || undefined,
+      applicantName: r.applicantName || cleanCompanyNm,
       patentStatus: r.patentStatus || "등록",
-      detailUrl: r.detailUrl || ""
+      detailUrl: r.detailUrl || "",
     }));
   } catch (err) {
     console.error("Failed to query business patents from DB:", err);
@@ -141,60 +177,86 @@ export async function getPatentsByCompany(companyNm: string, applicantNm: string
 }
 
 /**
- * 2. 백그라운드에서 KIPRIS API를 호출하여 DB에 특허 정보를 동기화(upsert)합니다.
+ * 2. 백그라운드에서 KIPRIS Plus getAdvancedSearch API를 호출하여 DB에 특허 정보를 동기화(upsert)합니다.
+ * @returns API가 정상 응답하여 동기화 절차가 완료되면 true, 네트워크/인증/XML 오류 시 false
  */
-export async function syncPatentsByCompany(companyNm: string, bNo: string): Promise<void> {
-  const cleanCompanyNm = companyNm.trim();
-  const cleanBNo = bNo.replace(/[^0-9]/g, "");
+export async function syncPatentsByCompany(companyNm: string, bNo: string): Promise<boolean> {
+  const cleanCompanyNm = (companyNm || "").trim();
+  const cleanBNo = (bNo || "").replace(/[^0-9]/g, "");
 
-  if (!cleanCompanyNm || cleanCompanyNm.length < 2 || !cleanBNo) return;
-  const searchCompanyNm = sanitizeCorpName(cleanCompanyNm);
-  const queryExpr = `AP=[${searchCompanyNm}]`;
-  const encodedName = encodeURIComponent(queryExpr);
-  const url = `${API_URL}?word=${encodedName}&ServiceKey=${ACCESS_KEY}&numOfRows=50&pageNo=1`;
+  if (!cleanCompanyNm || cleanCompanyNm.length < 2 || cleanBNo.length !== 10 || !ACCESS_KEY) {
+    return false;
+  }
+
+  const cleanSearchName = stripCorpSuffixForQuery(cleanCompanyNm) || cleanCompanyNm;
+  const targetCleanName = sanitizeCorpName(cleanCompanyNm);
+  if (cleanSearchName.length < 2 || targetCleanName.length < 2) {
+    return false;
+  }
+
+  const url = `${API_URL}?applicant=${encodeURIComponent(cleanSearchName)}&numOfRows=20&pageNo=1&ServiceKey=${ACCESS_KEY}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), KIPRIS_TIMEOUT_MS);
 
   try {
     const response = await fetch(url, {
       method: "GET",
       cache: "no-store",
+      signal: controller.signal,
     });
 
-    if (!response.ok) return;
+    if (!response.ok) return false;
     const text = await response.text();
+    if (!text || (!text.includes("<response>") && !text.includes("<body>"))) {
+      return false;
+    }
+    if (text.includes("<successYN>N</successYN>")) {
+      return false;
+    }
     if (text.includes("<resultCode>") && !text.includes("<resultCode>00</resultCode>")) {
-      return;
+      return false;
     }
 
     const allPatents = parsePatentXml(text);
-    const targetCleanName = sanitizeCorpName(cleanCompanyNm);
-    const filteredPatents = allPatents.filter((item) => {
-      if (!item.applicantName) return false;
-      const appCleanName = sanitizeCorpName(item.applicantName);
-      return appCleanName === targetCleanName;
-    });
+    const filteredPatents = allPatents.filter((item) =>
+      isApplicantMatched(item.applicantName, targetCleanName)
+    );
 
     for (const pat of filteredPatents) {
       await query(
         `INSERT INTO business_patents (
-          b_no, application_number, invention_title, patent_status, application_date, detail_url
-        ) VALUES ($1, $2, $3, $4, $5, $6)
-        ON CONFLICT (b_no, application_number) DO UPDATE SET
-          invention_title = EXCLUDED.invention_title,
-          patent_status = EXCLUDED.patent_status,
+          b_no, application_number, application_date, invention_title,
+          register_number, register_date, applicant_name, patent_status, detail_url
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        ON CONFLICT (application_number) DO UPDATE SET
+          b_no = EXCLUDED.b_no,
           application_date = EXCLUDED.application_date,
+          invention_title = EXCLUDED.invention_title,
+          register_number = COALESCE(NULLIF(EXCLUDED.register_number, ''), business_patents.register_number),
+          register_date = COALESCE(NULLIF(EXCLUDED.register_date, ''), business_patents.register_date),
+          applicant_name = COALESCE(NULLIF(EXCLUDED.applicant_name, ''), business_patents.applicant_name),
+          patent_status = EXCLUDED.patent_status,
           detail_url = EXCLUDED.detail_url`,
         [
-          cleanBNo, 
-          pat.applicationNumber, 
-          pat.inventionTitle, 
-          pat.patentStatus, 
-          pat.applicationDate, 
-          pat.detailUrl || `https://doi.org/10.8080/${pat.applicationNumber.replace(/[^0-9]/g, "")}`
+          cleanBNo,
+          pat.applicationNumber,
+          pat.applicationDate,
+          pat.inventionTitle,
+          pat.registerNumber || null,
+          pat.registerDate || null,
+          pat.applicantName || cleanCompanyNm,
+          pat.patentStatus,
+          pat.detailUrl || `https://doi.org/10.8080/${pat.applicationNumber.replace(/[^0-9]/g, "")}`,
         ]
       );
     }
+
+    return true;
   } catch (err) {
     console.error("Failed to sync patents from KIPRIS API:", err);
+    return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

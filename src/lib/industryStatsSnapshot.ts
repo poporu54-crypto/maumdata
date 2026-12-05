@@ -1,5 +1,16 @@
+import { after } from "next/server";
 import { query } from "./db";
 import { INDUSTRY_HUBS } from "./directoryConfig";
+
+function scheduleBackgroundRefresh(task: () => Promise<unknown>) {
+  try {
+    after(async () => {
+      await task();
+    });
+  } catch {
+    void task();
+  }
+}
 
 export interface IndustryHubStatsBucket {
   slug: string;
@@ -228,11 +239,15 @@ export async function getIndustryStatsSnapshot(): Promise<IndustryStatsSnapshotP
       const updatedMs = row.updated_at ? new Date(row.updated_at).getTime() : 0;
       if (now - updatedMs > SNAPSHOT_STALE_MS && !refreshInFlight) {
         refreshInFlight = true;
-        void rebuildAndSaveIndustryStatsSnapshot()
-          .catch((e) => console.warn("[industryStatsSnapshot] SWR refresh failed:", e))
-          .finally(() => {
+        scheduleBackgroundRefresh(async () => {
+          try {
+            await rebuildAndSaveIndustryStatsSnapshot();
+          } catch (e) {
+            console.warn("[industryStatsSnapshot] SWR refresh failed:", e);
+          } finally {
             refreshInFlight = false;
-          });
+          }
+        });
       }
       return payload;
     }

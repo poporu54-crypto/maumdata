@@ -1,11 +1,13 @@
-import React from "react";
+import React, { cache } from "react";
 import { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { getStoreDataInDong, getDongName } from "@/lib/marketApi";
 import ClientMapWrapper from "@/components/ClientMapWrapper";
 import NearbyDiningMapSection from "@/components/NearbyDiningMapSection";
 import JsonLd from "@/components/JsonLd";
 import { buildStatsDatasetJsonLd } from "@/lib/structuredData";
+import { buildPageMetadata } from "@/lib/seoMetadata";
 
 export const revalidate = 86400;
 
@@ -13,38 +15,75 @@ export async function generateStaticParams() {
   return [];
 }
 
+const loadDongStoreDataCached = cache(async (dongCd: string) => {
+  return getStoreDataInDong(dongCd);
+});
+
+function formatStdrYm(raw?: string): string | null {
+  if (!raw) return null;
+  const digits = raw.replace(/[^0-9]/g, "");
+  if (digits.length >= 6) {
+    return `${digits.slice(0, 4)}년 ${digits.slice(4, 6)}월 기준`;
+  }
+  const trimmed = raw.trim();
+  return trimmed || null;
+}
+
 interface PageProps {
   params: Promise<{ dongCd: string }>;
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const resolvedParams = await params;
-  const dongInfo = getDongName(resolvedParams.dongCd);
-  const canonicalPath = `/stats/market-area/${resolvedParams.dongCd}`;
-  
-  return {
-    title: `${dongInfo.fullName} 업종별 실시간 상권 분석 리포트 | 마음데이타`,
-    description: `${dongInfo.fullName} 지역의 실시간 상가 점포 현황, 업종별 점유 비율, 대표 카페 및 한식집 분포 빅데이터 리포트입니다.`,
-    alternates: {
-      canonical: canonicalPath,
-    },
-    openGraph: {
-      title: `${dongInfo.fullName} 업종별 실시간 상권 분석 리포트 | 마음데이타`,
-      description: `${dongInfo.fullName} 지역의 실시간 상가 점포 현황, 업종별 점유 비율, 대표 카페 및 한식집 분포 빅데이터 리포트입니다.`,
-      url: `https://www.maumdata.com${canonicalPath}`,
-      type: "website",
-    },
-  };
+  const { dongCd } = await params;
+  const cleanDongCd = (dongCd || "").trim();
+  const canonicalPath = `/stats/market-area/${cleanDongCd}`;
+
+  if (!/^\d{8,10}$/.test(cleanDongCd)) {
+    return buildPageMetadata({
+      title: "상권 정보를 찾을 수 없습니다",
+      description: "유효하지 않은 행정동 코드입니다. 전국 상권 분석 메인 허브에서 행정동을 선택해 주세요.",
+      path: canonicalPath,
+      robots: { index: false, follow: false },
+    });
+  }
+
+  const { totalCount } = await loadDongStoreDataCached(cleanDongCd);
+  if (totalCount === 0) {
+    return buildPageMetadata({
+      title: "상권 정보를 찾을 수 없습니다",
+      description: "요청하신 행정동의 상가 점포 데이터가 존재하지 않습니다.",
+      path: canonicalPath,
+      robots: { index: false, follow: false },
+    });
+  }
+
+  const dongInfo = getDongName(cleanDongCd);
+
+  return buildPageMetadata({
+    title: `${dongInfo.fullName} 업종별 실시간 상권 분석 리포트`,
+    description: `${dongInfo.fullName} 지역의 실시간 상가 점포 현황(${totalCount.toLocaleString("ko-KR")}개소), 업종별 점유 비율, 대표 카페 및 한식집 분포 빅데이터 리포트입니다.`,
+    path: canonicalPath,
+  });
 }
 
 export default async function MarketAreaPage({ params }: PageProps) {
-  const resolvedParams = await params;
-  const dongCd = resolvedParams.dongCd;
+  const { dongCd: rawDongCd } = await params;
+  const dongCd = (rawDongCd || "").trim();
+
+  if (!/^\d{8,10}$/.test(dongCd)) {
+    notFound();
+  }
+
   const dongInfo = getDongName(dongCd);
 
-  // 1. 실시간 동별 상가 정보 수집
-  const { stores: storeList, totalCount } = await getStoreDataInDong(dongCd);
+  // 1. 실시간 동별 상가 정보 수집 (React.cache로 generateMetadata와 1회 단일화)
+  const { stores: storeList, totalCount, stdrYm } = await loadDongStoreDataCached(dongCd);
+  if (totalCount === 0) {
+    notFound();
+  }
+
   const sampleCount = storeList.length;
+  const stdrYmLabel = formatStdrYm(stdrYm);
 
   // 2. 지도 마커용 데이터 매핑
   const mapMarkers = storeList.map((store) => ({
@@ -135,7 +174,7 @@ export default async function MarketAreaPage({ params }: PageProps) {
 
         {/* 타이틀 헤더 */}
         <div style={{ marginBottom: "32px" }}>
-          <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", marginBottom: "8px" }}>
+          <div style={{ display: "inline-flex", alignItems: "center", flexWrap: "wrap", gap: "6px", marginBottom: "8px" }}>
             <span style={{
               backgroundColor: "var(--color-primary-light)",
               color: "var(--color-primary)",
@@ -147,7 +186,7 @@ export default async function MarketAreaPage({ params }: PageProps) {
               실시간 상권 분석
             </span>
             <span style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", fontWeight: 500 }}>
-              공공데이터포털 연동
+              소상공인시장진흥공단 공식 연동{stdrYmLabel ? ` · ${stdrYmLabel}` : ""}
             </span>
           </div>
           <h1 style={{
@@ -174,10 +213,22 @@ export default async function MarketAreaPage({ params }: PageProps) {
           flexDirection: "column",
           gap: "16px"
         }}>
-          <div>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
             <span style={{ fontSize: "0.9rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
               {dongInfo.dong} 점포 가동 밀도
             </span>
+            {stdrYmLabel && (
+              <span style={{
+                fontSize: "0.78rem",
+                fontWeight: 700,
+                color: "var(--color-primary)",
+                backgroundColor: "var(--color-primary-light)",
+                padding: "3px 10px",
+                borderRadius: "999px"
+              }}>
+                공식 기준월: {stdrYmLabel}
+              </span>
+            )}
           </div>
           <div style={{ display: "flex", alignItems: "baseline", gap: "12px" }}>
             <span style={{ fontSize: "2.8rem", fontWeight: 800, color: "var(--color-text-main)" }}>

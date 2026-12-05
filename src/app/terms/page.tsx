@@ -1,21 +1,14 @@
 import React from "react";
 import { Metadata } from "next";
+import { buildPageMetadata } from "@/lib/seoMetadata";
 
 export const revalidate = 86400;
 
-export const metadata: Metadata = {
-  title: "이용약관 | 마음데이타",
+export const metadata: Metadata = buildPageMetadata({
+  title: "이용약관",
   description: "지윤 주식회사가 제공하는 마음데이타(MaumData) 서비스 이용약관입니다.",
-  alternates: {
-    canonical: "/terms",
-  },
-  openGraph: {
-    title: "이용약관 | 마음데이타",
-    description: "지윤 주식회사가 제공하는 마음데이타(MaumData) 서비스 이용약관입니다.",
-    url: "https://www.maumdata.com/terms",
-    type: "website",
-  },
-};
+  path: "/terms",
+});
 
 export default function TermsPage() {
   return (

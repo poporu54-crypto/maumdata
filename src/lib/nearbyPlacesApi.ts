@@ -51,6 +51,13 @@ const EXCLUDED_KEYWORDS = [
   "한솥",
   "피자헛",
   "도미노피자",
+  "만화방",
+  "벌툰",
+  "놀숲",
+  "심심푸리",
+  "코믹스",
+  "보드게임",
+  "PC방",
 ];
 
 function isExcludedPlace(name: string): boolean {
@@ -134,6 +141,21 @@ function extractSubCategoryLabel(categoryName: string, spotType: "restaurant" | 
 }
 
 const KAKAO_REVALIDATE_SEC = 604800; // 7일 캐시 (동일 주소 카카오 로컬 API 반복 호출 7배 절감)
+const KAKAO_FETCH_TIMEOUT_MS = 4500;
+
+async function fetchKakaoWithTimeout(url: string, apiKey: string): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), KAKAO_FETCH_TIMEOUT_MS);
+  try {
+    return await fetch(url, {
+      headers: { Authorization: `KakaoAK ${apiKey}` },
+      cache: "no-store",
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 async function fetchNearbyDiningUncached(
   normalizedQuery: string,
@@ -144,132 +166,121 @@ async function fetchNearbyDiningUncached(
     return null;
   }
 
-  try {
-    // 1. 도로명/행정동 주소 → 위경도 변환 (카카오 로컬 주소 검색, 없을 시 키워드 검색 폴백)
-    let centerLat: number | null = null;
-    let centerLng: number | null = null;
+  // 1. 도로명/행정동 주소 → 위경도 변환 (카카오 로컬 주소 검색, 없을 시 키워드 검색 폴백)
+  // 일시적 네트워크/HTTP 오류 시 throw하여 unstable_cache가 실패(null)를 7일간 캐시하지 않도록 차단
+  let centerLat: number | null = null;
+  let centerLng: number | null = null;
 
-    const addrRes = await fetch(
-      `https://dapi.kakao.com/v2/local/search/address.json?query=${encodeURIComponent(normalizedQuery)}&size=1`,
-      {
-        headers: { Authorization: `KakaoAK ${apiKey}` },
-        next: { revalidate: KAKAO_REVALIDATE_SEC },
-      }
+  const addrRes = await fetchKakaoWithTimeout(
+    `https://dapi.kakao.com/v2/local/search/address.json?query=${encodeURIComponent(normalizedQuery)}&size=1`,
+    apiKey
+  );
+  if (!addrRes.ok) {
+    throw new Error(`Kakao address search HTTP ${addrRes.status}`);
+  }
+  const addrJson = await addrRes.json();
+  const firstAddr = addrJson?.documents?.[0];
+  if (firstAddr?.x && firstAddr?.y) {
+    centerLng = parseFloat(firstAddr.x);
+    centerLat = parseFloat(firstAddr.y);
+  }
+
+  if (centerLat === null || centerLng === null) {
+    const kwRes = await fetchKakaoWithTimeout(
+      `https://dapi.kakao.com/v2/local/search/keyword.json?query=${encodeURIComponent(normalizedQuery)}&size=1`,
+      apiKey
     );
-
-    if (addrRes.ok) {
-      const addrJson = await addrRes.json();
-      const first = addrJson?.documents?.[0];
-      if (first?.x && first?.y) {
-        centerLng = parseFloat(first.x);
-        centerLat = parseFloat(first.y);
-      }
+    if (!kwRes.ok) {
+      throw new Error(`Kakao keyword search HTTP ${kwRes.status}`);
     }
-
-    if (centerLat === null || centerLng === null) {
-      const kwRes = await fetch(
-        `https://dapi.kakao.com/v2/local/search/keyword.json?query=${encodeURIComponent(normalizedQuery)}&size=1`,
-        {
-          headers: { Authorization: `KakaoAK ${apiKey}` },
-          next: { revalidate: KAKAO_REVALIDATE_SEC },
-        }
-      );
-      if (kwRes.ok) {
-        const kwJson = await kwRes.json();
-        const first = kwJson?.documents?.[0];
-        if (first?.x && first?.y) {
-          centerLng = parseFloat(first.x);
-          centerLat = parseFloat(first.y);
-        }
-      }
+    const kwJson = await kwRes.json();
+    const firstKw = kwJson?.documents?.[0];
+    if (firstKw?.x && firstKw?.y) {
+      centerLng = parseFloat(firstKw.x);
+      centerLat = parseFloat(firstKw.y);
     }
+  }
 
-    if (
-      centerLat === null ||
-      centerLng === null ||
-      !Number.isFinite(centerLat) ||
-      !Number.isFinite(centerLng)
-    ) {
-      return null;
-    }
-
-    // 2. 반경 내 실제 영업 음식점(FD6) & 미팅하기 좋은 카페(CE7) 병렬 조회
-    const [foodRes, cafeRes] = await Promise.all([
-      fetch(
-        `https://dapi.kakao.com/v2/local/search/category.json?category_group_code=FD6&x=${centerLng}&y=${centerLat}&radius=${radiusMeters}&size=12&sort=accuracy`,
-        {
-          headers: { Authorization: `KakaoAK ${apiKey}` },
-          next: { revalidate: KAKAO_REVALIDATE_SEC },
-        }
-      ),
-      fetch(
-        `https://dapi.kakao.com/v2/local/search/category.json?category_group_code=CE7&x=${centerLng}&y=${centerLat}&radius=${radiusMeters}&size=8&sort=accuracy`,
-        {
-          headers: { Authorization: `KakaoAK ${apiKey}` },
-          next: { revalidate: KAKAO_REVALIDATE_SEC },
-        }
-      ),
-    ]);
-
-    const foodDocs: any[] = foodRes.ok ? (await foodRes.json())?.documents || [] : [];
-    const cafeDocs: any[] = cafeRes.ok ? (await cafeRes.json())?.documents || [] : [];
-
-    const parseDocs = (docs: any[], spotType: "restaurant" | "cafe", cap: number): NearbyKakaoPlace[] => {
-      const list: NearbyKakaoPlace[] = [];
-      for (const d of docs) {
-        if (list.length >= cap) break;
-        const name = String(d.place_name || "").trim();
-        if (!name || isExcludedPlace(name)) continue;
-
-        const lat = parseFloat(d.y);
-        const lng = parseFloat(d.x);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-
-        const dist = Math.max(20, parseInt(d.distance || "150", 10) || 150);
-        const addr = String(d.road_address_name || d.address_name || "").trim();
-        const kakaoUrl = String(d.place_url || "").replace(/^http:\/\//i, "https://");
-        const naverQuery = `${addr.split(" ").slice(0, 2).join(" ")} ${name}`.trim();
-
-        list.push({
-          id: String(d.id),
-          name,
-          spotType,
-          categoryLabel: extractSubCategoryLabel(String(d.category_name || ""), spotType),
-          address: addr,
-          phone: d.phone ? String(d.phone).trim() : null,
-          lat,
-          lng,
-          distanceMeters: dist,
-          walkMinutes: Math.max(1, Math.round(dist / 75)),
-          kakaoMapUrl:
-            kakaoUrl ||
-            `https://map.kakao.com/link/map/${encodeURIComponent(name)},${lat},${lng}`,
-          naverMapUrl: `https://map.naver.com/p/search/${encodeURIComponent(naverQuery)}`,
-        });
-      }
-      return list;
-    };
-
-    const foods = parseDocs(foodDocs, "restaurant", 6);
-    const cafes = parseDocs(cafeDocs, "cafe", 2);
-    const combined = [...foods, ...cafes].sort((a, b) => a.distanceMeters - b.distanceMeters);
-
-    // 가짜/폴백 데이터 금지 원칙: 실제 조회 결과가 없으면 null 반환
-    if (combined.length === 0) {
-      return null;
-    }
-
-    return {
-      centerLat,
-      centerLng,
-      normalizedAddress: normalizedQuery,
-      places: combined,
-      staychartLink: resolveStayChartSynergyLink(normalizedQuery),
-    };
-  } catch (err) {
-    console.warn("[NearbyPlacesApi] Kakao Local lookup failed:", err);
+  if (
+    centerLat === null ||
+    centerLng === null ||
+    !Number.isFinite(centerLat) ||
+    !Number.isFinite(centerLng)
+  ) {
     return null;
   }
+
+  // 2. 반경 내 실제 영업 음식점(FD6) & 미팅하기 좋은 카페(CE7) 병렬 조회
+  const [foodRes, cafeRes] = await Promise.all([
+    fetchKakaoWithTimeout(
+      `https://dapi.kakao.com/v2/local/search/category.json?category_group_code=FD6&x=${centerLng}&y=${centerLat}&radius=${radiusMeters}&size=12&sort=accuracy`,
+      apiKey
+    ),
+    fetchKakaoWithTimeout(
+      `https://dapi.kakao.com/v2/local/search/category.json?category_group_code=CE7&x=${centerLng}&y=${centerLat}&radius=${radiusMeters}&size=8&sort=accuracy`,
+      apiKey
+    ),
+  ]);
+
+  if (!foodRes.ok && !cafeRes.ok) {
+    throw new Error(`Kakao category search HTTP ${foodRes.status}/${cafeRes.status}`);
+  }
+
+  const foodDocs: any[] = foodRes.ok ? (await foodRes.json())?.documents || [] : [];
+  const cafeDocs: any[] = cafeRes.ok ? (await cafeRes.json())?.documents || [] : [];
+
+  const parseDocs = (docs: any[], spotType: "restaurant" | "cafe", cap: number): NearbyKakaoPlace[] => {
+    const list: NearbyKakaoPlace[] = [];
+    for (const d of docs) {
+      if (list.length >= cap) break;
+      const name = String(d.place_name || "").trim();
+      if (!name || isExcludedPlace(name)) continue;
+
+      const lat = parseFloat(d.y);
+      const lng = parseFloat(d.x);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+
+      const dist = Math.max(20, parseInt(d.distance || "150", 10) || 150);
+      const addr = String(d.road_address_name || d.address_name || "").trim();
+      const kakaoUrl = String(d.place_url || "").replace(/^http:\/\//i, "https://");
+      const naverQuery = `${addr.split(" ").slice(0, 2).join(" ")} ${name}`.trim();
+
+      list.push({
+        id: String(d.id),
+        name,
+        spotType,
+        categoryLabel: extractSubCategoryLabel(String(d.category_name || ""), spotType),
+        address: addr,
+        phone: d.phone ? String(d.phone).trim() : null,
+        lat,
+        lng,
+        distanceMeters: dist,
+        walkMinutes: Math.max(1, Math.round(dist / 75)),
+        kakaoMapUrl:
+          kakaoUrl ||
+          `https://map.kakao.com/link/map/${encodeURIComponent(name)},${lat},${lng}`,
+        naverMapUrl: `https://map.naver.com/p/search/${encodeURIComponent(naverQuery)}`,
+      });
+    }
+    return list;
+  };
+
+  const foods = parseDocs(foodDocs, "restaurant", 6);
+  const cafes = parseDocs(cafeDocs, "cafe", 2);
+  const combined = [...foods, ...cafes].sort((a, b) => a.distanceMeters - b.distanceMeters);
+
+  // 가짜/폴백 데이터 금지 원칙: 실제 조회 결과가 없으면 null 반환
+  if (combined.length === 0) {
+    return null;
+  }
+
+  return {
+    centerLat,
+    centerLng,
+    normalizedAddress: normalizedQuery,
+    places: combined,
+    staychartLink: resolveStayChartSynergyLink(normalizedQuery),
+  };
 }
 
 export async function getCachedNearbyDiningByAddress(
@@ -281,9 +292,14 @@ export async function getCachedNearbyDiningByAddress(
 
   const cachedFn = unstable_cache(
     () => fetchNearbyDiningUncached(normalized, radiusMeters),
-    ["maumdata-nearby-dining:v1", normalized, String(radiusMeters)],
+    ["maumdata-nearby-dining:v2", normalized, String(radiusMeters)],
     { revalidate: KAKAO_REVALIDATE_SEC }
   );
 
-  return cachedFn();
+  try {
+    return await cachedFn();
+  } catch (err) {
+    console.warn("[NearbyPlacesApi] Transient Kakao lookup failed (not cached):", err);
+    return null;
+  }
 }

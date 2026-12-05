@@ -1,8 +1,9 @@
 import { cache } from "react";
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { getNtsCompanyStatus, NtsCompanyStatus } from "@/lib/ntsApi";
 import { getCorpBasicOutline, getCorpFinanceInfo } from "@/lib/corpApi";
-import { getNpsBplcInfo } from "@/lib/npsApi";
+import { getNpsBplcInfoDetailed } from "@/lib/npsApi";
 import { getFtcMailOrderInfo } from "@/lib/ftcApi";
 import { syncRecentBidsByCompany } from "@/lib/procurementApi";
 import { syncPatentsByCompany } from "@/lib/patentApi";
@@ -189,6 +190,30 @@ interface UnifiedBusinessResult {
 }
 
 const healingInProgress = new Set<string>();
+const detailSyncInProgress = new Set<string>();
+const STALE_DETAIL_SYNC_DAYS = 60;
+
+function isStaleSync(lastSync: unknown, days = STALE_DETAIL_SYNC_DAYS): boolean {
+  if (!lastSync) return true;
+  const ms = new Date(lastSync as string | number | Date).getTime();
+  if (Number.isNaN(ms)) return true;
+  return Date.now() - ms > days * 24 * 60 * 60 * 1000;
+}
+
+function scheduleBackgroundWork(fn: () => Promise<void>): void {
+  const safeRun = async () => {
+    try {
+      await fn();
+    } catch (err) {
+      console.error("[Background Detail Sync Error]", err);
+    }
+  };
+  try {
+    after(safeRun);
+  } catch {
+    void safeRun();
+  }
+}
 
 /**
  * 단일 SSR 렌더링 패스 내에서 generateMetadata()와 BusinessDetailPage()가
@@ -236,15 +261,19 @@ const loadUnifiedBusinessCached = cache(async (cleanBNo: string, isPrefetch: boo
       if (needsBackgroundHeal && !healingInProgress.has(cleanBNo)) {
         healingInProgress.add(cleanBNo);
         console.log(`[Self-Healing Sync - Async] Scheduling background refresh for ${localBiz.b_nm} (${cleanBNo})`);
-        syncAndCacheBusinessData(cleanBNo)
-          .catch((healErr) => console.error("[Self-Healing Sync Failed]", healErr))
-          .finally(() => {
+        scheduleBackgroundWork(async () => {
+          try {
+            await syncAndCacheBusinessData(cleanBNo);
+          } catch (healErr) {
+            console.error("[Self-Healing Sync Failed]", healErr);
+          } finally {
             healingInProgress.delete(cleanBNo);
-          });
+          }
+        });
       }
 
-      let dartCode = localBiz.dart_code || "";
-      let dartLastSync = localBiz.dartLastSyncAt ?? (localBiz as any).dart_last_sync_at;
+      const dartCode = localBiz.dart_code || "";
+      const dartLastSync = localBiz.dartLastSyncAt ?? (localBiz as any).dart_last_sync_at;
       const patentsLastSync = localBiz.patentsLastSyncAt ?? (localBiz as any).patents_last_sync_at;
       const bidsLastSync = localBiz.bidsLastSyncAt ?? (localBiz as any).bids_last_sync_at;
 
@@ -255,64 +284,90 @@ const loadUnifiedBusinessCached = cache(async (cleanBNo: string, isPrefetch: boo
         stockCode = stockMatch[1];
       }
 
-      // 개인사업자(법인번호 corp_no가 없거나 유효하지 않음)는 DART 매핑 대상에서 완전히 제외
-      const hasCorpNo = localBiz.corp_no && localBiz.corp_no.replace(/[^0-9]/g, "").length === 13;
+      // 개인사업자(법인번호 corp_no 및 crno 모두 유효하지 않음)는 DART 매핑 대상에서 제외
+      const cleanCorpNo = (localBiz.corp_no || "").replace(/[^0-9]/g, "");
+      const cleanCrno = (localBiz.crno || "").replace(/[^0-9]/g, "");
+      const hasCorpNo =
+        (cleanCorpNo.length === 13 && !/^0+$/.test(cleanCorpNo)) ||
+        (cleanCrno.length === 13 && !/^0+$/.test(cleanCrno));
 
-      if (hasValidCompanyName && (hasCorpNo || stockCode) && !dartLastSync) {
-        findDartCode(localBiz.b_nm, stockCode)
-          .then(async (correctDartCode) => {
-            if (correctDartCode && correctDartCode !== dartCode) {
-              console.log(`[DART Self-Healing] Correcting DART code for ${localBiz.b_nm}: ${dartCode} -> ${correctDartCode}`);
+      const needsDartSync = isStaleSync(dartLastSync, STALE_DETAIL_SYNC_DAYS);
+      const dartSyncKey = `dart:${cleanBNo}`;
+      if (hasValidCompanyName && (hasCorpNo || stockCode) && needsDartSync && !detailSyncInProgress.has(dartSyncKey)) {
+        detailSyncInProgress.add(dartSyncKey);
+        scheduleBackgroundWork(async () => {
+          try {
+            let resolvedDartCode = dartCode;
+            const correctDartCode = await findDartCode(localBiz.b_nm, stockCode);
+            if (correctDartCode && correctDartCode !== resolvedDartCode) {
+              console.log(`[DART Self-Healing] Correcting DART code for ${localBiz.b_nm}: ${resolvedDartCode} -> ${correctDartCode}`);
               await query(
-                "UPDATE businesses SET dart_code = $1, dart_last_sync_at = NULL WHERE b_no = $2", 
+                "UPDATE businesses SET dart_code = $1, dart_last_sync_at = NULL WHERE b_no = $2",
                 [correctDartCode, cleanBNo]
               );
-              dartCode = correctDartCode;
-              dartLastSync = null;
+              resolvedDartCode = correctDartCode;
             }
 
-            if (dartCode && !dartLastSync) {
-              console.log(`[Background Detail Sync] Syncing DART disclosures for ${localBiz.b_nm} (${cleanBNo}) with code ${dartCode}`);
-              syncDisclosuresByCompany(cleanBNo, dartCode)
-                .then(() => {
-                  query("UPDATE businesses SET dart_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1", [cleanBNo])
-                    .catch(err => console.error("Failed to update dart_last_sync_at:", err));
-                })
-                .catch(err => console.error("Background DART sync failed:", err));
-            } else if (!dartCode && !dartLastSync) {
+            if (resolvedDartCode) {
+              console.log(`[Background Detail Sync] Syncing DART disclosures for ${localBiz.b_nm} (${cleanBNo}) with code ${resolvedDartCode}`);
+              const synced = await syncDisclosuresByCompany(cleanBNo, resolvedDartCode);
+              if (synced) {
+                await query("UPDATE businesses SET dart_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1", [cleanBNo]);
+              }
+            } else {
               // 비외감 일반 법인이 DART 미대상임이 확인되면 동기화 시각을 기록하여 매 클릭 반복 조회를 차단
-              query("UPDATE businesses SET dart_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1", [cleanBNo])
-                .catch(err => console.error("Failed to mark non-DART sync timestamp:", err));
+              await query("UPDATE businesses SET dart_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1", [cleanBNo]);
             }
-          })
-          .catch(err => console.error("[DART Self-Healing Check failed]", err));
+          } catch (err) {
+            console.error("[DART Self-Healing / Sync failed]", err);
+          } finally {
+            detailSyncInProgress.delete(dartSyncKey);
+          }
+        });
       } else if (!hasCorpNo && !stockCode) {
-        // 법인번호가 없는 개인사업자의 경우, 혹시 DART 코드가 잘못 들어가 있다면 NULL로 제거 (자가 치유 보완)
+        // 법인번호(corp_no/crno)가 모두 없는 개인사업자에 DART 코드가 잘못 들어가 있다면 NULL로 제거
         if (dartCode) {
-          console.log(`[DART Self-Healing] Removing invalid DART code for individual business ${localBiz.b_nm}: ${dartCode}`);
-          query("UPDATE businesses SET dart_code = NULL, dart_last_sync_at = NULL WHERE b_no = $1", [cleanBNo])
-            .catch(err => console.error("Failed to clean up invalid DART code:", err));
+          scheduleBackgroundWork(async () => {
+            console.log(`[DART Self-Healing] Removing invalid DART code for individual business ${localBiz.b_nm}: ${dartCode}`);
+            await query("UPDATE businesses SET dart_code = NULL, dart_last_sync_at = NULL WHERE b_no = $1", [cleanBNo]);
+          });
         }
       }
 
-      if (hasValidCompanyName && !bidsLastSync) {
-        console.log(`[Background Detail Sync] Syncing recent bids for ${localBiz.b_nm} (${cleanBNo})`);
-        syncRecentBidsByCompany(localBiz.b_nm, cleanBNo)
-          .then(() => {
-            query("UPDATE businesses SET bids_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1", [cleanBNo])
-              .catch(err => console.error("Failed to update bids_last_sync_at:", err));
-          })
-          .catch(err => console.error("Background Bids sync failed:", err));
+      const bidsSyncKey = `bids:${cleanBNo}`;
+      if (hasValidCompanyName && isStaleSync(bidsLastSync, STALE_DETAIL_SYNC_DAYS) && !detailSyncInProgress.has(bidsSyncKey)) {
+        detailSyncInProgress.add(bidsSyncKey);
+        scheduleBackgroundWork(async () => {
+          try {
+            console.log(`[Background Detail Sync] Syncing recent bids for ${localBiz.b_nm} (${cleanBNo})`);
+            const synced = await syncRecentBidsByCompany(localBiz.b_nm, cleanBNo);
+            if (synced) {
+              await query("UPDATE businesses SET bids_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1", [cleanBNo]);
+            }
+          } catch (err) {
+            console.error("Background Bids sync failed:", err);
+          } finally {
+            detailSyncInProgress.delete(bidsSyncKey);
+          }
+        });
       }
 
-      if (hasValidCompanyName && !patentsLastSync) {
-        console.log(`[Background Detail Sync] Syncing patents for ${localBiz.b_nm} (${cleanBNo})`);
-        syncPatentsByCompany(localBiz.b_nm, cleanBNo)
-          .then(() => {
-            query("UPDATE businesses SET patents_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1", [cleanBNo])
-              .catch(err => console.error("Failed to update patents_last_sync_at:", err));
-          })
-          .catch(err => console.error("Background Patents sync failed:", err));
+      const patentsSyncKey = `patents:${cleanBNo}`;
+      if (hasValidCompanyName && isStaleSync(patentsLastSync, STALE_DETAIL_SYNC_DAYS) && !detailSyncInProgress.has(patentsSyncKey)) {
+        detailSyncInProgress.add(patentsSyncKey);
+        scheduleBackgroundWork(async () => {
+          try {
+            console.log(`[Background Detail Sync] Syncing patents for ${localBiz.b_nm} (${cleanBNo})`);
+            const synced = await syncPatentsByCompany(localBiz.b_nm, cleanBNo);
+            if (synced) {
+              await query("UPDATE businesses SET patents_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1", [cleanBNo]);
+            }
+          } catch (err) {
+            console.error("Background Patents sync failed:", err);
+          } finally {
+            detailSyncInProgress.delete(patentsSyncKey);
+          }
+        });
       }
     }
 
@@ -442,9 +497,17 @@ export async function syncAndCacheBusinessData(bNo: string): Promise<{
 }> {
   const cleanBNo = bNo.replace(/[^0-9]/g, "");
 
-  // 1. 국세청 실시간 조회
+  // 1. 국세청 실시간 조회 (일시적 네트워크 장애 시 블랙리스트 등록 절대 금지)
   const apiStatus = await getNtsCompanyStatus(cleanBNo);
-  const isInvalid = !apiStatus || apiStatus.tax_type === "국세청에 등록되지 않은 사업자등록번호입니다";
+  if (!apiStatus) {
+    console.warn(`[Sync] Transient NTS lookup failure for ${cleanBNo}; skipping blacklist.`);
+    const existingLocal = await getLocalBusiness(cleanBNo);
+    return { apiStatus: null, business: existingLocal, isInvalid: false };
+  }
+
+  const isInvalid =
+    apiStatus.b_stt_cd === "" ||
+    Boolean(apiStatus.tax_type?.includes("등록되지 않은"));
 
   if (isInvalid) {
     try {
@@ -463,14 +526,23 @@ export async function syncAndCacheBusinessData(bNo: string): Promise<{
   const [basicInfo, ftcInfo] = await Promise.all([basicInfoPromise, ftcInfoPromise]);
   
   let business: BusinessData | null = null;
+  let npsSyncSucceeded = false;
   const localBizVal = await getBusinessByBNo(cleanBNo);
+
+  const resolvedBStt = apiStatus.b_stt || "계속사업자";
+  const resolvedBSttCd = apiStatus.b_stt_cd || "01";
+  const resolvedCloseDate = apiStatus.end_dt || ftcInfo?.closeDate || localBizVal?.closeDate || "";
 
   if (basicInfo) {
     const financeDetailPromise = getCorpFinanceInfo(basicInfo.crno);
-    const npsInfoPromise = getNpsBplcInfo(cleanBNo, basicInfo.corpNm);
-    const [financeDetail, npsInfo] = await Promise.all([financeDetailPromise, npsInfoPromise]);
+    const npsInfoPromise = getNpsBplcInfoDetailed(cleanBNo, basicInfo.corpNm);
+    const [financeDetail, npsRes] = await Promise.all([financeDetailPromise, npsInfoPromise]);
+    npsSyncSucceeded = npsRes.ok;
+    const npsInfo = npsRes.data;
     
-    let dartCode = localBizVal?.dart_code || "";
+    let dartCode =
+      localBizVal?.dart_code ||
+      (basicInfo.fssCorpUnqNo && /^\d{8}$/.test(basicInfo.fssCorpUnqNo) ? basicInfo.fssCorpUnqNo : "");
     if (!dartCode) {
       let stockCode = "";
       const listingStatus = localBizVal?.listing_status || "";
@@ -510,9 +582,21 @@ export async function syncAndCacheBusinessData(bNo: string): Promise<{
 
     const validExistingSector =
       localBizVal?.b_sector &&
-      !["기타 서비스업", "기타 제조업/금융업", "상장 법인", "미등록 업종", "-", ""].includes(localBizVal.b_sector)
+      !["기타 서비스업", "기타 제조업/금융업", "상장 법인", "미등록 업종", "법인 사업장", "-", ""].includes(localBizVal.b_sector)
         ? localBizVal.b_sector
         : "";
+
+    const derivedListingStatus =
+      localBizVal?.listing_status ||
+      (basicInfo.enpKoseYn === "Y"
+        ? "유가"
+        : basicInfo.enpKosdaqYn === "Y"
+          ? "코스닥"
+          : basicInfo.enpKonexYn === "Y"
+            ? "코넥스"
+            : scale.includes("대기업")
+              ? "코스피 상장"
+              : "비상장");
 
     business = {
       b_no: cleanBNo,
@@ -529,7 +613,7 @@ export async function syncAndCacheBusinessData(bNo: string): Promise<{
       industry_rank,
       dataSource: "public",
       is_sme: scale,
-      listing_status: localBizVal?.listing_status || (scale.includes("대기업") ? "코스피 상장" : "비상장"),
+      listing_status: derivedListingStatus,
       homepage: basicInfo.enpHpaddr || ftcInfo?.wbsitAddr || localBizVal?.homepage || "-",
       main_biz: basicInfo.enpMainBizNm || basicInfo.enpIndyNm || (ftcInfo?.goodsType ? `전자상거래 (${ftcInfo.goodsType})` : "기타 서비스업"),
       is_audited: !!dartCode,
@@ -552,14 +636,16 @@ export async function syncAndCacheBusinessData(bNo: string): Promise<{
       declareOrg: ftcInfo?.declareOrg || localBizVal?.declareOrg || "",
       goodsType: ftcInfo?.goodsType || localBizVal?.goodsType || "",
       sellType: ftcInfo?.sellType || localBizVal?.sellType || "",
-      closeDate: ftcInfo?.closeDate || localBizVal?.closeDate || "",
+      closeDate: resolvedCloseDate,
       repEmail: ftcInfo?.repEmail || localBizVal?.repEmail || "",
       telNo: ftcInfo?.telNo || basicInfo.enpTlno || "",
       zipCd: ftcInfo?.zipCd || basicInfo.enpPncd || "",
       
       history,
-      taxType: apiStatus?.tax_type || "부가가치세 일반과세자",
-      taxTypeCd: apiStatus?.tax_type_cd || "01"
+      bStt: resolvedBStt,
+      bSttCd: resolvedBSttCd,
+      taxType: apiStatus.tax_type || "부가가치세 일반과세자",
+      taxTypeCd: apiStatus.tax_type_cd || "01"
     };
 
     if (npsInfo && npsInfo.npsSbscrbNmps > 0) {
@@ -572,7 +658,7 @@ export async function syncAndCacheBusinessData(bNo: string): Promise<{
         business.employmentHistory = npsInfo.monthlyHistory;
       }
       
-      const uselessSectors = ["상장 법인", "상장법인", "대기업", "중소기업", "일반기업", "중견기업", "기타 서비스업", "기타서비스업", "미등록 업종", "미등록업종", "전자상거래 소매업 (통신판매업)", "-", ""];
+      const uselessSectors = ["상장 법인", "상장법인", "대기업", "중소기업", "일반기업", "중견기업", "기타 서비스업", "기타서비스업", "미등록 업종", "미등록업종", "법인 사업장", "전자상거래 소매업 (통신판매업)", "-", ""];
       const currentSector = (business.b_sector || "").trim();
       
       if (npsInfo.npsSector && (!currentSector || uselessSectors.includes(currentSector))) {
@@ -586,7 +672,9 @@ export async function syncAndCacheBusinessData(bNo: string): Promise<{
       if (latestHist) latestHist.employees = npsInfo.npsSbscrbNmps;
     }
   } else if (ftcInfo) {
-    const npsInfo = await getNpsBplcInfo(cleanBNo, ftcInfo.cmpNm);
+    const npsRes = await getNpsBplcInfoDetailed(cleanBNo, ftcInfo.cmpNm);
+    npsSyncSucceeded = npsRes.ok;
+    const npsInfo = npsRes.data;
     business = {
       b_no: cleanBNo,
       b_nm: ftcInfo.cmpNm,
@@ -612,14 +700,16 @@ export async function syncAndCacheBusinessData(bNo: string): Promise<{
       declareOrg: ftcInfo.declareOrg,
       goodsType: ftcInfo.goodsType,
       sellType: ftcInfo.sellType,
-      closeDate: ftcInfo.closeDate,
+      closeDate: resolvedCloseDate,
       repEmail: ftcInfo.repEmail,
       telNo: ftcInfo.telNo,
       zipCd: ftcInfo.zipCd,
       
       history: [],
-      taxType: apiStatus?.tax_type || "부가가치세 일반과세자",
-      taxTypeCd: apiStatus?.tax_type_cd || "01"
+      bStt: resolvedBStt,
+      bSttCd: resolvedBSttCd,
+      taxType: apiStatus.tax_type || "부가가치세 일반과세자",
+      taxTypeCd: apiStatus.tax_type_cd || "01"
     };
     
     if (npsInfo && npsInfo.npsSbscrbNmps > 0) {
@@ -636,23 +726,45 @@ export async function syncAndCacheBusinessData(bNo: string): Promise<{
       }
     }
   } else if (localBizVal) {
-    const npsInfo = await getNpsBplcInfo(cleanBNo, localBizVal.b_nm);
-    if (npsInfo && npsInfo.npsSbscrbNmps > 0) {
-      localBizVal.npsLinked = true;
-      localBizVal.npsSbscrbNmps = npsInfo.npsSbscrbNmps;
-      localBizVal.newAcqsNmps = npsInfo.newAcqsNmps ?? 0;
-      localBizVal.lossSbscrbNmps = npsInfo.lossSbscrbNmps ?? 0;
-      localBizVal.npsChrgAmt = npsInfo.npsChrgAmt ?? 0;
-      
-      if (npsInfo.npsSector && (!localBizVal.b_sector || localBizVal.b_sector === "기타 서비스업" || localBizVal.b_sector === "상장 법인")) {
-        localBizVal.b_sector = npsInfo.npsSector;
+    const hasLocalValidName = Boolean(
+      localBizVal.b_nm &&
+      localBizVal.b_nm !== "상호 정보 없음" &&
+      localBizVal.b_nm !== "상호 미등록 사업자"
+    );
+    if (hasLocalValidName) {
+      const npsRes = await getNpsBplcInfoDetailed(cleanBNo, localBizVal.b_nm);
+      npsSyncSucceeded = npsRes.ok;
+      const npsInfo = npsRes.data;
+      if (npsInfo && npsInfo.npsSbscrbNmps > 0) {
+        localBizVal.npsLinked = true;
+        localBizVal.npsSbscrbNmps = npsInfo.npsSbscrbNmps;
+        localBizVal.newAcqsNmps = npsInfo.newAcqsNmps ?? 0;
+        localBizVal.lossSbscrbNmps = npsInfo.lossSbscrbNmps ?? 0;
+        localBizVal.npsChrgAmt = npsInfo.npsChrgAmt ?? 0;
+        if (npsInfo.monthlyHistory && npsInfo.monthlyHistory.length > 0) {
+          localBizVal.employmentHistory = npsInfo.monthlyHistory;
+        }
+        
+        if (
+          npsInfo.npsSector &&
+          (!localBizVal.b_sector ||
+            ["기타 서비스업", "기타서비스업", "상장 법인", "미등록 업종", "법인 사업장", "-"].includes(localBizVal.b_sector.trim()))
+        ) {
+          localBizVal.b_sector = npsInfo.npsSector;
+        }
+        
+        const latestHist = localBizVal.history[localBizVal.history.length - 1];
+        if (latestHist) latestHist.employees = npsInfo.npsSbscrbNmps;
       }
-      
-      const latestHist = localBizVal.history[localBizVal.history.length - 1];
-      if (latestHist) latestHist.employees = npsInfo.npsSbscrbNmps;
     }
+    localBizVal.bStt = resolvedBStt;
+    localBizVal.bSttCd = resolvedBSttCd;
+    localBizVal.closeDate = resolvedCloseDate;
+    localBizVal.taxType = apiStatus.tax_type || localBizVal.taxType;
+    localBizVal.taxTypeCd = apiStatus.tax_type_cd || localBizVal.taxTypeCd;
     business = localBizVal;
   } else {
+    // 상호명이 확인되지 않은 개인사업자는 불필요한 NPS("상호 정보 없음") 호출 생략
     const realBiz: BusinessData = {
       b_no: cleanBNo,
       b_nm: "상호 정보 없음",
@@ -660,8 +772,8 @@ export async function syncAndCacheBusinessData(bNo: string): Promise<{
       start_dt: "-",
       b_adr: "주소 정보 없음 (공시 비대상)",
       b_sector: "미등록 업종",
-      b_type: "소상공인/개인사업자",
-      description: `국세청 실시간 계속사업자 상태가 검증되었으나 상호명이 등록되지 않은 개인 사업자등록번호(${cleanBNo})입니다.`,
+      b_type: resolvedBSttCd === "03" ? "폐업자" : "소상공인/개인사업자",
+      description: `국세청 실시간 사업자 상태(${resolvedBStt})가 확인되었으나 상호명이 공시되지 않은 사업자등록번호(${cleanBNo})입니다.`,
       credit_rating: "-",
       industry_rank: "-",
       dataSource: "estimated",
@@ -671,22 +783,12 @@ export async function syncAndCacheBusinessData(bNo: string): Promise<{
       main_biz: "-",
       is_audited: false,
       history: [],
-      taxType: apiStatus?.tax_type || "부가가치세 일반과세자",
-      taxTypeCd: apiStatus?.tax_type_cd || "01"
+      bStt: resolvedBStt,
+      bSttCd: resolvedBSttCd,
+      closeDate: resolvedCloseDate,
+      taxType: apiStatus.tax_type || "부가가치세 일반과세자",
+      taxTypeCd: apiStatus.tax_type_cd || "01"
     };
-
-    const npsInfo = await getNpsBplcInfo(cleanBNo, "상호 정보 없음");
-    if (npsInfo && npsInfo.npsSbscrbNmps > 0) {
-      realBiz.npsLinked = true;
-      realBiz.npsSbscrbNmps = npsInfo.npsSbscrbNmps;
-      realBiz.newAcqsNmps = npsInfo.newAcqsNmps;
-      realBiz.lossSbscrbNmps = npsInfo.lossSbscrbNmps;
-      realBiz.npsChrgAmt = npsInfo.npsChrgAmt;
-      
-      if (npsInfo.npsSector && (!realBiz.b_sector || realBiz.b_sector === "미등록 업종")) {
-        realBiz.b_sector = npsInfo.npsSector;
-      }
-    }
     business = realBiz;
   }
 
@@ -696,31 +798,46 @@ export async function syncAndCacheBusinessData(bNo: string): Promise<{
       ...business,
       dataSource: "local",
       ntsLastSyncAt: new Date(),
-      npsLastSyncAt: new Date()
+      npsLastSyncAt: npsSyncSucceeded ? new Date() : null,
     };
     await upsertBusiness(cachedBiz);
     console.log(`[Cache Write - Async] Cached newly registered business: ${business.b_nm} (${cleanBNo})`);
     business.dataSource = "local";
   }
 
-  // 4. 최초 등록 상황에 한해 조달청, 특허청, DART 공시 정보 1회성 실시간 수집 및 DB 적재 진행
+  // 4. 최초 등록 상황에 한해 조달청, 특허청, DART 공시 정보 1회성 실시간 수집 및 DB 적재 진행 (after() 안전 실행 + 성공 시에만 timestamp 갱신)
   if (business && business.b_nm !== "상호 정보 없음") {
-    console.log(`[First-Time Detail Sync - Async] Crawling bids, patents, disclosures for ${business.b_nm} (${cleanBNo})`);
+    const bizName = business.b_nm;
     const dartCode = business.dart_code || "";
-    
-    Promise.all([
-      syncRecentBidsByCompany(business.b_nm, cleanBNo)
-        .then(() => query("UPDATE businesses SET bids_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1", [cleanBNo]))
-        .catch(err => console.error("[Initial bids sync error]", err)),
-      syncPatentsByCompany(business.b_nm, cleanBNo)
-        .then(() => query("UPDATE businesses SET patents_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1", [cleanBNo]))
-        .catch(err => console.error("[Initial patents sync error]", err)),
-      dartCode 
-        ? syncDisclosuresByCompany(cleanBNo, dartCode)
-            .then(() => query("UPDATE businesses SET dart_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1", [cleanBNo]))
-            .catch(err => console.error("[Initial DART sync error]", err))
-        : Promise.resolve()
-    ]).catch(err => console.error("[Initial Detail Sync] Promise.all failed:", err));
+    console.log(`[First-Time Detail Sync - Async] Crawling bids, patents, disclosures for ${bizName} (${cleanBNo})`);
+
+    scheduleBackgroundWork(async () => {
+      await Promise.all([
+        syncRecentBidsByCompany(bizName, cleanBNo)
+          .then((synced) =>
+            synced
+              ? query("UPDATE businesses SET bids_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1", [cleanBNo])
+              : undefined
+          )
+          .catch((err) => console.error("[Initial bids sync error]", err)),
+        syncPatentsByCompany(bizName, cleanBNo)
+          .then((synced) =>
+            synced
+              ? query("UPDATE businesses SET patents_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1", [cleanBNo])
+              : undefined
+          )
+          .catch((err) => console.error("[Initial patents sync error]", err)),
+        dartCode
+          ? syncDisclosuresByCompany(cleanBNo, dartCode)
+              .then((synced) =>
+                synced
+                  ? query("UPDATE businesses SET dart_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1", [cleanBNo])
+                  : undefined
+              )
+              .catch((err) => console.error("[Initial DART sync error]", err))
+          : Promise.resolve(),
+      ]);
+    });
   }
 
   const finalBiz = await getLocalBusiness(cleanBNo);

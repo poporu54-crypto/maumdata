@@ -167,10 +167,7 @@ export default function FormCatalogClient({
 
   return (
     <div className="container animate-fade-in" style={{ padding: "40px 24px" }}>
-      {/* 1. 상단 광고 배너 */}
-      <AdSpace format="horizontal" style={{ width: "100%", margin: "0 auto 32px auto" }} />
-
-      {/* 2. 헤더 정보 */}
+      {/* 1. 헤더 정보 */}
       <div className="docs-header" style={{ marginBottom: "32px", textAlign: "center" }}>
         <span
           style={{
@@ -228,7 +225,7 @@ export default function FormCatalogClient({
           flexWrap: "wrap",
           justifyContent: "center",
           gap: "8px",
-          marginBottom: "48px",
+          marginBottom: "28px",
         }}
       >
         <button
@@ -272,6 +269,9 @@ export default function FormCatalogClient({
           );
         })}
       </div>
+
+      {/* 3-2. 검색바·필터 하단 광고 배너 (초기 뷰포트 CLS 방지) */}
+      <AdSpace format="horizontal" style={{ width: "100%", margin: "0 auto 36px auto" }} />
 
       {/* 4. 카테고리 대형 진열판 */}
       <div style={{ marginBottom: "56px" }}>

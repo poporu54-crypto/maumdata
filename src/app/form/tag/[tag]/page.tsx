@@ -5,6 +5,7 @@ import { getTagTemplateSummariesServer } from "@/lib/formSummaries";
 import AdSpace from "@/components/AdSpace";
 import JsonLd from "@/components/JsonLd";
 import { buildFormTagJsonLd } from "@/lib/structuredData";
+import { buildPageMetadata } from "@/lib/seoMetadata";
 
 export const revalidate = 3600;
 
@@ -34,13 +35,13 @@ export async function generateMetadata(props: TagPageProps): Promise<Metadata> {
   const canonicalPath = `/form/tag/${encodeURIComponent(decodedTag)}`;
   const matched = await loadTagSummariesCached(decodedTag);
 
-  return {
+  return buildPageMetadata({
     title: `무료 ${decodedTag} 서식 양식 모음`,
     description: `${decodedTag} 관련 추천 표준 문서 양식들을 모았습니다. 회원가입이나 설치 없이 웹에서 바로 내용을 기입하고 깔끔한 A4 PDF로 다운로드 및 즉시 인쇄를 진행해보세요.`,
+    path: canonicalPath,
+    ogTitle: `무료 ${decodedTag} 서식 양식 모음 | 마음데이타 FORM`,
+    ogDescription: `${decodedTag} 관련 행정/법률/노무 서식을 웹에서 직접 작성하고 출력해보세요.`,
     keywords: [decodedTag, `${decodedTag} 양식`, `${decodedTag} 서식`, "무료서식", "마음데이타"],
-    alternates: {
-      canonical: canonicalPath,
-    },
     ...(matched.length === 0
       ? {
           robots: {
@@ -49,13 +50,7 @@ export async function generateMetadata(props: TagPageProps): Promise<Metadata> {
           },
         }
       : {}),
-    openGraph: {
-      title: `무료 ${decodedTag} 서식 양식 모음 | 마음데이타 FORM`,
-      description: `${decodedTag} 관련 행정/법률/노무 서식을 웹에서 직접 작성하고 출력해보세요.`,
-      url: `https://www.maumdata.com${canonicalPath}`,
-      type: "website",
-    },
-  };
+  });
 }
 
 export default async function TagPage(props: TagPageProps) {
@@ -67,9 +62,8 @@ export default async function TagPage(props: TagPageProps) {
   return (
     <div className="container animate-fade-in" style={{ padding: "40px 24px" }}>
       <JsonLd data={tagJsonLd} />
-      <AdSpace format="horizontal" style={{ width: "100%", margin: "0 auto 32px auto" }} />
 
-      <div style={{ marginBottom: "40px", textAlign: "center" }}>
+      <div style={{ marginBottom: "32px", textAlign: "center" }}>
         <Link
           href="/form"
           prefetch={false}
@@ -94,6 +88,8 @@ export default async function TagPage(props: TagPageProps) {
           {decodedTag} 키워드와 관련된 표준 행정, 민원, 법률 및 노무 서식들입니다. 필요한 서식을 클릭하여 실시간으로 내용을 기입해보세요.
         </p>
       </div>
+
+      <AdSpace format="horizontal" style={{ width: "100%", margin: "0 auto 32px auto" }} />
 
       <div style={{ marginBottom: "56px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>

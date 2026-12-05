@@ -4,24 +4,19 @@ import PartnersFormClient from "./PartnersFormClient";
 import StatsRelatedNav from "@/components/StatsRelatedNav";
 import JsonLd from "@/components/JsonLd";
 import { ORG_ID, SITE_URL, WEBSITE_ID, buildBreadcrumbNode } from "@/lib/structuredData";
+import { buildPageMetadata } from "@/lib/seoMetadata";
 
 export const revalidate = 86400;
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: "기업 공식 프로필 인증 · 거래처 변동 알림 · B2B 비즈니스 제휴",
   description:
     "마음데이타 기업 공식 담당자 프로필 인증 등록, 주요 거래처 휴·폐업/과세전환 자동 알림 사전신청, 전자계약 팀 보관함 Pro 및 B2B 데이터 제휴 안내 페이지입니다.",
-  alternates: {
-    canonical: "/partners",
-  },
-  openGraph: {
-    title: "마음데이타 B2B 비즈니스 · 공식 기업 인증 & 거래처 알림",
-    description:
-      "우리 회사 공식 프로필 인증부터 거래처 폐업 경보 알림, 전자계약 Pro 도입까지 한 곳에서 신청하세요.",
-    url: `${SITE_URL}/partners`,
-    type: "website",
-  },
-};
+  path: "/partners",
+  ogTitle: "마음데이타 B2B 비즈니스 · 공식 기업 인증 & 거래처 알림 | 마음데이타",
+  ogDescription:
+    "우리 회사 공식 프로필 인증부터 거래처 폐업 경보 알림, 전자계약 Pro 도입까지 한 곳에서 신청하세요.",
+});
 
 export default function PartnersPage() {
   const jsonLd = {

@@ -5,24 +5,19 @@ import StatsRelatedNav from "@/components/StatsRelatedNav";
 import { getRealPortalStats, getOfficialKosisSurvey } from "@/lib/statApi";
 import JsonLd from "@/components/JsonLd";
 import { buildStatsDatasetJsonLd } from "@/lib/structuredData";
+import { buildPageMetadata } from "@/lib/seoMetadata";
 
 export const revalidate = 1800;
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: "산업군별 검증 기업 분포 & 통계청 전국사업체조사 공식 통계",
   description:
     "마음데이타 DB 등록 계속사업자의 실제 업종별 분포·대표 기업 링크와 국가데이터처(통계청) 전국사업체조사 19대 산업 대분류 공식 확정 통계를 제공합니다.",
-  alternates: {
-    canonical: "/stats/distribution",
-  },
-  openGraph: {
-    title: "산업군별 검증 기업 분포 & 통계청 공식 업종 통계 | 마음데이타",
-    description:
-      "실시간 DB 검증 법인 업종 분포 및 국가데이터처(통계청) 전국사업체조사 공식 확정 통계를 기준일과 함께 투명하게 확인하세요.",
-    url: "https://www.maumdata.com/stats/distribution",
-    type: "website",
-  },
-};
+  path: "/stats/distribution",
+  ogTitle: "산업군별 검증 기업 분포 & 통계청 공식 업종 통계 | 마음데이타",
+  ogDescription:
+    "실시간 DB 검증 법인 업종 분포 및 국가데이터처(통계청) 전국사업체조사 공식 확정 통계를 기준일과 함께 투명하게 확인하세요.",
+});
 
 export default async function DistributionStatsPage() {
   const [stats, kosisSurvey] = await Promise.all([

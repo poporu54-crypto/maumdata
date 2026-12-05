@@ -5,16 +5,23 @@ import { formatMoney } from "../utils/helpers";
 import { BusinessData } from "../utils/dataLoader";
 
 // 1. 예상 연봉/HR 지표 분석 컴포넌트
-export function SalarySection({ business }: { business: BusinessData }) {
+export function SalarySection({
+  business,
+  hideWhenEmpty = false,
+}: {
+  business: BusinessData;
+  hideWhenEmpty?: boolean;
+}) {
   if (!business.npsLinked || !business.npsSbscrbNmps || !business.npsChrgAmt) {
+    if (hideWhenEmpty) return null;
     return (
       <div className="card" style={{ padding: "28px", textAlign: "center" }}>
         <span style={{ fontSize: "1.8rem", display: "block", marginBottom: "8px" }}>💳</span>
         <div style={{ fontWeight: 700, color: "var(--color-text-sub)", fontSize: "0.95rem", marginBottom: "6px" }}>
-          국민연금 연봉 정보 제공 불가
+          국민연금 연봉 정보 미연동
         </div>
         <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, margin: 0 }}>
-          본 기업은 실시간 국민연금 고지 정보 연동이 지연되었거나 1인 이하 소기업으로, 추정 연봉 통계가 제공되지 않습니다.
+          실시간 국민연금 사업장 연동 정보가 아직 수집되지 않았거나, 법인 통합신고·미가입 사업장입니다.
         </p>
       </div>
     );
@@ -161,21 +168,23 @@ export function SalarySection({ business }: { business: BusinessData }) {
 }
 
 // 2. 동종 업종 분석 및 업계 순위 컴포넌트
-export async function IndustrySection({ bSector, bNo }: { bSector: string; bNo: string }) {
+export async function IndustrySection({
+  bSector,
+  bNo,
+  employees = 0,
+  latestFinanceYear = null,
+  hasFinanceData = true,
+}: {
+  bSector: string;
+  bNo: string;
+  employees?: number;
+  latestFinanceYear?: number | null;
+  hasFinanceData?: boolean;
+}) {
   const analysis = await getIndustryAnalysis(bSector, bNo);
   
   if (analysis.totalCompanies === 0) {
-    return (
-      <div className="card" style={{ padding: "28px", textAlign: "center" }}>
-        <span style={{ fontSize: "1.8rem", display: "block", marginBottom: "8px" }}>🏢</span>
-        <div style={{ fontWeight: 700, color: "var(--color-text-sub)", fontSize: "0.95rem", marginBottom: "6px" }}>
-          동종 업종 비교 통계 미제공
-        </div>
-        <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, margin: 0 }}>
-          등록된 동일 업종 분류 기업 정보가 부족하여 산업 내 순위 및 위치 비교가 어렵습니다.
-        </p>
-      </div>
-    );
+    return null;
   }
 
   const getPositionText = (pct: number) => {
@@ -192,11 +201,14 @@ export async function IndustrySection({ bSector, bNo }: { bSector: string; bNo: 
     return "#718096";
   };
 
-  const metrics = [
-    { name: "활동성 (매출 규모)", val: analysis.rankings.revenuePercentile },
-    { name: "수익성 (영업이익률)", val: analysis.rankings.operatingMarginPercentile },
-    { name: "안정성 (자본 대비 부채)", val: analysis.rankings.debtRatioPercentile },
-    { name: "규모 (고용인원)", val: analysis.rankings.employeePercentile }
+  const currentYear = new Date().getFullYear();
+  const isStaleFinanceYear = Boolean(latestFinanceYear && currentYear - latestFinanceYear > 3);
+
+  const metrics: Array<{ name: string; val: number; available: boolean; unavailableLabel?: string }> = [
+    { name: "활동성 (매출 규모)", val: analysis.rankings.revenuePercentile, available: hasFinanceData, unavailableLabel: "미공시" },
+    { name: "수익성 (영업이익률)", val: analysis.rankings.operatingMarginPercentile, available: hasFinanceData, unavailableLabel: "미공시" },
+    { name: "안정성 (자본 대비 부채)", val: analysis.rankings.debtRatioPercentile, available: hasFinanceData, unavailableLabel: "미공시" },
+    { name: "규모 (고용인원)", val: analysis.rankings.employeePercentile, available: employees > 0, unavailableLabel: "미연동" },
   ];
 
   return (
@@ -208,17 +220,47 @@ export async function IndustrySection({ bSector, bNo }: { bSector: string; bNo: 
             동종 업종 분석 및 업계 순위
           </h4>
         </div>
-        <span style={{
-          backgroundColor: "rgba(49, 130, 246, 0.08)",
-          color: "var(--color-primary)",
-          fontSize: "0.8rem",
-          fontWeight: 700,
-          padding: "4px 12px",
-          borderRadius: "30px",
-          border: "1px solid rgba(49, 130, 246, 0.2)"
-        }}>
-          기준 연도: 2024년 결산
-        </span>
+        {latestFinanceYear ? (
+          <span
+            style={
+              isStaleFinanceYear
+                ? {
+                    backgroundColor: "rgba(245, 158, 11, 0.14)",
+                    color: "#d97706",
+                    fontSize: "0.8rem",
+                    fontWeight: 700,
+                    padding: "4px 12px",
+                    borderRadius: "30px",
+                    border: "1px solid rgba(245, 158, 11, 0.35)",
+                  }
+                : {
+                    backgroundColor: "rgba(49, 130, 246, 0.08)",
+                    color: "var(--color-primary)",
+                    fontSize: "0.8rem",
+                    fontWeight: 700,
+                    padding: "4px 12px",
+                    borderRadius: "30px",
+                    border: "1px solid rgba(49, 130, 246, 0.2)",
+                  }
+            }
+          >
+            {isStaleFinanceYear
+              ? `과거 공시 기준 (${latestFinanceYear}년 결산)`
+              : `기준 연도: ${latestFinanceYear}년 결산`}
+          </span>
+        ) : (
+          <span style={{
+            backgroundColor: "var(--bg-color-main)",
+            color: "var(--color-text-desc)",
+            fontSize: "0.8rem",
+            fontWeight: 700,
+            padding: "4px 12px",
+            borderRadius: "30px",
+            border: "1px solid var(--color-border)"
+          }}>
+            DB 등록 업종 통계 기준
+          </span>
+        )}
       </div>
 
       <div style={{
@@ -235,9 +277,15 @@ export async function IndustrySection({ bSector, bNo }: { bSector: string; bNo: 
               <div key={m.name} style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82rem", fontWeight: 700 }}>
                   <span style={{ color: "var(--color-text-sub)" }}>{m.name}</span>
-                  <span style={{ color: getBarColor(m.val) }}>
-                    {getPositionText(m.val)} (상위 {Math.max(1, 100 - m.val)}%)
-                  </span>
+                  {m.available ? (
+                    <span style={{ color: getBarColor(m.val) }}>
+                      {getPositionText(m.val)} (상위 {Math.max(1, 100 - m.val)}%)
+                    </span>
+                  ) : (
+                    <span style={{ color: "var(--color-text-desc)" }}>
+                      {m.unavailableLabel || "미연동"}
+                    </span>
+                  )}
                 </div>
                 <div style={{
                   width: "100%",
@@ -246,13 +294,15 @@ export async function IndustrySection({ bSector, bNo }: { bSector: string; bNo: 
                   borderRadius: "5px",
                   overflow: "hidden"
                 }}>
-                  <div style={{
-                    width: `${m.val}%`,
-                    height: "100%",
-                    backgroundColor: getBarColor(m.val),
-                    borderRadius: "5px",
-                    boxShadow: `0 0 8px ${getBarColor(m.val)}55`
-                  }} />
+                  {m.available && (
+                    <div style={{
+                      width: `${m.val}%`,
+                      height: "100%",
+                      backgroundColor: getBarColor(m.val),
+                      borderRadius: "5px",
+                      boxShadow: `0 0 8px ${getBarColor(m.val)}55`
+                    }} />
+                  )}
                 </div>
               </div>
             ))}
@@ -369,7 +419,7 @@ export async function IndustrySection({ bSector, bNo }: { bSector: string; bNo: 
                   업종 등록 기업수
                 </span>
                 <span style={{ fontSize: "1.3rem", fontWeight: 900, color: "var(--color-text-main)" }}>
-                  {analysis.totalCompanies}개사
+                  {analysis.totalCompanies.toLocaleString("ko-KR")}개사
                 </span>
               </div>
             </div>
@@ -454,7 +504,13 @@ function DualChart({ history }: { history: BusinessData["history"] }) {
 
 // 4. 재무/고용 요약 분석 인사이트 대시보드 컴포넌트
 export function InsightSection({ business }: { business: BusinessData }) {
-  const latestFinance = business.history && business.history.length > 0
+  const hasHistory = Boolean(business.history && business.history.length > 0);
+  const hasNps = Boolean(business.npsLinked && (business.npsSbscrbNmps || 0) > 0);
+  if (!hasHistory && !hasNps) {
+    return null;
+  }
+
+  const latestFinance = hasHistory
     ? business.history[business.history.length - 1]
     : null;
     
@@ -552,8 +608,8 @@ export function InsightSection({ business }: { business: BusinessData }) {
                 {(() => {
                   if (!business.npsLinked || !business.npsSbscrbNmps) {
                     return (
-                      <div style={{ textAlign: "center", color: "var(--color-text-desc)", fontSize: "0.9rem", padding: "24px 0" }}>
-                        실시간 국민연금 고용 정보 미연동
+                      <div style={{ textAlign: "center", color: "var(--color-text-desc)", fontSize: "0.85rem", lineHeight: 1.5, padding: "20px 8px" }}>
+                        실시간 국민연금 사업장 연동 정보가 아직 수집되지 않았거나, 법인 통합신고·미가입 사업장입니다.
                       </div>
                     );
                   }
@@ -643,35 +699,39 @@ export function InsightSection({ business }: { business: BusinessData }) {
             gap: "16px",
             marginBottom: "32px"
           }}>
-            <div style={{
-              backgroundColor: "var(--bg-color-main)",
-              padding: "16px 20px",
-              borderRadius: "14px",
-              border: "1px solid var(--color-border)",
-              textAlign: "center"
-            }}>
-              <div style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", fontWeight: 700, marginBottom: "4px" }}>
-                안정성 신용 등급
+            {business.credit_rating && business.credit_rating !== "-" && (
+              <div style={{
+                backgroundColor: "var(--bg-color-main)",
+                padding: "16px 20px",
+                borderRadius: "14px",
+                border: "1px solid var(--color-border)",
+                textAlign: "center"
+              }}>
+                <div style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", fontWeight: 700, marginBottom: "4px" }}>
+                  안정성 신용 등급
+                </div>
+                <div style={{ fontSize: "1.6rem", fontWeight: 800, color: "var(--color-primary)" }}>
+                  {business.credit_rating}
+                </div>
               </div>
-              <div style={{ fontSize: "1.6rem", fontWeight: 800, color: "var(--color-primary)" }}>
-                {business.credit_rating}
-              </div>
-            </div>
+            )}
 
-            <div style={{
-              backgroundColor: "var(--bg-color-main)",
-              padding: "16px 20px",
-              borderRadius: "14px",
-              border: "1px solid var(--color-border)",
-              textAlign: "center"
-            }}>
-              <div style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", fontWeight: 700, marginBottom: "4px" }}>
-                동종 업종 내 위치
+            {business.industry_rank && business.industry_rank !== "-" && (
+              <div style={{
+                backgroundColor: "var(--bg-color-main)",
+                padding: "16px 20px",
+                borderRadius: "14px",
+                border: "1px solid var(--color-border)",
+                textAlign: "center"
+              }}>
+                <div style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", fontWeight: 700, marginBottom: "4px" }}>
+                  동종 업종 내 위치
+                </div>
+                <div style={{ fontSize: "1.6rem", fontWeight: 800, color: "var(--color-text-main)" }}>
+                  {business.industry_rank}
+                </div>
               </div>
-              <div style={{ fontSize: "1.6rem", fontWeight: 800, color: "var(--color-text-main)" }}>
-                {business.industry_rank}
-              </div>
-            </div>
+            )}
 
             <div style={{
               backgroundColor: "var(--bg-color-main)",
@@ -822,7 +882,7 @@ export function InsightSection({ business }: { business: BusinessData }) {
               color: "var(--color-text-desc)",
               fontSize: "0.9rem"
             }}>
-              실시간 국민연금 고용 이력 정보가 연동되지 않은 소기업입니다.
+              실시간 국민연금 사업장 연동 정보가 아직 수집되지 않았거나, 법인 통합신고·미가입 사업장입니다.
             </div>
           )}
         </div>
@@ -832,15 +892,64 @@ export function InsightSection({ business }: { business: BusinessData }) {
 }
 
 // 5. 3개년 주요 재무제표 요약 테이블 컴포넌트
-export function FinancialTableSection({ business }: { business: BusinessData }) {
+export function FinancialTableSection({
+  business,
+  hideWhenEmpty = false,
+}: {
+  business: BusinessData;
+  hideWhenEmpty?: boolean;
+}) {
+  const hasHistory = Boolean(business.history && business.history.length > 0);
+  if (!hasHistory && hideWhenEmpty) {
+    return null;
+  }
+
+  const latestYear = hasHistory
+    ? business.history[business.history.length - 1]?.year
+    : null;
+  const isStaleYear = Boolean(
+    latestYear && new Date().getFullYear() - latestYear > 3
+  );
+
   return (
     <div style={{ marginTop: "24px" }}>
-      {business.history && business.history.length > 0 ? (
+      {hasHistory ? (
         <>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "8px" }}>
-            <h4 style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
-              📋 3개년 주요 재무 상태표 & 손익계산서 요약
-            </h4>
+            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+              <h4 style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
+                📋 3개년 주요 재무 상태표 &amp; 손익계산서 요약
+              </h4>
+              {latestYear && (
+                <span
+                  style={
+                    isStaleYear
+                      ? {
+                          backgroundColor: "rgba(245, 158, 11, 0.14)",
+                          color: "#d97706",
+                          fontSize: "0.76rem",
+                          fontWeight: 700,
+                          padding: "3px 10px",
+                          borderRadius: "20px",
+                          border: "1px solid rgba(245, 158, 11, 0.35)",
+                        }
+                      : {
+                          backgroundColor: "rgba(49, 130, 246, 0.08)",
+                          color: "var(--color-primary)",
+                          fontSize: "0.76rem",
+                          fontWeight: 700,
+                          padding: "3px 10px",
+                          borderRadius: "20px",
+                          border: "1px solid rgba(49, 130, 246, 0.2)",
+                        }
+                  }
+                >
+                  {isStaleYear
+                    ? `과거 공시 기준 (${latestYear}년 결산)`
+                    : `기준 연도: ${latestYear}년 결산`}
+                </span>
+              )}
+            </div>
             {business.is_audited && business.dart_code && (
               <a
                 href="#dart-disclosures-section"
@@ -870,7 +979,7 @@ export function FinancialTableSection({ business }: { business: BusinessData }) 
             }}>
               <thead>
                 <tr style={{ backgroundColor: "var(--bg-color-main)", borderBottom: "1px solid var(--color-border)" }}>
-                  <th style={{ padding: "14px 16px", textAlign: "left", color: "var(--color-text-sub)", fontWeight: 700 }}>계정과목 (단위: 억 원)</th>
+                  <th style={{ padding: "14px 16px", textAlign: "left", color: "var(--color-text-sub)", fontWeight: 700 }}>계정과목 (금액)</th>
                   {business.history.map((h, i) => (
                     <th key={i} style={{ padding: "14px 16px", color: "var(--color-text-sub)", fontWeight: 700 }}>{h.year}년</th>
                   ))}
@@ -933,10 +1042,10 @@ export function FinancialTableSection({ business }: { business: BusinessData }) 
         }}>
           <span style={{ fontSize: "1.8rem", display: "block", marginBottom: "8px" }}>🏛️</span>
           <div style={{ fontWeight: 700, color: "var(--color-text-sub)", fontSize: "0.95rem", marginBottom: "6px" }}>
-            공식 재무 공시 비대상 기업
+            공식 재무제표 공시 미제공
           </div>
           <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, margin: 0 }}>
-            본 기업은 외부감사(외감) 법령 기준 미달 소기업 또는 소상공인으로, 금융감독원 DART 공시 및 금융위원회 재무제표 공시 법적 의무가 없는 비대상 기업입니다. 이에 따라 인위적인 매출/신용도 추정을 배제하고 검증된 계속사업 상태 정보 및 실시간 고용 현황만 제공합니다.
+            금융감독원 DART 및 금융위원회 재무제표 공시 데이터가 아직 수집되지 않았거나 외부감사 공시 비대상 사업장입니다. 인위적인 매출·신용도 추정을 배제하고 검증된 계속사업 상태 정보 및 공공데이터 지표만 제공합니다.
           </p>
         </div>
       )}

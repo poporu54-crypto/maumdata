@@ -5,6 +5,8 @@ const DISALLOWED_PATHS = [
   "/admin/",
   "/sign/",
   "/search",
+  "/compare?*",
+  "/partners?*",
   "/_next/data/",
   "/*?_rsc=*",
 ];

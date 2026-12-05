@@ -21,6 +21,8 @@ interface NtsApiResponse {
 
 const SERVICE_KEY = process.env.DATA_PORTAL_SERVICE_KEY || "";
 const API_URL = `https://api.odcloud.kr/api/nts-businessman/v1/status?serviceKey=${SERVICE_KEY}`;
+const NTS_SINGLE_TIMEOUT_MS = 5000;
+const NTS_BATCH_TIMEOUT_MS = 6000;
 
 /**
  * 사업자등록번호(10자리 숫자만)를 받아 국세청 실시간 상태 조회를 수행합니다.
@@ -34,6 +36,9 @@ export async function getNtsCompanyStatus(bNo: string): Promise<NtsCompanyStatus
     return null;
   }
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), NTS_SINGLE_TIMEOUT_MS);
+
   try {
     const response = await fetch(API_URL, {
       method: "POST",
@@ -46,6 +51,7 @@ export async function getNtsCompanyStatus(bNo: string): Promise<NtsCompanyStatus
       }),
       // 실시간 데이터 조회이므로 next 캐싱을 방지합니다.
       cache: "no-store",
+      signal: controller.signal,
     });
 
     if (!response.ok) {
@@ -63,6 +69,8 @@ export async function getNtsCompanyStatus(bNo: string): Promise<NtsCompanyStatus
   } catch (error) {
     console.error("Failed to fetch NTS company status:", error);
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -84,6 +92,9 @@ export async function getNtsBatchCompanyStatus(
     return [];
   }
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), NTS_BATCH_TIMEOUT_MS);
+
   try {
     const response = await fetch(API_URL, {
       method: "POST",
@@ -95,6 +106,7 @@ export async function getNtsBatchCompanyStatus(
         b_no: uniqueClean,
       }),
       cache: "no-store",
+      signal: controller.signal,
     });
 
     if (!response.ok) {
@@ -111,5 +123,7 @@ export async function getNtsBatchCompanyStatus(
   } catch (error) {
     console.error("Failed to fetch NTS batch company status:", error);
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }

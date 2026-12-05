@@ -266,6 +266,26 @@ export default async function NearbyDiningMapSection({
                   {place.address}
                 </p>
               )}
+
+              {place.phone && place.phone.trim() && (
+                <div style={{ marginTop: "5px" }}>
+                  <a
+                    href={`tel:${place.phone.replace(/[^0-9+]/g, "")}`}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "4px",
+                      fontSize: "0.78rem",
+                      fontWeight: 700,
+                      color: "var(--color-text-sub)",
+                      textDecoration: "none",
+                    }}
+                  >
+                    <span>📞</span>
+                    <span>{place.phone.trim()}</span>
+                  </a>
+                </div>
+              )}
             </div>
 
             {/* 카카오맵 / 네이버지도 원클릭 길찾기 버튼 */}

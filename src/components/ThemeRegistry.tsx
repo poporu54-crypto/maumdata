@@ -26,18 +26,20 @@ export default function ThemeRegistry({ children }: { children: React.ReactNode 
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    const savedTheme = localStorage.getItem("theme") as Theme;
-    if (savedTheme === "light" || savedTheme === "dark") {
-      setTheme(savedTheme);
-      document.documentElement.setAttribute("data-theme", savedTheme);
-      syncAppTheme(savedTheme);
-    } else {
-      const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-      const initialTheme: Theme = prefersDark ? "dark" : "light";
-      setTheme(initialTheme);
-      document.documentElement.setAttribute("data-theme", initialTheme);
-      syncAppTheme(initialTheme);
+    let resolvedTheme: Theme = "light";
+    try {
+      const savedTheme = localStorage.getItem("theme") as Theme | null;
+      if (savedTheme === "light" || savedTheme === "dark") {
+        resolvedTheme = savedTheme;
+      } else if (window.matchMedia?.("(prefers-color-scheme: dark)")?.matches) {
+        resolvedTheme = "dark";
+      }
+    } catch {
+      resolvedTheme = "light";
     }
+    setTheme(resolvedTheme);
+    document.documentElement.setAttribute("data-theme", resolvedTheme);
+    syncAppTheme(resolvedTheme);
     setMounted(true);
   }, []);
 
@@ -45,7 +47,11 @@ export default function ThemeRegistry({ children }: { children: React.ReactNode 
     vibrateDevice(15);
     const nextTheme: Theme = theme === "light" ? "dark" : "light";
     setTheme(nextTheme);
-    localStorage.setItem("theme", nextTheme);
+    try {
+      localStorage.setItem("theme", nextTheme);
+    } catch {
+      // ignore storage restrictions
+    }
     document.documentElement.setAttribute("data-theme", nextTheme);
     syncAppTheme(nextTheme);
   };

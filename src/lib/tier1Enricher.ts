@@ -1,7 +1,7 @@
 import { query, pool } from "@/lib/db";
 import { getNtsBatchCompanyStatus } from "@/lib/ntsApi";
 import { getCorpFinanceInfo } from "@/lib/corpApi";
-import { getNpsBplcInfo } from "@/lib/npsApi";
+import { getNpsBplcInfoDetailed } from "@/lib/npsApi";
 import {
   resolveRegionHubSlug,
   resolveIndustryHubSlug,
@@ -15,6 +15,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export interface Tier1EnrichBatchOptions {
   limit?: number;
   delayMs?: number;
+  timeBudgetMs?: number;
   refreshSnapshots?: boolean;
   pruneViewLogs?: boolean;
   pruneBatchSize?: number;
@@ -31,6 +32,7 @@ export interface Tier1EnrichBatchReport {
   npsEnrichedCount: number;
   prunedViewLogsCount: number;
   snapshotsRefreshed: boolean;
+  timedOutEarly: boolean;
   indexNowSubmittedCount: number;
   indexNowStatus: number | null;
   samples: Array<{
@@ -135,17 +137,34 @@ export async function runSafeTier1EnrichmentBatch(
   const startedAt = new Date(startedMs).toISOString();
   const limit = Math.min(100, Math.max(1, options.limit ?? 10));
   const delayMs = Math.max(200, options.delayMs ?? 350);
+  const timeBudgetMs = Math.max(10_000, options.timeBudgetMs ?? 42_000);
   const refreshSnapshots = options.refreshSnapshots ?? false;
   const pruneViewLogs = options.pruneViewLogs ?? true;
   const pruneBatchSize = options.pruneBatchSize ?? 5000;
+
+  const isOverBudget = () => Date.now() - startedMs >= timeBudgetMs;
 
   const candidates = await pickEnrichmentCandidates(limit);
   let ntsVerifiedCount = 0;
   let closedMarkedCount = 0;
   let financeEnrichedCount = 0;
   let npsEnrichedCount = 0;
+  let timedOutEarly = false;
   const updatedBNosForIndexNow: string[] = [];
   const samples: Tier1EnrichBatchReport["samples"] = [];
+
+  const replaceableSectors = new Set([
+    "",
+    "-",
+    "기타 서비스업",
+    "기타서비스업",
+    "미등록 업종",
+    "미등록업종",
+    "법인 사업장",
+    "상장 법인",
+    "상장법인",
+    "기타 제조업/금융업",
+  ]);
 
   // 1. 국세청 단 1회 배치 호출로 전체 후보의 최신 납세상태·과세유형 검증
   const ntsList =
@@ -159,36 +178,44 @@ export async function runSafeTier1EnrichmentBatch(
   }
   ntsVerifiedCount = ntsMap.size;
 
-  // 2. 저속 순차 보강 (외부 공공 API 한도 보호)
+  // 2. 저속 순차 보강 (외부 공공 API 한도 보호 + 시간 예산 가드)
   for (let i = 0; i < candidates.length; i++) {
+    if (isOverBudget()) {
+      timedOutEarly = true;
+      break;
+    }
+
     const cand = candidates[i];
     if (i > 0) await sleep(delayMs);
 
     const nts = ntsMap.get(cand.b_no);
-    const newBStt = nts?.b_stt || "계속사업자";
-    const newBSttCd = nts?.b_stt_cd || "01";
+    const hasNts = Boolean(nts);
+    const newBStt = nts?.b_stt || null;
+    const newBSttCd = nts?.b_stt_cd || null;
     const newTaxType = nts?.tax_type || null;
     const newTaxTypeCd = nts?.tax_type_cd || null;
+    const newCloseDate = nts?.end_dt || null;
 
     // 폐업(03) · 휴업(02) 감지 시 즉시 상태 반영 후 재무/연금 보강 생략
-    if (newBSttCd === "02" || newBSttCd === "03") {
+    if (hasNts && (newBSttCd === "02" || newBSttCd === "03")) {
       await query(
         `UPDATE public.businesses
          SET b_stt = $2,
              b_stt_cd = $3,
+             close_date = COALESCE(NULLIF($6, ''), close_date),
              tax_type = COALESCE($4, tax_type),
              tax_type_cd = COALESCE($5, tax_type_cd),
              nts_last_sync_at = NOW(),
              fin_last_sync_at = NOW()
          WHERE b_no = $1`,
-        [cand.b_no, newBStt, newBSttCd, newTaxType, newTaxTypeCd]
+        [cand.b_no, newBStt, newBSttCd, newTaxType, newTaxTypeCd, newCloseDate]
       );
       closedMarkedCount++;
       updatedBNosForIndexNow.push(cand.b_no);
       samples.push({
         bNo: cand.b_no,
         name: cand.b_nm,
-        bStt: newBStt,
+        bStt: newBStt || "폐업/휴업",
         finAdded: false,
         npsAdded: false,
         employees: Number(cand.nps_sbscrb_nmps || 0),
@@ -203,7 +230,7 @@ export async function runSafeTier1EnrichmentBatch(
     let latestOpIncome: number | null = null;
 
     const rawCrno = (cand.crno || cand.corp_no || "").replace(/[^0-9]/g, "");
-    if (rawCrno.length === 13 && !/^0+$/.test(rawCrno)) {
+    if (rawCrno.length === 13 && !/^0+$/.test(rawCrno) && !isOverBudget()) {
       const finHistory = await getCorpFinanceInfo(rawCrno);
       if (finHistory.length > 0) {
         const client = await pool.connect();
@@ -251,8 +278,9 @@ export async function runSafeTier1EnrichmentBatch(
       }
     }
 
-    // 국민연금 가입자·추정연봉 보강 (미보유이거나 60일 경과 시)
+    // 국민연금 가입자·추정연봉 보강 (미보유이거나 60일 경과 시; 일시적 오류 시 nps_last_sync_at 갱신 금지)
     let npsAdded = false;
+    let npsSyncSucceeded = false;
     let employees = Number(cand.nps_sbscrb_nmps || 0);
     let newAcqs: number | null = null;
     let losses: number | null = null;
@@ -262,8 +290,10 @@ export async function runSafeTier1EnrichmentBatch(
     const npsLastMs = cand.nps_last_sync_at ? new Date(cand.nps_last_sync_at).getTime() : 0;
     const npsStale = employees === 0 || Date.now() - npsLastMs > 60 * 24 * 60 * 60 * 1000;
 
-    if (npsStale && cand.b_nm) {
-      const npsInfo = await getNpsBplcInfo(cand.b_no, cand.b_nm);
+    if (npsStale && cand.b_nm && !isOverBudget()) {
+      const npsResult = await getNpsBplcInfoDetailed(cand.b_no, cand.b_nm);
+      npsSyncSucceeded = npsResult.ok;
+      const npsInfo = npsResult.data;
       const isSuspiciousBranchDrop =
         employees >= 50 && npsInfo && npsInfo.npsSbscrbNmps < Math.floor(employees * 0.1);
       if (npsInfo && npsInfo.npsSbscrbNmps > 0 && !isSuspiciousBranchDrop) {
@@ -298,11 +328,21 @@ export async function runSafeTier1EnrichmentBatch(
             ).catch(() => {});
           }
         }
+
+        // 최신 재무 연도의 business_history.employees 동기화 유지
+        await query(
+          `UPDATE public.business_history
+           SET employees = $1
+           WHERE b_no = $2
+             AND year = (SELECT MAX(year) FROM public.business_history WHERE b_no = $2)`,
+          [employees, cand.b_no]
+        ).catch(() => {});
       }
     }
 
+    const currentSectorTrim = String(cand.b_sector || "").trim();
     const effectiveSector =
-      npsSector && (!cand.b_sector || cand.b_sector === "상장 법인" || cand.b_sector === "기타 제조업/금융업")
+      npsSector && replaceableSectors.has(currentSectorTrim)
         ? npsSector
         : cand.b_sector;
 
@@ -313,10 +353,10 @@ export async function runSafeTier1EnrichmentBatch(
     await query(
       `UPDATE public.businesses
        SET
-         b_stt = $2,
-         b_stt_cd = $3,
-         tax_type = COALESCE($4, tax_type),
-         tax_type_cd = COALESCE($5, tax_type_cd),
+         b_stt = CASE WHEN $19 THEN COALESCE($2, b_stt) ELSE b_stt END,
+         b_stt_cd = CASE WHEN $19 THEN COALESCE($3, b_stt_cd) ELSE b_stt_cd END,
+         tax_type = CASE WHEN $19 THEN COALESCE($4, tax_type) ELSE tax_type END,
+         tax_type_cd = CASE WHEN $19 THEN COALESCE($5, tax_type_cd) ELSE tax_type_cd END,
          b_sector = COALESCE($6, b_sector),
          nps_sbscrb_nmps = CASE WHEN $7 THEN $8 ELSE nps_sbscrb_nmps END,
          nps_linked = CASE WHEN $7 THEN true ELSE nps_linked END,
@@ -329,7 +369,7 @@ export async function runSafeTier1EnrichmentBatch(
          region_hub_slug = COALESCE($15, region_hub_slug),
          industry_hub_slug = COALESCE($16, industry_hub_slug),
          market_board = COALESCE($17, market_board),
-         nts_last_sync_at = NOW(),
+         nts_last_sync_at = CASE WHEN $19 THEN NOW() ELSE nts_last_sync_at END,
          nps_last_sync_at = CASE WHEN $18 THEN NOW() ELSE nps_last_sync_at END,
          fin_last_sync_at = NOW()
        WHERE b_no = $1`,
@@ -351,7 +391,8 @@ export async function runSafeTier1EnrichmentBatch(
         regionSlug,
         industrySlug,
         marketBoard,
-        npsStale,
+        npsSyncSucceeded,
+        hasNts,
       ]
     );
 
@@ -363,7 +404,7 @@ export async function runSafeTier1EnrichmentBatch(
       samples.push({
         bNo: cand.b_no,
         name: cand.b_nm,
-        bStt: newBStt,
+        bStt: newBStt || "계속사업자",
         finAdded,
         npsAdded,
         employees,
@@ -374,13 +415,17 @@ export async function runSafeTier1EnrichmentBatch(
 
   // 3. 90일 경과 조회 로그 안전 배치 정리
   let prunedViewLogsCount = 0;
-  if (pruneViewLogs) {
+  if (pruneViewLogs && !isOverBudget()) {
     prunedViewLogsCount = await pruneExpiredViewLogs(pruneBatchSize).catch(() => 0);
   }
 
   // 4. 필요 시 영구 디렉토리 스냅샷 원자적 UPSERT 갱신 (DELETE 무중단 공백 방지)
   let snapshotsRefreshed = false;
-  if (refreshSnapshots && (financeEnrichedCount > 0 || npsEnrichedCount > 0 || closedMarkedCount > 0)) {
+  if (
+    refreshSnapshots &&
+    !isOverBudget() &&
+    (financeEnrichedCount > 0 || npsEnrichedCount > 0 || closedMarkedCount > 0)
+  ) {
     try {
       await rebuildAndSaveOverviewSnapshot();
       snapshotsRefreshed = true;
@@ -391,7 +436,7 @@ export async function runSafeTier1EnrichmentBatch(
 
   let indexNowSubmittedCount = 0;
   let indexNowStatus: number | null = null;
-  if (updatedBNosForIndexNow.length > 0) {
+  if (updatedBNosForIndexNow.length > 0 && !isOverBudget()) {
     const idxRes = await submitBizNosToIndexNow(updatedBNosForIndexNow, {
       source: "cron_enrich_tier1",
       timeoutMs: 4000,
@@ -412,6 +457,7 @@ export async function runSafeTier1EnrichmentBatch(
     npsEnrichedCount,
     prunedViewLogsCount,
     snapshotsRefreshed,
+    timedOutEarly,
     indexNowSubmittedCount,
     indexNowStatus,
     samples,

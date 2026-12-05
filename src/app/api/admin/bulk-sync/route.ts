@@ -54,7 +54,14 @@ export async function POST(req: NextRequest) {
 
       try {
         const apiStatus = await getNtsCompanyStatus(bNo);
-        const isInvalid = !apiStatus || apiStatus.tax_type?.includes("등록되지 않은");
+        if (!apiStatus) {
+          // 일시적 국세청 API 장애/타임아웃 시 7개 테이블 삭제 및 블랙리스트 등록 절대 금지
+          unchangedCount++;
+          continue;
+        }
+        const isInvalid =
+          apiStatus.b_stt_cd === "" ||
+          Boolean(apiStatus.tax_type?.includes("등록되지 않은"));
 
         if (isInvalid) {
           await Promise.all([
@@ -92,11 +99,13 @@ export async function POST(req: NextRequest) {
                 tel_no = $8,
                 mail_order_no = $9,
                 zip_cd = $10,
+                b_stt = $11,
+                b_stt_cd = $12,
+                close_date = COALESCE(NULLIF($13, ''), close_date),
                 nts_last_sync_at = CURRENT_TIMESTAMP,
-                nps_last_sync_at = CURRENT_TIMESTAMP,
-                tax_type = $11,
-                tax_type_cd = $12
-            WHERE b_no = $13
+                tax_type = $14,
+                tax_type_cd = $15
+            WHERE b_no = $16
           `,
             [
               ftcInfo.cmpNm,
@@ -109,6 +118,9 @@ export async function POST(req: NextRequest) {
               ftcInfo.telNo || "",
               ftcInfo.mailOrderNo || "",
               ftcInfo.zipCd || "",
+              apiStatus.b_stt || "계속사업자",
+              apiStatus.b_stt_cd || "01",
+              apiStatus.end_dt || ftcInfo.closeDate || "",
               apiStatus.tax_type || "부가가치세 일반과세자",
               apiStatus.tax_type_cd || "01",
               bNo,
@@ -117,8 +129,22 @@ export async function POST(req: NextRequest) {
           successCount++;
         } else {
           await query(
-            "UPDATE businesses SET nts_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1",
-            [bNo]
+            `UPDATE businesses
+             SET b_stt = $2,
+                 b_stt_cd = $3,
+                 close_date = COALESCE(NULLIF($4, ''), close_date),
+                 tax_type = COALESCE(NULLIF($5, ''), tax_type),
+                 tax_type_cd = COALESCE(NULLIF($6, ''), tax_type_cd),
+                 nts_last_sync_at = CURRENT_TIMESTAMP
+             WHERE b_no = $1`,
+            [
+              bNo,
+              apiStatus.b_stt || "계속사업자",
+              apiStatus.b_stt_cd || "01",
+              apiStatus.end_dt || "",
+              apiStatus.tax_type || "",
+              apiStatus.tax_type_cd || "",
+            ]
           );
           unchangedCount++;
         }

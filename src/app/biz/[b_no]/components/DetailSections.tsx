@@ -1,13 +1,21 @@
-import React from "react";
+import React, { cache } from "react";
 import Link from "next/link";
-import { getRecentBidsByCompany } from "@/lib/procurementApi";
-import { getPatentsByCompany } from "@/lib/patentApi";
+import { getRecentBidsByCompany, type BidNotice } from "@/lib/procurementApi";
+import { getPatentsByCompany, type PatentInfo } from "@/lib/patentApi";
 import { getRecentDisclosures, getRecentKeyDisclosures } from "@/lib/dartApi";
 import { getRecommendedBusinesses } from "@/lib/db";
 import { formatMoney, formatEventDate } from "../utils/helpers";
 import EditRequestTrigger from "@/components/EditRequestTrigger";
 import AdBanner from "@/components/AdBanner";
 import { BusinessData } from "../utils/dataLoader";
+
+export const getCachedBidsByCompany = cache((companyNm: string, bNo: string) =>
+  getRecentBidsByCompany(companyNm, bNo)
+);
+
+export const getCachedPatentsByCompany = cache((companyNm: string, pNm: string, bNo?: string) =>
+  getPatentsByCompany(companyNm, pNm, bNo)
+);
 
 // 1. 추천 비즈니스 연동용 비동기 컴포넌트
 export async function RecommendedSection({
@@ -55,8 +63,44 @@ export async function RecommendedSection({
 }
 
 // 2. 조달청 나라장터 입찰공고 컴포넌트
-export async function BidsSection({ companyNm, bNo }: { companyNm: string; bNo: string }) {
-  const bids = await getRecentBidsByCompany(companyNm, bNo);
+export async function BidsSection({
+  companyNm,
+  bNo,
+  prefetchedBids,
+  hideWhenEmpty = false,
+}: {
+  companyNm: string;
+  bNo: string;
+  prefetchedBids?: BidNotice[];
+  hideWhenEmpty?: boolean;
+}) {
+  const bids = prefetchedBids ?? (await getCachedBidsByCompany(companyNm, bNo));
+
+  if (bids.length === 0) {
+    if (hideWhenEmpty) return null;
+    return (
+      <div
+        style={{
+          padding: "14px 18px",
+          borderRadius: "12px",
+          border: "1px solid var(--color-border)",
+          backgroundColor: "var(--bg-color-main)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: "8px",
+          fontSize: "0.84rem",
+          color: "var(--color-text-desc)",
+        }}
+      >
+        <span style={{ fontWeight: 700, color: "var(--color-text-sub)" }}>
+          🏛️ 조달청 나라장터 입찰공고
+        </span>
+        <span>최근 매칭된 공공 입찰·낙찰 공고 내역이 없습니다.</span>
+      </div>
+    );
+  }
 
   const totalAmount = bids.reduce((acc, curr) => acc + (curr.presmptPrce || 0), 0);
 
@@ -251,8 +295,46 @@ export async function BidsSection({ companyNm, bNo }: { companyNm: string; bNo: 
 }
 
 // 3. 특허 및 지식재산권 컴포넌트
-export async function PatentsSection({ companyNm, pNm, bNo }: { companyNm: string; pNm: string; bNo?: string }) {
-  const patents = await getPatentsByCompany(companyNm, pNm, bNo);
+export async function PatentsSection({
+  companyNm,
+  pNm,
+  bNo,
+  prefetchedPatents,
+  hideWhenEmpty = false,
+}: {
+  companyNm: string;
+  pNm: string;
+  bNo?: string;
+  prefetchedPatents?: PatentInfo[];
+  hideWhenEmpty?: boolean;
+}) {
+  const patents = prefetchedPatents ?? (await getCachedPatentsByCompany(companyNm, pNm, bNo));
+
+  if (patents.length === 0) {
+    if (hideWhenEmpty) return null;
+    return (
+      <div
+        style={{
+          padding: "14px 18px",
+          borderRadius: "12px",
+          border: "1px solid var(--color-border)",
+          backgroundColor: "var(--bg-color-main)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: "8px",
+          fontSize: "0.84rem",
+          color: "var(--color-text-desc)",
+        }}
+      >
+        <span style={{ fontWeight: 700, color: "var(--color-text-sub)" }}>
+          💡 보유 특허 · 지식재산권(IP)
+        </span>
+        <span>현재 연동된 공식 출원·등록 특허 내역이 없습니다.</span>
+      </div>
+    );
+  }
 
   const tagMap: Record<string, string[]> = {
     "#빅데이터": ["데이터", "DB", "분석", "데이터베이스", "통계"],
@@ -421,47 +503,63 @@ export async function PatentsSection({ companyNm, pNm, bNo }: { companyNm: strin
               </tr>
             </thead>
             <tbody>
-              {patents.map((pat) => (
-                <tr key={pat.applicationNumber} style={{ borderBottom: "1px solid var(--color-border)" }}>
-                  <td style={{ padding: "14px 16px" }}>
-                    <span style={{ display: "block", fontWeight: 700, color: "var(--color-text-main)" }}>
-                      특허권
-                    </span>
-                    <span style={{ fontSize: "0.78rem", color: "var(--color-text-desc)" }}>
-                      {pat.applicationNumber}
-                    </span>
-                  </td>
-                  <td style={{ padding: "14px 16px", fontWeight: 600, color: "var(--color-text-sub)", maxWidth: "240px", wordBreak: "break-all" }}>
-                    {pat.detailUrl ? (
-                      <a 
-                        href={pat.detailUrl} 
-                        target="_blank" 
-                        rel="noopener noreferrer" 
-                        className="patent-link"
-                      >
-                        {pat.inventionTitle} ↗
-                      </a>
-                    ) : (
-                      pat.inventionTitle
-                    )}
-                  </td>
-                  <td style={{ padding: "14px 16px", color: "var(--color-text-desc)" }}>
-                    {pat.applicationDate}
-                  </td>
-                  <td style={{ padding: "14px 16px", textAlign: "right" }}>
-                    <span style={{
-                      backgroundColor: pat.patentStatus === "등록" ? "rgba(16, 185, 129, 0.1)" : "rgba(59, 130, 246, 0.1)",
-                      color: pat.patentStatus === "등록" ? "#10b981" : "var(--color-primary)",
-                      fontSize: "0.75rem",
-                      fontWeight: 700,
-                      padding: "4px 8px",
-                      borderRadius: "6px"
-                    }}>
-                      {pat.patentStatus}
-                    </span>
-                  </td>
-                </tr>
-              ))}
+              {patents.map((pat) => {
+                const statusLabel = (pat.patentStatus || "").trim() || (pat.registerNumber ? "등록" : "공개");
+                const statusStyle =
+                  statusLabel === "등록"
+                    ? { bg: "rgba(16, 185, 129, 0.12)", color: "#059669" }
+                    : statusLabel === "공개" || statusLabel === "출원"
+                      ? { bg: "rgba(59, 130, 246, 0.12)", color: "var(--color-primary)" }
+                      : { bg: "rgba(113, 128, 150, 0.14)", color: "var(--color-text-sub)" };
+
+                return (
+                  <tr key={pat.applicationNumber} style={{ borderBottom: "1px solid var(--color-border)" }}>
+                    <td style={{ padding: "14px 16px" }}>
+                      <span style={{ display: "block", fontWeight: 700, color: "var(--color-text-main)" }}>
+                        특허권
+                      </span>
+                      <span style={{ display: "block", fontSize: "0.78rem", color: "var(--color-text-desc)" }}>
+                        출원: {pat.applicationNumber}
+                      </span>
+                      {pat.registerNumber && (
+                        <span style={{ display: "block", fontSize: "0.74rem", color: "var(--color-text-sub)", marginTop: "2px" }}>
+                          등록: {pat.registerNumber}
+                        </span>
+                      )}
+                    </td>
+                    <td style={{ padding: "14px 16px", fontWeight: 600, color: "var(--color-text-sub)", maxWidth: "240px", wordBreak: "break-all" }}>
+                      {pat.detailUrl ? (
+                        <a 
+                          href={pat.detailUrl} 
+                          target="_blank" 
+                          rel="noopener noreferrer" 
+                          className="patent-link"
+                        >
+                          {pat.inventionTitle} ↗
+                        </a>
+                      ) : (
+                        pat.inventionTitle
+                      )}
+                    </td>
+                    <td style={{ padding: "14px 16px", color: "var(--color-text-desc)" }}>
+                      {pat.applicationDate}
+                    </td>
+                    <td style={{ padding: "14px 16px", textAlign: "right" }}>
+                      <span style={{
+                        backgroundColor: statusStyle.bg,
+                        color: statusStyle.color,
+                        fontSize: "0.75rem",
+                        fontWeight: 700,
+                        padding: "4px 8px",
+                        borderRadius: "6px",
+                        whiteSpace: "nowrap"
+                      }}>
+                        {statusLabel}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -558,7 +656,7 @@ export async function DartDisclosuresSection({ dartCode }: { dartCode: string })
           fontSize: "0.88rem",
           color: "var(--color-text-desc)"
         }}>
-          최근 2년 내에 DART에 공시된 보고서 내역이 없거나 임시 점검 중입니다.
+          최근 3년 내에 DART에 공시된 보고서 내역이 없거나 임시 점검 중입니다.
         </div>
       )}
     </>
@@ -754,6 +852,81 @@ export function TimelineSection({
           />
         </div>
       </div>
+    </>
+  );
+}
+
+// 7. 조달청 입찰 · 특허(IP) 섹션 + 미제공 공공데이터 통합 컴팩트 요약 카드
+export async function PublicRecordsAndSummarySection({
+  companyNm,
+  pNm,
+  bNo,
+  hasNpsData,
+  hasFinanceData,
+  hasDartData,
+}: {
+  companyNm: string;
+  pNm: string;
+  bNo: string;
+  hasNpsData: boolean;
+  hasFinanceData: boolean;
+  hasDartData: boolean;
+}) {
+  const [bids, patents] = await Promise.all([
+    getCachedBidsByCompany(companyNm, bNo),
+    getCachedPatentsByCompany(companyNm, pNm, bNo),
+  ]);
+
+  const unavailableItems: string[] = [];
+  if (!hasNpsData) unavailableItems.push("국민연금(연봉·고용)");
+  if (!hasFinanceData) unavailableItems.push("공식 재무제표");
+  if (bids.length === 0) unavailableItems.push("조달청 입찰");
+  if (patents.length === 0) unavailableItems.push("보유 특허(IP)");
+  if (!hasDartData) unavailableItems.push("DART 전자공시");
+
+  return (
+    <>
+      {bids.length > 0 && (
+        <div id="section-bids" style={{ marginTop: "24px", scrollMarginTop: "136px" }}>
+          <h4 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
+            🏛️ 조달청 나라장터 입찰공고 매칭 내역
+          </h4>
+          <BidsSection companyNm={companyNm} bNo={bNo} prefetchedBids={bids} />
+        </div>
+      )}
+
+      {patents.length > 0 && (
+        <div id="section-ip" style={{ marginTop: "24px", marginBottom: "12px", scrollMarginTop: "136px" }}>
+          <h4 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
+            💡 보유 특허 및 지식재산권(IP) 포트폴리오
+          </h4>
+          <PatentsSection companyNm={companyNm} pNm={pNm} bNo={bNo} prefetchedPatents={patents} />
+        </div>
+      )}
+
+      {unavailableItems.length > 0 && (
+        <div
+          style={{
+            padding: "16px 20px",
+            borderRadius: "14px",
+            border: "1px solid var(--color-border)",
+            backgroundColor: "var(--bg-color-card)",
+            display: "flex",
+            flexDirection: "column",
+            gap: "6px",
+          }}
+        >
+          <div style={{ fontSize: "0.86rem", fontWeight: 700, color: "var(--color-text-sub)" }}>
+            ℹ️ 현재 공공데이터 미제공 항목:{" "}
+            <span style={{ color: "var(--color-text-main)" }}>
+              {unavailableItems.join(" · ")}
+            </span>
+          </div>
+          <p style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", margin: 0, lineHeight: 1.5 }}>
+            법인 통합신고·미가입 사업장이거나 공시 비대상·미수집 항목은 인위적 추정 없이 생략했습니다.
+          </p>
+        </div>
+      )}
     </>
   );
 }

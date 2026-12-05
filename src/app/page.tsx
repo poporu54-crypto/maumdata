@@ -14,8 +14,37 @@ import { buildHomePageJsonLd } from "@/lib/structuredData";
 export const revalidate = 300;
 
 export const metadata: Metadata = {
+  title: {
+    absolute: "마음데이타 — 사업자등록번호 실시간 조회 · 기업 연봉·재무 분석 · 무료 서식",
+  },
+  description:
+    "국세청 실시간 사업자등록번호 휴·폐업 상태 조회, 국민연금 추정 평균연봉·고용 추이, DART 재무제표·전자공시 분석, 전국 상권 통계 및 300여 종 무료 표준 서식 작성 포털.",
   alternates: {
     canonical: "/",
+  },
+  openGraph: {
+    title: "마음데이타 — 사업자등록번호 실시간 조회 · 기업 연봉·재무 분석 · 무료 서식",
+    description:
+      "국세청 실시간 사업자 상태 조회, 국민연금 추정 평균연봉·고용 분석, DART 재무제표 및 300여 종 무료 서식을 한 곳에서 확인하세요.",
+    url: "https://www.maumdata.com",
+    siteName: "마음데이타",
+    locale: "ko_KR",
+    type: "website",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "마음데이타 — 사업자등록번호 실시간 조회 · 기업 연봉·재무 분석 · 무료 서식",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "마음데이타 — 사업자등록번호 실시간 조회 · 기업 연봉·재무 분석 · 무료 서식",
+    description:
+      "국세청 실시간 사업자 상태 조회, 국민연금 추정 평균연봉·고용 분석, DART 재무제표 및 300여 종 무료 서식.",
+    images: ["/og-image.png"],
   },
 };
 
@@ -137,7 +166,7 @@ export default async function MainPage() {
           {quickLinks.length > 0 && (
             <>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", padding: "0 4px" }}>
-                <h3 style={{
+                <h2 style={{
                   fontSize: "0.85rem",
                   color: "var(--color-text-desc)",
                   fontWeight: 700,
@@ -146,7 +175,7 @@ export default async function MainPage() {
                   margin: 0,
                 }}>
                   🔥 실시간 많이 찾는 기업
-                </h3>
+                </h2>
                 <span style={{ fontSize: "0.75rem", color: "var(--color-primary)", fontWeight: 600 }}>실시간 자동 집계</span>
               </div>
 
@@ -272,7 +301,7 @@ export default async function MainPage() {
         </section>
 
         {/* 포털 요약 지표 카드 & 실시간 상세 대시보드 */}
-        <StatsDashboard stats={stats} />
+        <StatsDashboard summary={stats.summary} macroRatios={stats.macroRatios} />
 
         {/* 프리미엄 B2B 빅데이터 분석 서비스 쇼케이스 섹션 (신설) */}
         <div style={{ marginTop: "64px" }}>
@@ -311,9 +340,9 @@ export default async function MainPage() {
             }}>
               <div style={{ fontSize: "2rem" }}>📍</div>
               <div>
-                <h4 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
+                <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
                   실시간 지역 상권 분석
-                </h4>
+                </h3>
                 <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, margin: 0 }}>
                   전국 수백만 상가업소의 업종분류, 가동 분포 및 활성화 지표를 실시간 분석합니다. 검색창에 동 이름을 입력해 보세요.
                 </p>
@@ -348,9 +377,9 @@ export default async function MainPage() {
               <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
                 <div style={{ fontSize: "2rem" }}>🏛️</div>
                 <div>
-                  <h4 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
+                  <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
                     공공 조달 및 입찰 매칭
-                  </h4>
+                  </h3>
                   <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, margin: 0 }}>
                     기업 정보와 연동된 최근 나라장터의 물품/용역 입찰공고 및 추정가격, 수요기관 정보를 실시간 매핑하여 제공합니다.
                   </p>
@@ -374,9 +403,9 @@ export default async function MainPage() {
               <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
                 <div style={{ fontSize: "2rem" }}>💡</div>
                 <div>
-                  <h4 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
+                  <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
                     지식재산권(IP) 포트폴리오
-                  </h4>
+                  </h3>
                   <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, margin: 0 }}>
                     출원/보유하고 있는 특허 및 상표 자산을 실시간 추적하여 해당 기업의 기술 경쟁력 등급을 시각화합니다.
                   </p>
@@ -400,9 +429,9 @@ export default async function MainPage() {
               <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
                 <div style={{ fontSize: "2rem" }}>👥</div>
                 <div>
-                  <h4 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
+                  <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
                     실시간 고용 트렌드 분석
-                  </h4>
+                  </h3>
                   <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, margin: 0 }}>
                     국민연금 실시간 가입 데이터를 연동하여 상시근로자 수 변화, 당월 신규 취득자(입사) 및 상실자(퇴사) 추이를 추적하고 인력 성장률을 분석합니다.
                   </p>

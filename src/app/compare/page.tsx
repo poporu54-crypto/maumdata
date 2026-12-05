@@ -7,13 +7,18 @@ import AdBanner from "@/components/AdBanner";
 import StatsRelatedNav from "@/components/StatsRelatedNav";
 import JsonLd from "@/components/JsonLd";
 import { ORG_ID, SITE_URL, WEBSITE_ID, buildBreadcrumbNode } from "@/lib/structuredData";
+import { buildPageMetadata } from "@/lib/seoMetadata";
 
 export const revalidate = 3600;
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: "기업 1:1 스펙 비교기 (연봉 · 임직원 · 입퇴사율 · 매출 맞대결)",
   description:
     "취업·이직·투자를 앞둔 두 기업의 국민연금 추정 평균연봉, 상시 임직원 수, 입사/퇴사율, 최근 3개년 결산 매출액·영업이익률·부채비율을 한 화면에서 1:1로 비교하고 링크를 공유하세요.",
+  path: "/compare",
+  ogTitle: "A사 vs B사 기업 1:1 스펙 비교기 | 마음데이타",
+  ogDescription:
+    "두 기업의 국민연금 추정 평균연봉 · 상시 임직원 · 입퇴사율 · 3개년 매출/영업이익을 나란히 비교해 보세요.",
   keywords: [
     "기업 연봉 비교",
     "회사 스펙 비교",
@@ -23,17 +28,7 @@ export const metadata: Metadata = {
     "퇴사율 비교",
     "마음데이타 기업비교",
   ],
-  alternates: {
-    canonical: "/compare",
-  },
-  openGraph: {
-    title: "A사 vs B사 기업 1:1 스펙 비교기 | 마음데이타",
-    description:
-      "두 기업의 국민연금 추정 평균연봉 · 상시 임직원 · 입퇴사율 · 3개년 매출/영업이익을 나란히 비교해 보세요.",
-    url: "https://www.maumdata.com/compare",
-    type: "website",
-  },
-};
+});
 
 function buildCompareHubJsonLd() {
   return {
@@ -155,7 +150,7 @@ export default function CompareHubPage() {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(285px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))",
               gap: "14px",
             }}
           >

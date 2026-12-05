@@ -5,24 +5,19 @@ import StatsRelatedNav from "@/components/StatsRelatedNav";
 import { getRealPortalStats, formatBizNo } from "@/lib/statApi";
 import JsonLd from "@/components/JsonLd";
 import { buildStatsDatasetJsonLd } from "@/lib/structuredData";
+import { buildPageMetadata } from "@/lib/seoMetadata";
 
 export const revalidate = 600;
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: "국민연금 신규 채용 & 신설 법인 실데이터 동향",
   description:
     "국민연금 가입 사업장의 최근 월 실제 신규 입사(취득) 인원 추이, 채용 상위 기업 랭킹, 신설 검증 법인 및 전국 17개 시·도별 고용 분포 리포트입니다.",
-  alternates: {
-    canonical: "/stats/new-biz",
-  },
-  openGraph: {
-    title: "국민연금 신규 채용 & 신설 법인 실데이터 동향 | 마음데이타",
-    description:
-      "추정치 없이 실제 국민연금 가입·신규 취득 데이터와 국세청 검증 법인 DB를 직접 집계한 채용 및 신설 법인 동향입니다.",
-    url: "https://www.maumdata.com/stats/new-biz",
-    type: "website",
-  },
-};
+  path: "/stats/new-biz",
+  ogTitle: "국민연금 신규 채용 & 신설 법인 실데이터 동향 | 마음데이타",
+  ogDescription:
+    "추정치 없이 실제 국민연금 가입·신규 취득 데이터와 국세청 검증 법인 DB를 직접 집계한 채용 및 신설 법인 동향입니다.",
+});
 
 export default async function NewBizStatsPage() {
   const stats = await getRealPortalStats();

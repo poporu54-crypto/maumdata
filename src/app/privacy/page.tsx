@@ -1,21 +1,14 @@
 import React from "react";
 import { Metadata } from "next";
+import { buildPageMetadata } from "@/lib/seoMetadata";
 
 export const revalidate = 86400;
 
-export const metadata: Metadata = {
-  title: "개인정보처리방침 | 마음데이타",
+export const metadata: Metadata = buildPageMetadata({
+  title: "개인정보처리방침",
   description: "지윤 주식회사가 운영하는 마음데이타(MaumData) 서비스의 개인정보처리방침입니다.",
-  alternates: {
-    canonical: "/privacy",
-  },
-  openGraph: {
-    title: "개인정보처리방침 | 마음데이타",
-    description: "지윤 주식회사가 운영하는 마음데이타(MaumData) 서비스의 개인정보처리방침입니다.",
-    url: "https://www.maumdata.com/privacy",
-    type: "website",
-  },
-};
+  path: "/privacy",
+});
 
 export default function PrivacyPage() {
   return (

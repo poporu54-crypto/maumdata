@@ -9,12 +9,29 @@ import AdBanner from "@/components/AdBanner";
 import StatsRelatedNav from "@/components/StatsRelatedNav";
 import JsonLd from "@/components/JsonLd";
 import { ORG_ID, SITE_URL, WEBSITE_ID, buildBreadcrumbNode } from "@/lib/structuredData";
+import { buildPageMetadata } from "@/lib/seoMetadata";
 import { formatBizNo, formatEokToKorean } from "@/lib/statFormatters";
 
 export const revalidate = 3600;
 
 export async function generateStaticParams() {
   return [];
+}
+
+function resolveCanonicalPairSlug(bNoA: string, bNoB: string): {
+  slug: string;
+  isFeatured: boolean;
+} {
+  const matched = FEATURED_RIVALRIES.find(
+    (rv) =>
+      (rv.bNoA === bNoA && rv.bNoB === bNoB) ||
+      (rv.bNoA === bNoB && rv.bNoB === bNoA)
+  );
+  if (matched) {
+    return { slug: matched.pairSlug, isFeatured: true };
+  }
+  const sorted = [bNoA, bNoB].sort();
+  return { slug: `${sorted[0]}-vs-${sorted[1]}`, isFeatured: false };
 }
 
 interface ComparePairPageProps {
@@ -25,22 +42,42 @@ export async function generateMetadata({ params }: ComparePairPageProps): Promis
   const { pair } = await params;
   const parsed = parseComparePairSlug(pair);
   if (!parsed) {
-    return { title: "비교 대상을 찾을 수 없습니다", robots: { index: false, follow: false } };
+    return buildPageMetadata({
+      title: "비교 대상을 찾을 수 없습니다",
+      description: "유효한 기업 비교 대상(사업자등록번호 10자리)을 찾을 수 없습니다.",
+      path: `/compare/${encodeURIComponent(pair)}`,
+      robots: { index: false, follow: false },
+    });
   }
 
   const matchup = await getCompareMatchup(parsed.bNoA, parsed.bNoB);
   if (!matchup) {
-    return { title: "기업 비교 정보를 찾을 수 없습니다", robots: { index: false, follow: false } };
+    return buildPageMetadata({
+      title: "기업 비교 정보를 찾을 수 없습니다",
+      description: "요청하신 두 기업의 비교 정보를 조회할 수 없습니다.",
+      path: `/compare/${parsed.bNoA}-vs-${parsed.bNoB}`,
+      robots: { index: false, follow: false },
+    });
   }
 
   const { companyA: a, companyB: b } = matchup;
-  const canonicalPath = `/compare/${a.bNo}-vs-${b.bNo}`;
+  const { slug: canonicalSlug, isFeatured } = resolveCanonicalPairSlug(a.bNo, b.bNo);
+  const canonicalPath = `/compare/${canonicalSlug}`;
+
+  const hasRichDataA =
+    a.employees > 0 || Boolean(a.latestFinance && a.latestFinance.revenueEok > 0);
+  const hasRichDataB =
+    b.employees > 0 || Boolean(b.latestFinance && b.latestFinance.revenueEok > 0);
+  const shouldNoIndex = !isFeatured && !hasRichDataA && !hasRichDataB;
+
   const title = `${a.name} vs ${b.name} 연봉·임직원·매출·입퇴사율 1:1 비교`;
   const description = `${a.name}와(과) ${b.name}의 국민연금 추정 평균연봉, 상시 임직원 규모, 당월 입퇴사율, 최근 결산 매출액·영업이익률·부채비율 실데이터 정밀 비교 리포트입니다.`;
 
-  return {
+  return buildPageMetadata({
     title,
     description,
+    path: canonicalPath,
+    ...(shouldNoIndex ? { robots: { index: false, follow: true } } : {}),
     keywords: [
       `${a.name} ${b.name} 비교`,
       `${a.name} 연봉`,
@@ -49,16 +86,7 @@ export async function generateMetadata({ params }: ComparePairPageProps): Promis
       "기업 1:1 스펙 비교",
       "마음데이타",
     ],
-    alternates: {
-      canonical: canonicalPath,
-    },
-    openGraph: {
-      title: `${title} | 마음데이타`,
-      description,
-      url: `${SITE_URL}${canonicalPath}`,
-      type: "website",
-    },
-  };
+  });
 }
 
 function DualBarRow({
@@ -186,7 +214,8 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
   }
 
   const { companyA: a, companyB: b, highlights } = matchup;
-  const canonicalPath = `/compare/${a.bNo}-vs-${b.bNo}`;
+  const { slug: canonicalSlug } = resolveCanonicalPairSlug(a.bNo, b.bNo);
+  const canonicalPath = `/compare/${canonicalSlug}`;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -710,7 +739,7 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
             🔥 함께 많이 본 업계 라이벌 비교 매치
           </h2>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-            {FEATURED_RIVALRIES.filter((r) => r.pairSlug !== `${a.bNo}-vs-${b.bNo}`).map((rv) => (
+            {FEATURED_RIVALRIES.filter((r) => r.pairSlug !== canonicalSlug).map((rv) => (
               <Link
                 key={rv.pairSlug}
                 href={`/compare/${rv.pairSlug}`}

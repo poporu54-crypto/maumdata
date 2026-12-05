@@ -63,7 +63,7 @@ export default function LegacyTemplateRenderer({
         return (
           <div contentEditable={!readOnly} suppressContentEditableWarning={true} style={{ display: "flex", flexDirection: "column", justifyContent: "flex-start", flexGrow: 1, fontSize: "11pt", outline: "none" }}>
             <div>
-              <h1 style={{ textAlign: "center", fontSize: "26pt", fontWeight: 800, margin: "10px 0 25px 0", letterSpacing: "15px" }}>사직서</h1>
+              <div role="heading" aria-level={2} className="a4-doc-title" style={{ textAlign: "center", fontSize: "26pt", fontWeight: 800, margin: "10px 0 25px 0", letterSpacing: "15px" }}>사직서</div>
               <table style={{ width: "100%", borderCollapse: "collapse", border: "2px solid #000000", fontSize: "10.5pt" }}>
                 <tbody>
                   <tr>
@@ -178,7 +178,7 @@ export default function LegacyTemplateRenderer({
       case "resume":
         return (
           <div contentEditable={!readOnly} suppressContentEditableWarning={true} style={{ display: "flex", flexDirection: "column", flexGrow: 1, fontSize: "9.5pt", outline: "none" }}>
-            <h1 style={{ textAlign: "center", fontSize: "26pt", fontWeight: 800, margin: "10px 0 20px 0", letterSpacing: "12px" }}>이 력 서</h1>
+            <div role="heading" aria-level={2} className="a4-doc-title" style={{ textAlign: "center", fontSize: "26pt", fontWeight: 800, margin: "10px 0 20px 0", letterSpacing: "12px" }}>이 력 서</div>
             
             <h3 style={{ borderLeft: "4px solid #000", paddingLeft: "8px", fontWeight: "bold", fontSize: "11.5pt", margin: "15px 0 8px 0" }}>1. 인적 사항</h3>
             <table style={{ width: "100%", borderCollapse: "collapse", border: "2px solid #000000", marginBottom: "15px", fontSize: "9.5pt" }}>
@@ -515,7 +515,7 @@ export default function LegacyTemplateRenderer({
 
                 <div style={{ wordBreak: "keep-all", marginBottom: "15px" }}>
                   <p style={{ textIndent: "10px", margin: "0 0 14px 0", fontSize: "9.8pt", lineHeight: 1.6 }}>
-                    {renderUnderline(data.employerName, "160px", "employerName")} (이하 “사업주”라 함)과(와) {renderUnderline(data.employeeName, "110px", "employeeName")} (이하 “근로자”라 함)은 다음과 같이 근로계약을 체결한다.
+                    {renderUnderline(data.employerName, "160px", "employerName")} (이하 “사업주”라 함)과 {renderUnderline(data.employeeName, "110px", "employeeName")} (이하 “근로자”라 함)은 다음과 같이 근로계약을 체결한다.
                   </p>
                   
                   <div style={{ display: "flex", flexDirection: "column", gap: "12px", fontSize: "9.5pt" }}>
@@ -555,7 +555,7 @@ export default function LegacyTemplateRenderer({
                     <div>
                       <strong>6. 임 금 :</strong>
                       <div style={{ paddingLeft: "15px", marginTop: "5px", display: "flex", flexDirection: "column", gap: "6px" }}>
-                        <div>- {data.salaryType || "월"}급 : {renderUnderline(data.salaryAmt, "140px", "salaryAmt")}원</div>
+                        <div>- {(data.salaryType || "월급").endsWith("급") ? (data.salaryType || "월급") : `${data.salaryType}급`} : {renderUnderline(data.salaryAmt, "140px", "salaryAmt")}원</div>
                         <div>- 상여금 : 있음 {renderCheck(hasBonus)} {renderUnderline(hasBonus ? data.bonusAmt : "", "100px", "bonusAmt")}원, 없음 {renderCheck(!hasBonus)}</div>
                         <div>- 기타급여(제수당 등) : 있음 {renderCheck(hasOtherPay)} , 없음 {renderCheck(!hasOtherPay)}
                           {hasOtherPay && <span style={{ marginLeft: "5px" }}>({renderUnderline(data.otherPayAmt, "200px", "otherPayAmt")}원)</span>}
@@ -682,7 +682,7 @@ export default function LegacyTemplateRenderer({
 
                 <div style={{ wordBreak: "keep-all", marginBottom: "10px" }}>
                   <p style={{ textIndent: "10px", margin: "0 0 10px 0", fontSize: "9.5pt" }}>
-                    {renderUnderline(data.employerName, "150px", "employerName")} (이하 “사업주”라 함)과(와) {renderUnderline(data.employeeName, "100px", "employeeName")} (이하 “근로자”라 함)은 다음과 같이 근로계약을 체결한다.
+                    {renderUnderline(data.employerName, "150px", "employerName")} (이하 “사업주”라 함)과 {renderUnderline(data.employeeName, "100px", "employeeName")} (이하 “근로자”라 함)은 다음과 같이 근로계약을 체결한다.
                   </p>
                   
                   <div style={{ display: "flex", flexDirection: "column", gap: "12px", fontSize: "9.2pt" }}>
@@ -711,7 +711,7 @@ export default function LegacyTemplateRenderer({
                     <div>
                       <strong>6. 임 금 :</strong>
                       <div style={{ paddingLeft: "15px", marginTop: "3px", display: "flex", flexDirection: "column", gap: "4px" }}>
-                        <div>- {data.salaryType || "시"}급 : {renderUnderline(data.salaryAmt, "120px", "salaryAmt")}원</div>
+                        <div>- {(data.salaryType || "시급").endsWith("급") ? (data.salaryType || "시급") : `${data.salaryType}급`} : {renderUnderline(data.salaryAmt, "120px", "salaryAmt")}원</div>
                         <div>- 상여금 : 있음 {renderCheck(hasBonus)} {renderUnderline(hasBonus ? data.bonusAmt : "", "90px", "bonusAmt")}원, 없음 {renderCheck(!hasBonus)}</div>
                         <div>- 기타급여 : 있음 {renderCheck(hasOtherPay)} {hasOtherPay ? <>({renderUnderline(data.otherPayAmt, "90px", "otherPayAmt")}원)</> : ""}, 없음 {renderCheck(!hasOtherPay)}</div>
                         <div>- 임금지급일 : 매월 {renderUnderline(data.payDay, "60px", "payDay")}일 / 지급방법 : 직접지급 {renderCheck(isDirect)}, 계좌입금 {renderCheck(isBank)}</div>
@@ -842,7 +842,7 @@ export default function LegacyTemplateRenderer({
 
                 <div style={{ wordBreak: "keep-all", marginBottom: "10px" }}>
                   <p style={{ textIndent: "10px", margin: "0 0 10px 0", fontSize: "9.5pt" }}>
-                    {renderUnderline(data.employerName, "150px", "employerName")} (이하 “사업주”라 함)과(와) {renderUnderline(data.employeeName, "100px", "employeeName")} (이하 “근로자”라 함)은 다음과 같이 근로계약을 체결한다.
+                    {renderUnderline(data.employerName, "150px", "employerName")} (이하 “사업주”라 함)과 {renderUnderline(data.employeeName, "100px", "employeeName")} (이하 “근로자”라 함)은 다음과 같이 근로계약을 체결한다.
                   </p>
                   
                   <div style={{ display: "flex", flexDirection: "column", gap: "12px", fontSize: "9.2pt" }}>
@@ -869,7 +869,7 @@ export default function LegacyTemplateRenderer({
                     <div>
                       <strong>5. 임 금 (일급/시급) :</strong>
                       <div style={{ paddingLeft: "15px", marginTop: "3px", display: "flex", flexDirection: "column", gap: "4px" }}>
-                        <div>- 임금 총액 : {renderUnderline(data.salaryAmt, "120px", "salaryAmt")}원 ({data.salaryType || "일"}급)</div>
+                        <div>- 임금 총액 : {renderUnderline(data.salaryAmt, "120px", "salaryAmt")}원 ({(data.salaryType || "일급").endsWith("급") ? (data.salaryType || "일급") : `${data.salaryType}급`})</div>
                         <div style={{ fontSize: "8.8pt", color: "#333333" }}>
                           (※ 기본급 : {renderUnderline(data.salaryBaseAmt, "100px", "salaryBaseAmt")}원 / 주휴수당 등 제수당 : {renderUnderline(data.salaryAllowance, "100px", "salaryAllowance")}원)
                         </div>
@@ -987,7 +987,7 @@ export default function LegacyTemplateRenderer({
 
                 <div style={{ wordBreak: "keep-all", marginBottom: "8px" }}>
                   <p style={{ textIndent: "10px", margin: "0 0 10px 0", fontSize: "9.2pt" }}>
-                    {renderUnderline(data.employerName, "150px", "employerName")} (이하 “사업주”라 함)과(와) {renderUnderline(data.employeeName, "100px", "employeeName")} (이하 “근로자”라 함)은 다음과 같이 근로계약을 체결한다.
+                    {renderUnderline(data.employerName, "150px", "employerName")} (이하 “사업주”라 함)과 {renderUnderline(data.employeeName, "100px", "employeeName")} (이하 “근로자”라 함)은 다음과 같이 근로계약을 체결한다.
                   </p>
                   
                   <div style={{ display: "flex", flexDirection: "column", gap: "14px", fontSize: "9.0pt" }}>
@@ -1042,7 +1042,7 @@ export default function LegacyTemplateRenderer({
                     <div>
                       <strong>6. 임 금 :</strong>
                       <div style={{ paddingLeft: "15px", marginTop: "3px", display: "flex", flexDirection: "column", gap: "3px" }}>
-                        <div>- {data.salaryType || "시"}급 : {renderUnderline(data.salaryAmt, "120px", "salaryAmt")}원</div>
+                        <div>- {(data.salaryType || "시급").endsWith("급") ? (data.salaryType || "시급") : `${data.salaryType}급`} : {renderUnderline(data.salaryAmt, "120px", "salaryAmt")}원</div>
                         <div>- 상여금 : 있음 {renderCheck(hasBonus)} {renderUnderline(hasBonus ? data.bonusAmt : "", "90px", "bonusAmt")}원, 없음 {renderCheck(!hasBonus)}</div>
                         <div>- 기타급여 : 있음 {renderCheck(hasOtherPay)} {hasOtherPay ? <>({renderUnderline(data.otherPayAmt, "90px", "otherPayAmt")}원)</> : ""}, 없음 {renderCheck(!hasOtherPay)}</div>
                         <div>- 임금지급일 : 매월 {renderUnderline(data.payDay, "60px", "payDay")}일 / 지급방법 : 직접지급 {renderCheck(isDirect)}, 계좌입금 {renderCheck(isBank)}</div>
@@ -1173,7 +1173,7 @@ export default function LegacyTemplateRenderer({
 
                     <div>
                       <strong>5. 임금 (Wages) :</strong><br />
-                      <span style={{ paddingLeft: "10px" }}>- {data.salaryType || "월"}급: {renderUnderline(data.salaryAmt, "120px", "salaryAmt")}원 / 임금지급일: 매월 {renderUnderline(data.payDay, "50px", "payDay")}일</span><br />
+                      <span style={{ paddingLeft: "10px" }}>- {(data.salaryType || "월급").endsWith("급") ? (data.salaryType || "월급") : `${data.salaryType}급`}: {renderUnderline(data.salaryAmt, "120px", "salaryAmt")}원 / 임금지급일: 매월 {renderUnderline(data.payDay, "50px", "payDay")}일</span><br />
                       <span style={{ paddingLeft: "10px" }}>- 지급방법: {data.payMethod}</span>
                     </div>
 
@@ -1222,7 +1222,7 @@ export default function LegacyTemplateRenderer({
         return (
           <div contentEditable={!readOnly} suppressContentEditableWarning={true} style={{ display: "flex", flexDirection: "column", justifyContent: "flex-start", flexGrow: 1, fontSize: "10.5pt", outline: "none" }}>
             <div>
-              <h1 style={{ textAlign: "center", fontSize: "24pt", fontWeight: 800, margin: "20px 0 35px 0", letterSpacing: "8px" }}>연차 휴가 신청서</h1>
+              <div role="heading" aria-level={2} className="a4-doc-title" style={{ textAlign: "center", fontSize: "24pt", fontWeight: 800, margin: "20px 0 35px 0", letterSpacing: "8px" }}>연차 휴가 신청서</div>
               <table style={{ width: "100%", borderCollapse: "collapse", border: "2px solid #000000", fontSize: "10.5pt" }}>
                 <tbody>
                   <tr>
@@ -1330,7 +1330,7 @@ export default function LegacyTemplateRenderer({
         return (
           <div contentEditable={!readOnly} suppressContentEditableWarning={true} style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flexGrow: 1, fontSize: "10.5pt", outline: "none" }}>
             <div>
-              <h1 style={{ textAlign: "center", fontSize: "24pt", fontWeight: 800, margin: "15px 0 25px 0", letterSpacing: "8px" }}>시말서 / 업무 경위서</h1>
+              <div role="heading" aria-level={2} className="a4-doc-title" style={{ textAlign: "center", fontSize: "24pt", fontWeight: 800, margin: "15px 0 25px 0", letterSpacing: "8px" }}>시말서 / 업무 경위서</div>
               <table style={{ width: "100%", borderCollapse: "collapse", border: "2px solid #000000", fontSize: "10.5pt", marginBottom: "15px" }}>
                 <tbody>
                   <tr>
@@ -1448,7 +1448,7 @@ export default function LegacyTemplateRenderer({
         return (
           <div contentEditable={!readOnly} suppressContentEditableWarning={true} style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flexGrow: 1, fontSize: "10.5pt", outline: "none" }}>
             <div>
-              <h1 style={{ textAlign: "center", fontSize: "24pt", fontWeight: 800, margin: "15px 0 25px 0", letterSpacing: "15px" }}>기 안 서</h1>
+              <div role="heading" aria-level={2} className="a4-doc-title" style={{ textAlign: "center", fontSize: "24pt", fontWeight: 800, margin: "15px 0 25px 0", letterSpacing: "15px" }}>기 안 서</div>
               <table style={{ width: "100%", borderCollapse: "collapse", border: "2px solid #000000", marginBottom: "15px" }}>
                 <tbody>
                   <tr>
@@ -1538,7 +1538,7 @@ export default function LegacyTemplateRenderer({
         return (
           <div contentEditable={!readOnly} suppressContentEditableWarning={true} style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flexGrow: 1, fontSize: "10.5pt", outline: "none" }}>
             <div>
-              <h1 style={{ textAlign: "center", fontSize: "24pt", fontWeight: 800, margin: "15px 0 25px 0", letterSpacing: "15px" }}>품 의 서</h1>
+              <div role="heading" aria-level={2} className="a4-doc-title" style={{ textAlign: "center", fontSize: "24pt", fontWeight: 800, margin: "15px 0 25px 0", letterSpacing: "15px" }}>품 의 서</div>
               <table style={{ width: "100%", borderCollapse: "collapse", border: "2px solid #000000", marginBottom: "15px" }}>
                 <tbody>
                   <tr>
@@ -1633,7 +1633,7 @@ export default function LegacyTemplateRenderer({
         return (
           <div contentEditable={!readOnly} suppressContentEditableWarning={true} style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flexGrow: 1, fontSize: "10pt", outline: "none" }}>
             <div>
-              <h1 style={{ textAlign: "center", fontSize: "22pt", fontWeight: 800, margin: "10px 0 20px 0", letterSpacing: "10px" }}>회의록</h1>
+              <div role="heading" aria-level={2} className="a4-doc-title" style={{ textAlign: "center", fontSize: "22pt", fontWeight: 800, margin: "10px 0 20px 0", letterSpacing: "10px" }}>회의록</div>
               <table style={{ width: "100%", borderCollapse: "collapse", border: "2px solid #000000", marginBottom: "15px" }}>
                 <tbody>
                   <tr>
@@ -1681,7 +1681,7 @@ export default function LegacyTemplateRenderer({
         return (
           <div contentEditable={!readOnly} suppressContentEditableWarning={true} style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flexGrow: 1, fontSize: "10.5pt", outline: "none" }}>
             <div>
-              <h1 style={{ textAlign: "center", fontSize: "24pt", fontWeight: 800, margin: "15px 0 25px 0", letterSpacing: "15px" }}>지출결의서</h1>
+              <div role="heading" aria-level={2} className="a4-doc-title" style={{ textAlign: "center", fontSize: "24pt", fontWeight: 800, margin: "15px 0 25px 0", letterSpacing: "15px" }}>지출결의서</div>
               <table style={{ width: "100%", borderCollapse: "collapse", border: "2px solid #000000", marginBottom: "15px" }}>
                 <tbody>
                   <tr>
@@ -1722,7 +1722,7 @@ export default function LegacyTemplateRenderer({
         return (
           <div contentEditable={!readOnly} suppressContentEditableWarning={true} style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flexGrow: 1, fontSize: "10pt", outline: "none" }}>
             <div>
-              <h1 style={{ textAlign: "center", fontSize: "24pt", fontWeight: 800, margin: "10px 0 20px 0", letterSpacing: "15px" }}>견 적 서</h1>
+              <div role="heading" aria-level={2} className="a4-doc-title" style={{ textAlign: "center", fontSize: "24pt", fontWeight: 800, margin: "10px 0 20px 0", letterSpacing: "15px" }}>견 적 서</div>
               
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "20px" }}>
                 <div style={{ width: "45%", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
@@ -1787,7 +1787,7 @@ export default function LegacyTemplateRenderer({
         return (
           <div contentEditable={!readOnly} suppressContentEditableWarning={true} style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flexGrow: 1, fontSize: "10pt", outline: "none" }}>
             <div>
-              <h1 style={{ textAlign: "center", fontSize: "24pt", fontWeight: 800, margin: "10px 0 20px 0", letterSpacing: "15px" }}>발 주 서</h1>
+              <div role="heading" aria-level={2} className="a4-doc-title" style={{ textAlign: "center", fontSize: "24pt", fontWeight: 800, margin: "10px 0 20px 0", letterSpacing: "15px" }}>발 주 서</div>
               
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "20px" }}>
                 <div style={{ width: "45%" }}>
@@ -1832,7 +1832,7 @@ export default function LegacyTemplateRenderer({
         return (
           <div contentEditable={!readOnly} suppressContentEditableWarning={true} style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flexGrow: 1, fontSize: "9.5pt", letterSpacing: "-0.5px", outline: "none" }}>
             <div>
-              <h1 style={{ textAlign: "center", fontSize: "22pt", fontWeight: 800, margin: "10px 0 15px 0", letterSpacing: "10px" }}>금전차용증서</h1>
+              <div role="heading" aria-level={2} className="a4-doc-title" style={{ textAlign: "center", fontSize: "22pt", fontWeight: 800, margin: "10px 0 15px 0", letterSpacing: "10px" }}>금전차용증서</div>
               <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "15px", wordBreak: "keep-all" }}>
                 <div style={{ border: "1px solid #000", padding: "12px", backgroundColor: "#f9fafb", borderRadius: "4px" }}>
                   <strong>[채권자 (빌려주는 사람)]</strong><br />

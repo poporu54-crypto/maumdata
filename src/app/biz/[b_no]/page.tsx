@@ -28,12 +28,13 @@ import {
   RecommendedSkeleton 
 } from "./components/Skeletons";
 import { 
-  BidsSection, 
-  PatentsSection, 
   DartDisclosuresSection, 
   DartKeyDisclosuresSection, 
   TimelineSection,
-  RecommendedSection
+  RecommendedSection,
+  PublicRecordsAndSummarySection,
+  getCachedBidsByCompany,
+  getCachedPatentsByCompany,
 } from "./components/DetailSections";
 import { 
   SalarySection, 
@@ -58,6 +59,55 @@ import {
 
 export const dynamic = "force-dynamic";
 
+const INVALID_ADDR_TOKENS = new Set([
+  "",
+  "-",
+  "주소 정보 없음",
+  "소재지 정보 없음",
+  "주소 정보 없음 (공시 비대상)",
+  "불러오는 중...",
+  "정보 조회 중...",
+  "정보 없음",
+]);
+
+const INVALID_SECTOR_TOKENS = new Set([
+  "",
+  "-",
+  "미등록 업종",
+  "미등록업종",
+  "불러오는 중...",
+  "정보 조회 중...",
+  "정보 없음",
+  "BIZ_NO미존재사업장",
+]);
+
+function isValidAddr(addr?: string | null): boolean {
+  if (!addr) return false;
+  return !INVALID_ADDR_TOKENS.has(addr.trim());
+}
+
+function isValidSector(sector?: string | null): boolean {
+  if (!sector) return false;
+  return !INVALID_SECTOR_TOKENS.has(sector.trim());
+}
+
+function formatKoreanPhone(raw?: string | null): string {
+  if (!raw) return "-";
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === "-") return "-";
+  let normalized = trimmed.replace(/^\+?82[\s-]?/, "");
+  if (normalized !== trimmed) {
+    if (/^(2|[3-6][1-5]|10|70)[\s-]/.test(normalized)) {
+      normalized = `0${normalized}`;
+    } else if (!/^0\d/.test(normalized)) {
+      const digits = normalized.replace(/[^0-9]/g, "");
+      if (/^(2\d{7,8}|[3-6][1-5]\d{7,8}|10\d{8}|70\d{8})$/.test(digits)) {
+        normalized = `0${normalized}`;
+      }
+    }
+  }
+  return normalized.replace(/\s+/g, "-").replace(/-+/g, "-");
+}
 
 // 1. 동적 SEO 메타데이터 생성
 export async function generateMetadata({ params }: { params: any }): Promise<Metadata> {
@@ -65,14 +115,24 @@ export async function generateMetadata({ params }: { params: any }): Promise<Met
   const bNo = resolvedParams.b_no;
   
   const cleanBNo = bNo.replace(/[^0-9]/g, "");
-  const { apiStatus, business, isInvalid } = await getUnifiedBusinessData(bNo);
+  const { apiStatus, business, isInvalid, isNew } = await getUnifiedBusinessData(bNo);
   const formattedBNo = cleanBNo.replace(/(\d{3})(\d{2})(\d{5})/, "$1-$2-$3");
   const canonicalPath = `/biz/${cleanBNo || bNo}`;
+  const ogImages = [
+    {
+      url: "/og-image.png",
+      width: 1200,
+      height: 630,
+      alt: "마음데이타 실시간 사업자 조회 및 기업 분석",
+    },
+  ];
 
   if (isInvalid || !business) {
+    const title = `미등록 사업자번호 ${formattedBNo} 조회 결과`;
+    const description = `사업자등록번호 ${formattedBNo}는 현재 국세청에 등록되지 않았거나 삭제된 유효하지 않은 사업자 번호입니다.`;
     return {
-      title: `미등록 사업자번호 ${formattedBNo} 조회 결과`,
-      description: `사업자등록번호 ${formattedBNo}는 현재 국세청에 등록되지 않았거나 삭제된 유효하지 않은 사업자 번호입니다.`,
+      title,
+      description,
       alternates: {
         canonical: canonicalPath,
       },
@@ -80,21 +140,121 @@ export async function generateMetadata({ params }: { params: any }): Promise<Met
         index: false,
         follow: true,
       },
+      openGraph: {
+        title,
+        description,
+        url: `https://www.maumdata.com${canonicalPath}`,
+        siteName: "마음데이타",
+        locale: "ko_KR",
+        type: "website",
+        images: ogImages,
+      },
+      twitter: {
+        card: "summary_large_image",
+        title,
+        description,
+        images: ["/og-image.png"],
+      },
     };
   }
 
-  const name = business.b_nm;
+  const name = (business.b_nm || "").trim();
+  const isLoadingPlaceholder =
+    Boolean(isNew) || name === "불러오는 중..." || name === "정보 조회 중...";
+
+  if (isLoadingPlaceholder) {
+    const title = `사업자등록번호 ${formattedBNo} 실시간 상태 조회`;
+    const description = `사업자등록번호 ${formattedBNo}의 국세청 실시간 납세자 상태 및 공공데이터 기업 정보를 조회하고 있습니다.`;
+    return {
+      title,
+      description,
+      alternates: {
+        canonical: canonicalPath,
+      },
+      robots: {
+        index: false,
+        follow: true,
+      },
+      openGraph: {
+        title,
+        description,
+        url: `https://www.maumdata.com${canonicalPath}`,
+        siteName: "마음데이타",
+        locale: "ko_KR",
+        type: "website",
+        images: ogImages,
+      },
+      twitter: {
+        card: "summary_large_image",
+        title,
+        description,
+        images: ["/og-image.png"],
+      },
+    };
+  }
+
   const isUnnamed = !name || name === "상호 정보 없음" || name === "상호 미등록 사업자";
   const status = apiStatus?.b_stt || "계속사업자";
   const taxType = apiStatus?.tax_type || "부가가치세 일반과세자";
+  const hasValidAddrFlag = isValidAddr(business.b_adr);
+  const hasValidSectorFlag = isValidSector(business.b_sector);
+  const hasValidCrno = (business.corp_no || business.crno || "").replace(/[^0-9]/g, "").length === 13;
+  const latestRev =
+    business.history && business.history.length > 0
+      ? Number(business.history[business.history.length - 1]?.revenue || 0)
+      : 0;
+  const isListed = Boolean(
+    (business.listing_status &&
+      !business.listing_status.includes("비상장") &&
+      business.listing_status !== "-" &&
+      business.listing_status !== "불러오는 중...") ||
+      business.enpPbncYn === "Y" ||
+      business.enpKoseYn === "Y" ||
+      business.enpKosdaqYn === "Y" ||
+      business.enpKonexYn === "Y"
+  );
+
+  let hasBids = Boolean(business.bids && business.bids.length > 0);
+  let hasPatents = Boolean(business.patents && business.patents.length > 0);
+
+  const passesFastGate =
+    (business.npsSbscrbNmps || 0) > 0 ||
+    latestRev > 0 ||
+    isListed ||
+    Boolean(business.dart_code) ||
+    hasBids ||
+    hasPatents ||
+    (hasValidCrno && hasValidAddrFlag && hasValidSectorFlag);
+
+  if (!isUnnamed && !passesFastGate && cleanBNo.length === 10) {
+    const [bids, patents] = await Promise.all([
+      getCachedBidsByCompany(name, cleanBNo),
+      getCachedPatentsByCompany(name, business.p_nm || "", cleanBNo),
+    ]);
+    hasBids = bids.length > 0;
+    hasPatents = patents.length > 0;
+  }
+
+  const passesQualityGate = !isUnnamed && (passesFastGate || hasBids || hasPatents);
+
+  const descParts = [
+    `${name}(사업자번호 ${formattedBNo})의 현재 상태는 ${status}(${taxType})입니다.`,
+  ];
+  if (hasValidAddrFlag) descParts.push(`주소: ${business.b_adr.trim()}.`);
+  if (hasValidSectorFlag) descParts.push(`업종: ${business.b_sector.trim()}.`);
+  descParts.push("마음데이타 민간 기업 정보 포털");
+  const cleanDescription = descParts.join(" ");
+
+  const ogTitle = `${name} (${formattedBNo}) 실시간 사업자 조회`;
+  const ogDescription = `${name}의 국세청 실시간 납세자 상태(${status}), 기업 개요, 재무·고용 분석 정보를 제공합니다.`;
 
   return {
     title: `${name} | 사업자등록번호 ${formattedBNo} 실시간 상태 및 기업정보`,
-    description: `${name}(사업자번호 ${formattedBNo})의 현재 상태는 [${status} (${taxType})] 입니다. 주소: ${business.b_adr}. 업종: ${business.b_sector} | 마음데이타 민간 기업 정보 포털`,
+    description: cleanDescription,
     alternates: {
       canonical: canonicalPath,
     },
-    ...(isUnnamed
+    ...(!passesQualityGate
       ? {
           robots: {
             index: false,
@@ -103,10 +263,26 @@ export async function generateMetadata({ params }: { params: any }): Promise<Met
         }
       : {}),
     openGraph: {
-      title: `${name} (${formattedBNo}) 실시간 사업자 조회`,
-      description: `${name}의 국세청 실시간 납세자 상태(${status}), 주소, 매출 추이 및 기업 분석 정보를 제공합니다.`,
+      title: ogTitle,
+      description: ogDescription,
       url: `https://www.maumdata.com${canonicalPath}`,
+      siteName: "마음데이타",
+      locale: "ko_KR",
       type: "website",
+      images: [
+        {
+          url: "/og-image.png",
+          width: 1200,
+          height: 630,
+          alt: `${name} 기업 정보 및 실시간 분석`,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: ogTitle,
+      description: ogDescription,
+      images: ["/og-image.png"],
     },
   };
 }
@@ -159,9 +335,21 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
     ? business.history[business.history.length - 1]
     : null;
   const latestEmployees =
-    latestFinance?.employees && latestFinance.employees > 0
-      ? latestFinance.employees
-      : (business?.npsSbscrbNmps || 0);
+    business?.npsSbscrbNmps && business.npsSbscrbNmps > 0
+      ? business.npsSbscrbNmps
+      : (latestFinance?.employees || 0);
+
+  const hasNpsData = Boolean(business?.npsLinked && (business?.npsSbscrbNmps || 0) > 0);
+  const hasSalaryData = Boolean(hasNpsData && (business?.npsChrgAmt || 0) > 0);
+  const hasEmploymentData = Boolean(
+    (business?.npsSbscrbNmps || 0) > 0 ||
+      (business?.employmentHistory &&
+        business.employmentHistory.length > 0 &&
+        business.employmentHistory[business.employmentHistory.length - 1].employees > 0)
+  );
+  const hasFinanceData = Boolean(business?.history && business.history.length > 0);
+  const hasDartData = Boolean(dartCodeToUse);
+  const hasValidSectorForAnalysis = isValidSector(business?.b_sector);
 
   const cleanFoundingDt = business?.start_dt ? business.start_dt.replace(/[^0-9]/g, "") : "";
   const formattedFoundingDt =
@@ -465,10 +653,10 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                           if (!cleanUrl) return null;
                           const href = cleanUrl.startsWith("http://") || cleanUrl.startsWith("https://") 
                             ? cleanUrl 
-                            : `http://${cleanUrl}`;
+                            : `https://${cleanUrl}`;
                           return (
                             <React.Fragment key={idx}>
-                              <a href={href} target="_blank" rel="noopener noreferrer" style={{
+                              <a href={href} target="_blank" rel="noopener noreferrer nofollow ugc" style={{
                                 fontWeight: 700,
                                 color: "var(--color-primary)",
                                 textDecoration: "underline",
@@ -503,13 +691,13 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                   <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
                     <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>대표 전화번호</span>
                     <span style={{ fontWeight: 700, color: "var(--color-text-main)" }}>
-                      {isNew ? "불러오는 중..." : (business?.enpTlno || business?.telNo || "-")}
+                      {isNew ? "불러오는 중..." : formatKoreanPhone(business?.enpTlno || business?.telNo)}
                     </span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
                     <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>팩스 번호</span>
                     <span style={{ fontWeight: 700, color: "var(--color-text-main)" }}>
-                      {isNew ? "불러오는 중..." : (business?.enpFxno || "-")}
+                      {isNew ? "불러오는 중..." : formatKoreanPhone(business?.enpFxno)}
                     </span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
@@ -706,113 +894,83 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
               </div>
             ) : (
               <>
-                {/* 예상 평균 연봉/HR 지표 및 동종 업종/업계 순위 분석 대시보드 */}
-                {business && (
-                  <SalarySection business={business} />
+                {/* 예상 평균 연봉/HR 지표 (국민연금 연동 시에만 노출) */}
+                {business && hasSalaryData && (
+                  <SalarySection business={business} hideWhenEmpty={true} />
                 )}
 
-                {/* 실시간 조직 건강도 대시보드 (국민연금 분석 및 퇴사율 차트) */}
-                {business && (
-                  <div id="section-employment" style={{ scrollMarginTop: "120px" }}>
+                {/* 실시간 조직 건강도 대시보드 (고용 데이터 존재 시에만 노출) */}
+                {business && hasEmploymentData && (
+                  <div id="section-employment" style={{ scrollMarginTop: "136px" }}>
                     <EmploymentHealthSection business={business} />
                   </div>
                 )}
 
-                {business && business.b_sector && (
+                {business && hasValidSectorForAnalysis && (
                   <Suspense fallback={<SectionSkeleton />}>
-                    <IndustrySection bSector={business.b_sector} bNo={cleanBNo} />
+                    <IndustrySection
+                      bSector={business.b_sector}
+                      bNo={cleanBNo}
+                      employees={latestEmployees}
+                      latestFinanceYear={latestFinance?.year ?? null}
+                      hasFinanceData={hasFinanceData}
+                    />
                   </Suspense>
                 )}
 
                 {/* 재무/고용 요약 대시보드 및 3개년 공식 재무제표 요약 테이블 */}
-                {business && (
-                  <div id="section-finance" style={{ scrollMarginTop: "120px", display: "flex", flexDirection: "column", gap: "24px" }}>
+                {business && (hasFinanceData || hasNpsData) && (
+                  <div id="section-finance" style={{ scrollMarginTop: "136px", display: "flex", flexDirection: "column", gap: "24px" }}>
                     <InsightSection business={business} />
-                    <FinancialTableSection business={business} />
+                    <FinancialTableSection business={business} hideWhenEmpty={true} />
                   </div>
                 )}
 
-                {/* 3. 실시간 공공 입찰공고 및 계약 현황 */}
-                <div id="section-bids" style={{ marginTop: "32px", scrollMarginTop: "120px" }}>
-                  <h4 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
-                    🏛️ 조달청 나라장터 입찰공고 매칭 내역
-                  </h4>
-                  <Suspense fallback={<SectionSkeleton />}>
-                    <BidsSection companyNm={business?.b_nm || ""} bNo={cleanBNo} />
-                  </Suspense>
-                </div>
-
-                {/* 4. 지식재산권 (특허/상표) 포트폴리오 */}
-                <div id="section-ip" style={{ marginTop: "32px", marginBottom: "16px", scrollMarginTop: "120px" }}>
-                  <h4 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
-                    💡 보유 특허 및 지식재산권(IP) 포트폴리오
-                  </h4>
-                  <Suspense fallback={<TableSkeleton />}>
-                    <PatentsSection companyNm={business?.b_nm || ""} pNm={business?.p_nm || ""} bNo={cleanBNo} />
-                  </Suspense>
-                </div>
-
-
-                {/* 5. 금융감독원 DART 실시간 공시 목록 */}
-                {(business?.is_audited || dartCodeToUse) && (
-                  <div id="dart-disclosures-section" style={{ marginTop: "32px", marginBottom: "16px", scrollMarginTop: "24px" }}>
-                    <h4 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
-                      🏛️ 금융감독원 DART 실시간 공시 내역
-                      {relatedDartBizName && (
-                        <span style={{ fontSize: "0.85rem", fontWeight: 500, color: "var(--color-text-desc)", marginLeft: "8px" }}>
-                          - 관련사업자 ({relatedDartBizName}) 기준
-                        </span>
-                      )}
-                    </h4>
-                    {dartCodeToUse ? (
+                {/* 금융감독원 DART 실시간 공시 및 정기 보고서 (DART 고유번호 연동 시) */}
+                {dartCodeToUse && (
+                  <>
+                    <div id="dart-disclosures-section" style={{ marginTop: "24px", marginBottom: "12px", scrollMarginTop: "136px" }}>
+                      <h4 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
+                        🏛️ 금융감독원 DART 실시간 공시 내역
+                        {relatedDartBizName && (
+                          <span style={{ fontSize: "0.85rem", fontWeight: 500, color: "var(--color-text-desc)", marginLeft: "8px" }}>
+                            - 관련사업자 ({relatedDartBizName}) 기준
+                          </span>
+                        )}
+                      </h4>
                       <Suspense fallback={<TableSkeleton />}>
                         <DartDisclosuresSection dartCode={dartCodeToUse} />
                       </Suspense>
-                    ) : (
-                      <div style={{
-                        padding: "24px",
-                        borderRadius: "14px",
-                        border: "1px solid var(--color-border)",
-                        backgroundColor: "var(--bg-color-main)",
-                        textAlign: "center",
-                        fontSize: "0.88rem",
-                        color: "var(--color-text-desc)"
-                      }}>
-                        DART 고유번호 매핑 정보가 등록되지 않아 공시 내역을 연동할 수 없습니다.
-                      </div>
-                    )}
-                  </div>
-                )}
+                    </div>
 
-                {/* 6. 금융감독원 DART 주요 실적/정기 보고서 */}
-                {(business?.is_audited || dartCodeToUse) && (
-                  <div style={{ marginTop: "32px", marginBottom: "16px" }}>
-                    <h4 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
-                      📊 금융감독원 DART 분기별 실적/정기 보고서
-                      {relatedDartBizName && (
-                        <span style={{ fontSize: "0.85rem", fontWeight: 500, color: "var(--color-text-desc)", marginLeft: "8px" }}>
-                          - 관련사업자 ({relatedDartBizName}) 기준
-                        </span>
-                      )}
-                    </h4>
-                    {dartCodeToUse ? (
+                    <div style={{ marginTop: "16px", marginBottom: "12px" }}>
+                      <h4 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
+                        📊 금융감독원 DART 분기별 실적/정기 보고서
+                        {relatedDartBizName && (
+                          <span style={{ fontSize: "0.85rem", fontWeight: 500, color: "var(--color-text-desc)", marginLeft: "8px" }}>
+                            - 관련사업자 ({relatedDartBizName}) 기준
+                          </span>
+                        )}
+                      </h4>
                       <Suspense fallback={<TableSkeleton />}>
                         <DartKeyDisclosuresSection dartCode={dartCodeToUse} />
                       </Suspense>
-                    ) : (
-                      <div style={{
-                        padding: "24px",
-                        borderRadius: "14px",
-                        border: "1px solid var(--color-border)",
-                        backgroundColor: "var(--bg-color-main)",
-                        textAlign: "center",
-                        fontSize: "0.88rem",
-                        color: "var(--color-text-desc)"
-                      }}>
-                        최근 3년 간의 사업/반기/분기보고서 공시 내역이 존재하지 않습니다.
-                      </div>
-                    )}
-                  </div>
+                    </div>
+                  </>
+                )}
+
+                {/* 조달청 입찰 · 특허(IP) (데이터 존재 시 상세 노출) + 미제공 공공데이터 통합 컴팩트 요약 */}
+                {business && (
+                  <Suspense fallback={<SectionSkeleton />}>
+                    <PublicRecordsAndSummarySection
+                      companyNm={business.b_nm || ""}
+                      pNm={business.p_nm || ""}
+                      bNo={cleanBNo}
+                      hasNpsData={hasNpsData}
+                      hasFinanceData={hasFinanceData}
+                      hasDartData={hasDartData}
+                    />
+                  </Suspense>
                 )}
 
                 {/* 기업 연혁 및 상호 변경 히스토리 */}
@@ -961,6 +1119,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                         <Link
                           href={`/compare?a=${cleanBNo}&nameA=${encodeURIComponent(business.b_nm || "")}`}
                           prefetch={false}
+                          rel="nofollow"
                           style={{
                             padding: "7px 14px",
                             borderRadius: "999px",
@@ -1081,6 +1240,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                         <Link
                           href={`/partners?type=claim_profile&b_no=${cleanBNo}&company=${encodeURIComponent(business.b_nm || "")}`}
                           prefetch={false}
+                          rel="nofollow"
                           style={{
                             padding: "7px 13px",
                             borderRadius: "999px",

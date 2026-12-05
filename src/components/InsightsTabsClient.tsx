@@ -5,8 +5,17 @@ import Link from "next/link";
 import type { RealPortalStats } from "@/lib/statApi";
 import { formatBizNo, formatEokToKorean } from "@/lib/statFormatters";
 
+export type InsightsTabsStats = Pick<
+  RealPortalStats,
+  | "topRevenueCompanies"
+  | "topEmployerCompanies"
+  | "dbSectorDistribution"
+  | "regionDistribution"
+  | "foundingByYear"
+>;
+
 interface InsightsTabsClientProps {
-  stats: RealPortalStats;
+  stats: InsightsTabsStats;
 }
 
 export default function InsightsTabsClient({ stats }: InsightsTabsClientProps) {
@@ -400,7 +409,7 @@ export default function InsightsTabsClient({ stats }: InsightsTabsClientProps) {
                   <div style={{ fontWeight: 800, color: "var(--color-text-main)", fontSize: "0.95rem" }}>
                     {item.sector}
                   </div>
-                  {item.topBNo && item.topBNm && (
+                  {item.topBNo && item.topBNm && item.topBNm.trim().length > 0 && (
                     <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", marginTop: "3px" }}>
                       대표 검증 기업:{" "}
                       <Link
@@ -412,7 +421,7 @@ export default function InsightsTabsClient({ stats }: InsightsTabsClientProps) {
                           textDecoration: "none",
                         }}
                       >
-                        {item.topBNm} ➔
+                        {item.topBNm.trim()} ➔
                       </Link>
                     </div>
                   )}
@@ -515,7 +524,7 @@ export default function InsightsTabsClient({ stats }: InsightsTabsClientProps) {
                   국민연금 재직자: {item.totalEmployees.toLocaleString("ko-KR")}명
                 </div>
 
-                {item.topBNo && item.topBNm && (
+                {item.topBNo && item.topBNm && item.topBNm.trim().length > 0 && (
                   <div
                     style={{
                       paddingTop: "6px",
@@ -532,7 +541,7 @@ export default function InsightsTabsClient({ stats }: InsightsTabsClientProps) {
                         textDecoration: "none",
                       }}
                     >
-                      대표 기업: {item.topBNm} ➔
+                      대표 기업: {item.topBNm.trim()} ➔
                     </Link>
                   </div>
                 )}

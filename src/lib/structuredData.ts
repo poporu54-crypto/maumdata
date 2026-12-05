@@ -1,10 +1,52 @@
 import type { BusinessData } from "@/app/biz/[b_no]/utils/dataLoader";
 import type { NtsCompanyStatus } from "@/lib/ntsApi";
 import type { TemplateSummary } from "@/lib/formSummaries";
+import { TAG_RULES, matchesTagRule } from "@/lib/tagRules";
 
 export const SITE_URL = "https://www.maumdata.com";
 export const ORG_ID = `${SITE_URL}/#organization`;
 export const WEBSITE_ID = `${SITE_URL}/#website`;
+
+/**
+ * 무료 서식 센터의 슬래시 없는 정규화 소분류 태그 목록 (단일 출처)
+ */
+export const CANONICAL_FORM_TAGS: readonly string[] = [
+  // 노무
+  "근로계약서",
+  "사직서",
+  "휴가신청서",
+  "이력서",
+  "인사",
+  // 행정
+  "기안서",
+  "품의서",
+  "회의록",
+  "경위서",
+  "사무일반",
+  // 재무
+  "지출결의서",
+  "경리",
+  "회계",
+  "세무",
+  // 계약
+  "견적서",
+  "발주서",
+  "구매",
+  "영업",
+  "거래일반",
+  // 법률
+  "차용증",
+  "내용증명",
+  "채권",
+  "민사",
+  "법률일반",
+  // 정부
+  "주민등록",
+  "가족관계",
+  "사업자등록",
+  "납세증명서",
+  "정부서식일반",
+];
 
 export interface BreadcrumbItem {
   name: string;
@@ -54,6 +96,8 @@ function isMeaningfulText(raw: string | undefined | null): raw is string {
     "상호 정보 없음",
     "상호 미등록 사업자",
     "주소 정보 없음 (공시 비대상)",
+    "불러오는 중...",
+    "정보 조회 중...",
   ]);
   return !invalidTokens.has(t);
 }
@@ -413,7 +457,7 @@ export function buildBusinessDetailJsonLd(params: {
       buildBreadcrumbNode(
         [
           { name: "홈", path: "/" },
-          { name: "기업 · 사업자 통합검색", path: "/search" },
+          { name: "기업 랭킹 · 디렉토리", path: "/directory" },
           { name: `${business.b_nm} (${formattedBNo})`, path: pagePath },
         ],
         pagePath
@@ -528,6 +572,32 @@ export function buildFormDetailJsonLd(params: {
     desc ||
     `${title} 표준 양식을 회원가입 없이 웹에서 실시간 작성하고 A4 규격 PDF 인쇄, HWP·DOC 다운로드, 비대면 전자서명까지 무료로 이용할 수 있는 온라인 문서 작성 도구입니다.`;
 
+  const matchedCanonicalTag =
+    CANONICAL_FORM_TAGS.find(
+      (tag) =>
+        TAG_RULES[tag]?.category === category &&
+        matchesTagRule({ title, desc, category, tags }, tag)
+    ) ||
+    CANONICAL_FORM_TAGS.find((tag) =>
+      matchesTagRule({ title, desc, category, tags }, tag)
+    );
+
+  const formBreadcrumbs: BreadcrumbItem[] = matchedCanonicalTag
+    ? [
+        { name: "홈", path: "/" },
+        { name: "무료 서식 센터", path: "/form" },
+        {
+          name: `${matchedCanonicalTag} 서식 모음`,
+          path: `/form/tag/${encodeURIComponent(matchedCanonicalTag)}`,
+        },
+        { name: `${title} 양식`, path: pagePath },
+      ]
+    : [
+        { name: "홈", path: "/" },
+        { name: "무료 서식 센터", path: "/form" },
+        { name: `${title} 양식`, path: pagePath },
+      ];
+
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -588,15 +658,7 @@ export function buildFormDetailJsonLd(params: {
             },
           ]
         : []),
-      buildBreadcrumbNode(
-        [
-          { name: "홈", path: "/" },
-          { name: "무료 서식 센터", path: "/form" },
-          { name: `${category} 서식`, path: `/form/tag/${encodeURIComponent(category)}` },
-          { name: `${title} 양식`, path: pagePath },
-        ],
-        pagePath
-      ),
+      buildBreadcrumbNode(formBreadcrumbs, pagePath),
     ],
   };
 }

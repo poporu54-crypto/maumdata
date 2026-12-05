@@ -207,8 +207,15 @@ export const KSIC_MAP: Record<string, string> = {
 // 사업자번호 기준의 강제 업종 교정 규칙 (DART/공공데이터상의 어색한 업종 수동 자가치유)
 export const SPECIAL_SECTOR_CORRECTIONS: Record<string, string> = {
   "1248100998": "반도체 및 전자부품 제조업", // 삼성전자 (영상기기 -> 반도체 및 전자부품 제조업)
-  "1268122074": "반도체 및 전자부품 제조업", // SK하이닉스
+  "1268103725": "반도체 제조업", // SK하이닉스
+  "1268122074": "반도체 제조업", // SK하이닉스 (구 등록분)
+  "1078614075": "가전제품 및 전자장비 제조업", // LG전자
+  "1318627632": "바이오의약품 제조업", // 삼성바이오로직스
+  "5068100017": "철강 및 이차전지소재 지주회사", // POSCO홀딩스
+  "1208200052": "전력 공급 및 송배전업", // 한국전력공사
 };
+
+const GENERIC_SECTOR_LABELS = new Set(["", "-", "법인 사업장"]);
 
 /**
  * 표준산업분류(KSIC) 코드를 사람이 읽기 쉬운 표준 한글 업종명으로 변환합니다.
@@ -223,6 +230,9 @@ export function getKsicName(code: string, bNo?: string): string {
 
   if (!code) return "기타 서비스업";
   const cleanCode = code.trim();
+  if (GENERIC_SECTOR_LABELS.has(cleanCode)) {
+    return "기타 서비스업";
+  }
 
   // 2. 맵에서 완전 일치 여부 조회
   if (KSIC_MAP[cleanCode]) return KSIC_MAP[cleanCode];

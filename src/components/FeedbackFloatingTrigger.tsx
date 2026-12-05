@@ -7,6 +7,49 @@ const FeedbackModal = dynamic(() => import("./FeedbackModal"), {
   ssr: false,
 });
 
+/**
+ * Cloudflare Email Address Obfuscation이 SSR HTML의 `mailto:`·이메일 문자열을
+ * `/cdn-cgi/l/email-protection`으로 치환해 React 하이드레이션 불일치(#418)를 유발하는 것을 원천 방지합니다.
+ */
+export function SafeMailtoLink({
+  user,
+  domain,
+  prefix = "",
+  className,
+  style,
+}: {
+  user: string;
+  domain: string;
+  prefix?: string;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  const [href, setHref] = useState("#contact-email");
+
+  useEffect(() => {
+    setHref(`mailto:${user}@${domain}`);
+  }, [user, domain]);
+
+  return (
+    <a
+      href={href}
+      className={className}
+      style={style}
+      onClick={(e) => {
+        if (href === "#contact-email") {
+          e.preventDefault();
+          window.location.href = `mailto:${user}@${domain}`;
+        }
+      }}
+    >
+      {prefix}
+      <span>{user}</span>
+      <span>{"@"}</span>
+      <span>{domain}</span>
+    </a>
+  );
+}
+
 export default function FeedbackFloatingTrigger() {
   const [isOpen, setIsOpen] = useState(false);
 
@@ -25,8 +68,8 @@ export default function FeedbackFloatingTrigger() {
         aria-label="사용자 의견 보내기"
         style={{
           position: "fixed",
-          bottom: "24px",
-          right: "24px",
+          bottom: "20px",
+          right: "20px",
           backgroundColor: "var(--bg-color-card)",
           color: "var(--color-primary)",
           border: "1px solid var(--color-border)",

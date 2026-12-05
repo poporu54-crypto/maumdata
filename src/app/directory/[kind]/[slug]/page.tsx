@@ -9,6 +9,7 @@ import AdBanner from "@/components/AdBanner";
 import StatsRelatedNav from "@/components/StatsRelatedNav";
 import JsonLd from "@/components/JsonLd";
 import { buildDirectoryHubJsonLd } from "@/lib/structuredData";
+import { buildPageMetadata } from "@/lib/seoMetadata";
 import { formatEokToKorean } from "@/lib/statFormatters";
 
 export const revalidate = 3600;
@@ -43,17 +44,22 @@ export async function generateMetadata({ params }: HubPageProps): Promise<Metada
   const detail = await getDirectoryHubDetail(kind, slug);
 
   if (!detail) {
-    return {
+    return buildPageMetadata({
       title: "기업 디렉토리를 찾을 수 없습니다",
+      description: "요청하신 기업 랭킹 또는 디렉토리 페이지를 찾을 수 없습니다.",
+      path: `/directory/${encodeURIComponent(kind)}/${encodeURIComponent(slug)}`,
       robots: { index: false, follow: false },
-    };
+    });
   }
 
   const canonicalPath = `/directory/${detail.kind}/${detail.slug}`;
 
-  return {
+  return buildPageMetadata({
     title: `${detail.meta.title} — 연봉·임직원·매출 실데이터 순위`,
     description: detail.meta.seoDescription,
+    path: canonicalPath,
+    ogTitle: `${detail.meta.title} | 마음데이타`,
+    ogDescription: detail.meta.seoDescription,
     keywords: [
       detail.meta.shortTitle,
       `${detail.meta.shortTitle} 연봉`,
@@ -63,16 +69,7 @@ export async function generateMetadata({ params }: HubPageProps): Promise<Metada
       "계속사업자 기업분석",
       "마음데이타",
     ],
-    alternates: {
-      canonical: canonicalPath,
-    },
-    openGraph: {
-      title: `${detail.meta.title} | 마음데이타`,
-      description: detail.meta.seoDescription,
-      url: `https://www.maumdata.com${canonicalPath}`,
-      type: "website",
-    },
-  };
+  });
 }
 
 export default async function DirectoryHubDetailPage({ params }: HubPageProps) {

@@ -1,5 +1,7 @@
 import { NextResponse, NextRequest } from "next/server";
 import { getUnifiedBusinessData } from "@/app/biz/[b_no]/utils/dataLoader";
+import { getRecentBidsByCompany } from "@/lib/procurementApi";
+import { getPatentsByCompany } from "@/lib/patentApi";
 import { validateBizrNo } from "@/lib/bizValidation";
 import { buildExtensionCorsHeaders, guardApiRequest } from "@/lib/apiBotGuard";
 
@@ -32,7 +34,7 @@ export async function GET(
   }
 
   try {
-    const { apiStatus, business, isInvalid } = await getUnifiedBusinessData(bNo, { skipViewRecord: true });
+    const { apiStatus, business, isInvalid, isNew } = await getUnifiedBusinessData(bNo, { skipViewRecord: true });
 
     if (isInvalid || !business) {
       return NextResponse.json(
@@ -44,9 +46,13 @@ export async function GET(
       );
     }
 
-    // getUnifiedBusinessData에서 이미 로드된 로컬 DB 입찰/특허 데이터를 재사용 (매 조회 시 외부 API 재호출 방지)
-    const bids = Array.isArray(business.bids) ? business.bids : [];
-    const patents = Array.isArray(business.patents) ? business.patents : [];
+    // 로컬 DB에서 조달청 낙찰 및 특허 캐시를 병렬 조회 (신규 플레이스홀더 상태일 때는 DB 조회 생략)
+    const [bids, patents] = isNew
+      ? [[], []]
+      : await Promise.all([
+          getRecentBidsByCompany(business.b_nm, bNo),
+          getPatentsByCompany(business.b_nm, business.p_nm, bNo),
+        ]);
 
     const latestFinance = business.history && business.history.length > 0
       ? business.history[business.history.length - 1]
@@ -100,7 +106,9 @@ export async function GET(
     return NextResponse.json(summaryData, {
       headers: {
         ...corsHeaders,
-        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+        "Cache-Control": isNew
+          ? "private, no-store"
+          : "public, s-maxage=300, stale-while-revalidate=600",
       }
     });
   } catch (error: unknown) {

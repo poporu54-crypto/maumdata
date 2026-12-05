@@ -1,44 +1,94 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 export default function AdBanner() {
+  const insRef = useRef<HTMLModElement>(null);
+  const pushedRef = useRef(false);
+  const [isUnfilled, setIsUnfilled] = useState(false);
+  const [isFilled, setIsFilled] = useState(false);
+
   useEffect(() => {
-    try {
-      // 이미 window.adsbygoogle이 로드되었고 push할 대상이 있는지 체크 후 안전하게 트리거
-      ((window as any).adsbygoogle = (window as any).adsbygoogle || []).push({});
-    } catch (e) {
-      console.error("AdSense push error:", e);
+    if (typeof window === "undefined") return;
+    const insEl = insRef.current;
+    if (!insEl) return;
+
+    const checkStatus = () => {
+      const adStatus = insEl.getAttribute("data-ad-status");
+      if (adStatus === "unfilled") {
+        setIsUnfilled(true);
+        return true;
+      }
+      if (adStatus === "filled") {
+        setIsFilled(true);
+        return true;
+      }
+      return false;
+    };
+
+    if (checkStatus()) return;
+
+    const observer = new MutationObserver(() => {
+      checkStatus();
+    });
+    observer.observe(insEl, { attributes: true, attributeFilter: ["data-ad-status"] });
+
+    if (!pushedRef.current && !insEl.getAttribute("data-adsbygoogle-status")) {
+      pushedRef.current = true;
+      try {
+        ((window as unknown as { adsbygoogle?: unknown[] }).adsbygoogle =
+          (window as unknown as { adsbygoogle?: unknown[] }).adsbygoogle || []).push({});
+      } catch {
+        setIsUnfilled(true);
+        observer.disconnect();
+        return;
+      }
     }
+
+    // 애드블록·네트워크 차단 등으로 애드센스 스크립트가 응답하지 않으면 빈 박스를 깔끔하게 접음
+    const fallbackTimer = window.setTimeout(() => {
+      const currentStatus = insEl.getAttribute("data-ad-status");
+      const hasIframe = Boolean(insEl.querySelector("iframe"));
+      if (currentStatus === "unfilled" || (currentStatus !== "filled" && !hasIframe)) {
+        setIsUnfilled(true);
+      } else if (currentStatus === "filled" || hasIframe) {
+        setIsFilled(true);
+      }
+    }, 4500);
+
+    return () => {
+      window.clearTimeout(fallbackTimer);
+      observer.disconnect();
+    };
   }, []);
 
+  if (isUnfilled) {
+    return null;
+  }
+
   return (
-    <div style={{ 
-      margin: "28px 0", 
-      textAlign: "center", 
-      width: "100%", 
-      overflow: "hidden",
-      minHeight: "100px",
-      backgroundColor: "rgba(255, 255, 255, 0.015)",
-      borderRadius: "14px",
-      border: "1px dashed var(--color-border)",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      position: "relative"
-    }}>
-      <span style={{ 
-        position: "absolute", 
-        fontSize: "0.75rem", 
-        color: "var(--color-text-desc)", 
-        top: "8px", 
-        left: "12px", 
-        fontWeight: 600,
-        opacity: 0.4
-      }}>AD</span>
+    <div
+      className="ad-wrapper no-print"
+      style={{
+        margin: isFilled ? "24px 0" : "0",
+        textAlign: "center",
+        width: "100%",
+        maxWidth: "100%",
+        overflow: "hidden",
+        boxSizing: "border-box",
+        position: "relative",
+        zIndex: 1,
+      }}
+    >
       <ins
+        ref={insRef}
         className="adsbygoogle"
-        style={{ display: "block", width: "100%", minHeight: "90px" }}
+        style={{
+          display: "block",
+          width: "100%",
+          maxWidth: "100%",
+          overflow: "hidden",
+        }}
         data-ad-client="ca-pub-3713361723411048"
         data-ad-slot="2095684443"
         data-ad-format="horizontal"

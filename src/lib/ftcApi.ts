@@ -20,6 +20,7 @@ export interface FtcMailOrderBusiness {
 
 // 사용자가 공공데이터포털에서 발급받은 공정위 API 전용 키 또는 기본 공통 키 활용
 const SERVICE_KEY = process.env.FTC_SERVICE_KEY || process.env.DATA_PORTAL_SERVICE_KEY || "";
+const FTC_TIMEOUT_MS = 5000;
 
 /**
  * 공정거래위원회 통신판매사업자 등록상세 API를 조회하여 상세 정보를 반환합니다.
@@ -31,6 +32,8 @@ export async function getFtcMailOrderInfo(bNo: string): Promise<FtcMailOrderBusi
 
   // 공정거래위원회_통신판매사업자 등록상세 제공 서비스
   const url = `https://apis.data.go.kr/1130000/MllBsDtl_3Service/getMllBsInfoDetail_3?serviceKey=${SERVICE_KEY}&pageNo=1&numOfRows=1&resultType=json&brno=${cleanBNo}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FTC_TIMEOUT_MS);
 
   try {
     const response = await fetch(url, {
@@ -39,6 +42,7 @@ export async function getFtcMailOrderInfo(bNo: string): Promise<FtcMailOrderBusi
         "Accept": "application/json",
       },
       cache: "no-store",
+      signal: controller.signal,
     });
 
     if (!response.ok) {
@@ -97,5 +101,7 @@ export async function getFtcMailOrderInfo(bNo: string): Promise<FtcMailOrderBusi
   } catch (error) {
     console.error("Failed to fetch FTC mail order info:", error);
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }

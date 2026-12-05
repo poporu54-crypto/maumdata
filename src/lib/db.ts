@@ -329,7 +329,7 @@ export async function upsertBusiness(biz: any) {
   const healedSector = getKsicName(biz.b_sector || "", clean);
   biz.b_sector = healedSector;
   
-  const uselessSectors = ["상장 법인", "상장법인", "대기업", "중소기업", "일반기업", "중견기업", "기타 서비스업", "기타서비스업", "미등록 업종", "미등록업종", "-", ""];
+  const uselessSectors = ["상장 법인", "상장법인", "대기업", "중소기업", "일반기업", "중견기업", "기타 서비스업", "기타서비스업", "미등록 업종", "미등록업종", "법인 사업장", "-", ""];
   if (!biz.main_biz || uselessSectors.includes((biz.main_biz || "").trim())) {
     biz.main_biz = healedSector;
   }
@@ -380,52 +380,102 @@ export async function upsertBusiness(biz: any) {
       $41, $42, $43, $44, $45,
       $46, $47, $48, $49, $50, $51
     ) ON CONFLICT (b_no) DO UPDATE SET
-      b_nm = EXCLUDED.b_nm,
-      p_nm = EXCLUDED.p_nm,
-      start_dt = EXCLUDED.start_dt,
-      b_adr = EXCLUDED.b_adr,
-      b_sector = EXCLUDED.b_sector,
-      b_type = EXCLUDED.b_type,
-      corp_no = EXCLUDED.corp_no,
-      dart_code = EXCLUDED.dart_code,
-      description = EXCLUDED.description,
-      credit_rating = EXCLUDED.credit_rating,
-      industry_rank = EXCLUDED.industry_rank,
-      is_sme = EXCLUDED.is_sme,
-      listing_status = EXCLUDED.listing_status,
-      homepage = EXCLUDED.homepage,
-      main_biz = EXCLUDED.main_biz,
-      is_audited = EXCLUDED.is_audited,
-      nps_sbscrb_nmps = EXCLUDED.nps_sbscrb_nmps,
-      nps_linked = EXCLUDED.nps_linked,
-      corp_enm = EXCLUDED.corp_enm,
-      crno = EXCLUDED.crno,
-      enp_tlno = EXCLUDED.enp_tlno,
-      enp_fxno = EXCLUDED.enp_fxno,
-      enp_pncd = EXCLUDED.enp_pncd,
-      enp_stac_nm = EXCLUDED.enp_stac_nm,
-      enp_main_biz_nm = EXCLUDED.enp_main_biz_nm,
+      b_nm = CASE
+        WHEN COALESCE(TRIM(EXCLUDED.b_nm), '') IN ('', '상호 정보 없음', '상호 미등록 사업자', '불러오는 중...')
+          AND COALESCE(TRIM(businesses.b_nm), '') NOT IN ('', '상호 정보 없음', '상호 미등록 사업자', '불러오는 중...')
+        THEN businesses.b_nm
+        ELSE EXCLUDED.b_nm
+      END,
+      p_nm = COALESCE(NULLIF(NULLIF(EXCLUDED.p_nm, ''), '-'), businesses.p_nm),
+      start_dt = COALESCE(NULLIF(NULLIF(EXCLUDED.start_dt, ''), '-'), businesses.start_dt),
+      b_adr = CASE
+        WHEN COALESCE(TRIM(EXCLUDED.b_adr), '') IN ('', '-', '주소 정보 없음 (공시 비대상)')
+          AND COALESCE(TRIM(businesses.b_adr), '') NOT IN ('', '-', '주소 정보 없음 (공시 비대상)')
+        THEN businesses.b_adr
+        ELSE EXCLUDED.b_adr
+      END,
+      b_sector = CASE
+        WHEN COALESCE(TRIM(EXCLUDED.b_sector), '') IN ('', '-', '기타 서비스업', '기타서비스업', '미등록 업종', '미등록업종', '법인 사업장')
+          AND COALESCE(TRIM(businesses.b_sector), '') NOT IN ('', '-', '기타 서비스업', '기타서비스업', '미등록 업종', '미등록업종', '법인 사업장')
+        THEN businesses.b_sector
+        ELSE EXCLUDED.b_sector
+      END,
+      b_type = COALESCE(NULLIF(NULLIF(EXCLUDED.b_type, ''), '-'), businesses.b_type),
+      corp_no = COALESCE(NULLIF(NULLIF(EXCLUDED.corp_no, ''), '-'), businesses.corp_no),
+      dart_code = COALESCE(NULLIF(NULLIF(EXCLUDED.dart_code, ''), '-'), businesses.dart_code),
+      description = COALESCE(NULLIF(EXCLUDED.description, ''), businesses.description),
+      credit_rating = COALESCE(NULLIF(NULLIF(EXCLUDED.credit_rating, ''), '-'), businesses.credit_rating),
+      industry_rank = COALESCE(NULLIF(NULLIF(EXCLUDED.industry_rank, ''), '-'), businesses.industry_rank),
+      is_sme = COALESCE(NULLIF(NULLIF(EXCLUDED.is_sme, ''), '-'), businesses.is_sme),
+      listing_status = CASE
+        WHEN COALESCE(TRIM(EXCLUDED.listing_status), '') IN ('', '-', '비상장')
+          AND COALESCE(TRIM(businesses.listing_status), '') NOT IN ('', '-', '비상장')
+        THEN businesses.listing_status
+        ELSE COALESCE(NULLIF(EXCLUDED.listing_status, ''), businesses.listing_status)
+      END,
+      homepage = COALESCE(NULLIF(NULLIF(EXCLUDED.homepage, ''), '-'), businesses.homepage),
+      main_biz = CASE
+        WHEN COALESCE(TRIM(EXCLUDED.main_biz), '') IN ('', '-', '기타 서비스업', '기타서비스업', '미등록 업종', '미등록업종', '법인 사업장')
+          AND COALESCE(TRIM(businesses.main_biz), '') NOT IN ('', '-', '기타 서비스업', '기타서비스업', '미등록 업종', '미등록업종', '법인 사업장')
+        THEN businesses.main_biz
+        ELSE EXCLUDED.main_biz
+      END,
+      is_audited = (COALESCE(businesses.is_audited, false) OR COALESCE(EXCLUDED.is_audited, false)),
+      nps_sbscrb_nmps = CASE
+        WHEN COALESCE(EXCLUDED.nps_sbscrb_nmps, 0) = 0 AND COALESCE(businesses.nps_sbscrb_nmps, 0) > 0
+        THEN businesses.nps_sbscrb_nmps
+        ELSE EXCLUDED.nps_sbscrb_nmps
+      END,
+      nps_linked = CASE
+        WHEN COALESCE(EXCLUDED.nps_sbscrb_nmps, 0) = 0 AND COALESCE(businesses.nps_sbscrb_nmps, 0) > 0
+        THEN businesses.nps_linked
+        ELSE EXCLUDED.nps_linked
+      END,
+      corp_enm = COALESCE(NULLIF(EXCLUDED.corp_enm, ''), businesses.corp_enm),
+      crno = COALESCE(NULLIF(NULLIF(EXCLUDED.crno, ''), '-'), businesses.crno),
+      enp_tlno = COALESCE(NULLIF(NULLIF(EXCLUDED.enp_tlno, ''), '-'), businesses.enp_tlno),
+      enp_fxno = COALESCE(NULLIF(NULLIF(EXCLUDED.enp_fxno, ''), '-'), businesses.enp_fxno),
+      enp_pncd = COALESCE(NULLIF(NULLIF(EXCLUDED.enp_pncd, ''), '-'), businesses.enp_pncd),
+      enp_stac_nm = COALESCE(NULLIF(NULLIF(EXCLUDED.enp_stac_nm, ''), '-'), businesses.enp_stac_nm),
+      enp_main_biz_nm = COALESCE(NULLIF(NULLIF(EXCLUDED.enp_main_biz_nm, ''), '-'), businesses.enp_main_biz_nm),
       data_source = EXCLUDED.data_source,
-      mail_order_no = EXCLUDED.mail_order_no,
-      declare_org = EXCLUDED.declare_org,
-      goods_type = EXCLUDED.goods_type,
-      sell_type = EXCLUDED.sell_type,
-      close_date = EXCLUDED.close_date,
-      rep_email = EXCLUDED.rep_email,
-      zip_cd = EXCLUDED.zip_cd,
-      new_acqs_nmps = EXCLUDED.new_acqs_nmps,
-      loss_sbscrb_nmps = EXCLUDED.loss_sbscrb_nmps,
-      tel_no = EXCLUDED.tel_no,
-      brand_name = EXCLUDED.brand_name,
+      mail_order_no = COALESCE(NULLIF(NULLIF(EXCLUDED.mail_order_no, ''), '-'), businesses.mail_order_no),
+      declare_org = COALESCE(NULLIF(NULLIF(EXCLUDED.declare_org, ''), '-'), businesses.declare_org),
+      goods_type = COALESCE(NULLIF(NULLIF(EXCLUDED.goods_type, ''), '-'), businesses.goods_type),
+      sell_type = COALESCE(NULLIF(NULLIF(EXCLUDED.sell_type, ''), '-'), businesses.sell_type),
+      close_date = COALESCE(NULLIF(NULLIF(EXCLUDED.close_date, ''), '-'), businesses.close_date),
+      rep_email = COALESCE(NULLIF(NULLIF(EXCLUDED.rep_email, ''), '-'), businesses.rep_email),
+      zip_cd = COALESCE(NULLIF(NULLIF(EXCLUDED.zip_cd, ''), '-'), businesses.zip_cd),
+      new_acqs_nmps = CASE
+        WHEN COALESCE(EXCLUDED.nps_sbscrb_nmps, 0) = 0 AND COALESCE(businesses.nps_sbscrb_nmps, 0) > 0
+        THEN businesses.new_acqs_nmps
+        ELSE EXCLUDED.new_acqs_nmps
+      END,
+      loss_sbscrb_nmps = CASE
+        WHEN COALESCE(EXCLUDED.nps_sbscrb_nmps, 0) = 0 AND COALESCE(businesses.nps_sbscrb_nmps, 0) > 0
+        THEN businesses.loss_sbscrb_nmps
+        ELSE EXCLUDED.loss_sbscrb_nmps
+      END,
+      tel_no = COALESCE(NULLIF(NULLIF(EXCLUDED.tel_no, ''), '-'), businesses.tel_no),
+      brand_name = CASE
+        WHEN COALESCE(TRIM(EXCLUDED.brand_name), '') IN ('', '상호 정보 없음', '상호 미등록 사업자')
+          AND COALESCE(TRIM(businesses.brand_name), '') NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
+        THEN businesses.brand_name
+        ELSE COALESCE(NULLIF(EXCLUDED.brand_name, ''), businesses.brand_name)
+      END,
       nts_last_sync_at = COALESCE(EXCLUDED.nts_last_sync_at, businesses.nts_last_sync_at),
       nps_last_sync_at = COALESCE(EXCLUDED.nps_last_sync_at, businesses.nps_last_sync_at),
-      tax_type = EXCLUDED.tax_type,
-      tax_type_cd = EXCLUDED.tax_type_cd,
-      b_stt = EXCLUDED.b_stt,
-      b_stt_cd = EXCLUDED.b_stt_cd,
-      nps_chrg_amt = EXCLUDED.nps_chrg_amt,
-      region_hub_slug = EXCLUDED.region_hub_slug,
-      industry_hub_slug = EXCLUDED.industry_hub_slug,
+      tax_type = COALESCE(NULLIF(EXCLUDED.tax_type, ''), businesses.tax_type),
+      tax_type_cd = COALESCE(NULLIF(EXCLUDED.tax_type_cd, ''), businesses.tax_type_cd),
+      b_stt = COALESCE(NULLIF(EXCLUDED.b_stt, ''), businesses.b_stt),
+      b_stt_cd = COALESCE(NULLIF(EXCLUDED.b_stt_cd, ''), businesses.b_stt_cd),
+      nps_chrg_amt = CASE
+        WHEN COALESCE(EXCLUDED.nps_sbscrb_nmps, 0) = 0 AND COALESCE(businesses.nps_sbscrb_nmps, 0) > 0
+        THEN businesses.nps_chrg_amt
+        ELSE COALESCE(NULLIF(EXCLUDED.nps_chrg_amt, 0), businesses.nps_chrg_amt)
+      END,
+      region_hub_slug = COALESCE(EXCLUDED.region_hub_slug, businesses.region_hub_slug),
+      industry_hub_slug = COALESCE(EXCLUDED.industry_hub_slug, businesses.industry_hub_slug),
       market_board = COALESCE(EXCLUDED.market_board, businesses.market_board),
       latest_fin_year = COALESCE(EXCLUDED.latest_fin_year, businesses.latest_fin_year),
       latest_revenue = COALESCE(EXCLUDED.latest_revenue, businesses.latest_revenue),
@@ -446,13 +496,14 @@ export async function upsertBusiness(biz: any) {
     latestFinYear, latestRevenue, latestOperatingIncome
   ]);
 
-  // 1.1. 신규 설립일 타임라인 자동 갱신
-  if (biz.start_dt) {
+  // 1.1. 신규 설립일 타임라인 자동 갱신 (YYYYMMDD 8자리 유효 날짜일 때만 적재하여 '-' 오염 차단)
+  const cleanStartDt = String(biz.start_dt || "").replace(/[^0-9]/g, "");
+  if (/^\d{8}$/.test(cleanStartDt)) {
     await query(`
       INSERT INTO business_timeline (b_no, event_date, event_title, event_description)
       VALUES ($1, $2, $3, $4)
       ON CONFLICT (b_no, event_date, event_title) DO NOTHING
-    `, [clean, biz.start_dt, "법인 설립", `${biz.b_nm} 설립 및 개업`]);
+    `, [clean, cleanStartDt, "법인 설립", `${biz.b_nm} 설립 및 개업`]);
   }
 
   // 1.2. 국민연금 월별 고용 이력 적재 (API에서 최근 월별 리스트가 넘어온 경우 전체 적재, 아니면 당월 1건 적재)
@@ -1005,7 +1056,8 @@ export async function savePatents(bNo: string, patents: any[]) {
           b_no, application_number, application_date, invention_title,
           register_number, register_date, applicant_name, patent_status, detail_url
         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-        ON CONFLICT (b_no, application_number) DO UPDATE SET
+        ON CONFLICT (application_number) DO UPDATE SET
+          b_no = EXCLUDED.b_no,
           application_date = EXCLUDED.application_date,
           invention_title = EXCLUDED.invention_title,
           register_number = EXCLUDED.register_number,
@@ -1069,7 +1121,8 @@ export async function saveBids(bNo: string, bids: any[]) {
           b_no, bid_ntce_no, bid_ntce_ord, bid_ntce_nm, dminstt_nm,
           opng_dt, bid_ntce_dt, cntrct_cncl_mthd_nm, presmpt_prce, detail_url
         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-        ON CONFLICT (b_no, bid_ntce_no, bid_ntce_ord) DO UPDATE SET
+        ON CONFLICT (bid_ntce_no, bid_ntce_ord) DO UPDATE SET
+          b_no = EXCLUDED.b_no,
           bid_ntce_nm = EXCLUDED.bid_ntce_nm,
           dminstt_nm = EXCLUDED.dminstt_nm,
           opng_dt = EXCLUDED.opng_dt,
@@ -1217,7 +1270,7 @@ export async function getIndustryAnalysis(bSector: string, bNo: string) {
   const cleanBNo = bNo.replace(/[^0-9]/g, "");
   const uselessSectors = [
     "미등록 업종", "상장 법인", "상장법인", "대기업", "중소기업", "일반기업",
-    "중견기업", "기타 서비스업", "기타서비스업", "기타 제조업/금융업", "기타 산업", "-", ""
+    "중견기업", "기타 서비스업", "기타서비스업", "기타 제조업/금융업", "기타 산업", "법인 사업장", "-", ""
   ];
 
   if (!bSector || uselessSectors.includes(bSector.trim())) {

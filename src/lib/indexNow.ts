@@ -317,6 +317,12 @@ export async function collectCoreAndRecentIndexNowUrls(recentBizLimit = 50): Pro
            AND b_nm IS NOT NULL
            AND b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
            AND nts_last_sync_at IS NOT NULL
+           AND (
+             nps_sbscrb_nmps > 0
+             OR COALESCE(latest_revenue, 0) > 0
+             OR market_board IN ('KOSPI', 'KOSDAQ')
+             OR (dart_code IS NOT NULL AND dart_code <> '')
+           )
          ORDER BY nts_last_sync_at DESC
          LIMIT $1`,
         [safeLimit]

@@ -30,6 +30,7 @@ export default function AdSpace({
   const insRef = useRef<HTMLModElement>(null);
   const pushedRef = useRef(false);
   const [isUnfilled, setIsUnfilled] = useState(false);
+  const [isFilled, setIsFilled] = useState(false);
 
   const targetClient = client || ADSENSE_CLIENT;
   const targetSlot =
@@ -42,11 +43,23 @@ export default function AdSpace({
     const insEl = insRef.current;
     if (!insEl) return;
 
-    const observer = new MutationObserver(() => {
+    const checkStatus = () => {
       const adStatus = insEl.getAttribute("data-ad-status");
       if (adStatus === "unfilled") {
         setIsUnfilled(true);
+        return true;
       }
+      if (adStatus === "filled") {
+        setIsFilled(true);
+        return true;
+      }
+      return false;
+    };
+
+    if (checkStatus()) return;
+
+    const observer = new MutationObserver(() => {
+      checkStatus();
     });
     observer.observe(insEl, { attributes: true, attributeFilter: ["data-ad-status"] });
 
@@ -57,35 +70,60 @@ export default function AdSpace({
           (window as unknown as { adsbygoogle?: unknown[] }).adsbygoogle || []).push({});
       } catch {
         setIsUnfilled(true);
+        observer.disconnect();
+        return;
       }
     }
 
-    return () => observer.disconnect();
+    const fallbackTimer = window.setTimeout(() => {
+      const currentStatus = insEl.getAttribute("data-ad-status");
+      const hasIframe = Boolean(insEl.querySelector("iframe"));
+      if (currentStatus === "unfilled" || (currentStatus !== "filled" && !hasIframe)) {
+        setIsUnfilled(true);
+      } else if (currentStatus === "filled" || hasIframe) {
+        setIsFilled(true);
+      }
+    }, 4500);
+
+    return () => {
+      window.clearTimeout(fallbackTimer);
+      observer.disconnect();
+    };
   }, [adType, targetClient, targetSlot]);
 
   if (!targetSlot || isUnfilled) {
     return null;
   }
 
+  const safeMaxWidth =
+    typeof style.maxWidth === "string" && style.maxWidth !== "100%"
+      ? `min(100%, ${style.maxWidth})`
+      : typeof style.maxWidth === "number"
+        ? `min(100%, ${style.maxWidth}px)`
+        : "100%";
+
   return (
     <div
-      className="ad-wrapper"
+      className="ad-wrapper no-print"
       style={{
-        margin: "24px auto",
-        padding: "8px",
+        margin: isFilled ? "24px auto" : "0 auto",
+        padding: isFilled ? "8px" : "0",
         borderRadius: "12px",
         textAlign: "center",
-        overflow: "hidden",
-        width: "100%",
-        maxWidth: style.width || "100%",
+        position: "relative",
+        zIndex: 1,
         ...style,
+        width: "100%",
+        maxWidth: safeMaxWidth,
+        overflow: "hidden",
+        boxSizing: "border-box",
       }}
     >
       {adType === "infeed" ? (
         <ins
           ref={insRef}
           className="adsbygoogle"
-          style={{ display: "block", width: "100%" }}
+          style={{ display: "block", width: "100%", maxWidth: "100%", overflow: "hidden" }}
           data-ad-format="fluid"
           data-ad-layout-key={ADSENSE_SLOTS.infeedLayout}
           data-ad-client={targetClient}
@@ -95,7 +133,7 @@ export default function AdSpace({
         <ins
           ref={insRef}
           className="adsbygoogle"
-          style={{ display: "block", width: "100%" }}
+          style={{ display: "block", width: "100%", maxWidth: "100%", overflow: "hidden" }}
           data-ad-client={targetClient}
           data-ad-slot={targetSlot}
           data-ad-format={format}

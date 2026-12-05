@@ -7,8 +7,10 @@ import {
 } from "@/lib/corpApi";
 import { getFtcMailOrderInfo, type FtcMailOrderBusiness } from "@/lib/ftcApi";
 import { getNtsBatchCompanyStatus, type NtsCompanyStatus } from "@/lib/ntsApi";
-import { getNpsBplcInfo } from "@/lib/npsApi";
+import { getNpsBplcInfoDetailed } from "@/lib/npsApi";
 import { findDartCode } from "@/lib/dartMap";
+import { getKsicName } from "@/lib/ksicMap";
+import { syncRecentG2bBidsForExistingDb } from "@/lib/procurementApi";
 import { refreshRssFeedSnapshot } from "@/lib/seoFeeds";
 import { submitBizNosToIndexNow, submitUrlsToIndexNow } from "@/lib/indexNow";
 
@@ -163,6 +165,8 @@ interface RawCorpCandidate {
   address: string;
   estbDt: string;
   sector: string;
+  sicCd: string;
+  fssCorpUnqNo: string;
   scale: string;
   corpDcdNm: string;
   homepage: string;
@@ -211,6 +215,15 @@ async function fetchCorpPageCandidates(
     if (existing && existing.lastOpegDt >= lastOpegDt) continue;
 
     const corpDcdNm = cleanStr(item.corpDcdNm || item.enpDivNm);
+    const sicCd = cleanStr(item.sicCd);
+    const rawSectorText = cleanStr(item.sicNm || item.enpIndyNm);
+    const resolvedSector = rawSectorText
+      ? getKsicName(rawSectorText, bNo)
+      : sicCd
+        ? getKsicName(sicCd, bNo)
+        : "";
+    const mrktDcd = cleanStr(item.corpRegMrktDcd).toUpperCase();
+    const mrktDcdNm = cleanStr(item.corpRegMrktDcdNm);
     dedup.set(bNo, {
       bNo,
       crno,
@@ -219,7 +232,9 @@ async function fetchCorpPageCandidates(
       repName: cleanStr(item.enpRprFnm) || "-",
       address: fullAddr,
       estbDt: cleanStr(item.enpEstbDt),
-      sector: cleanStr(item.sicNm || item.enpIndyNm),
+      sector: resolvedSector,
+      sicCd,
+      fssCorpUnqNo: cleanStr(item.fssCorpUnqNo),
       scale: item.smenpYn === "Y" ? "중소기업" : "일반기업",
       corpDcdNm: corpDcdNm || "주식회사",
       homepage: cleanStr(item.enpHmpgUrl) || "-",
@@ -230,9 +245,26 @@ async function fetchCorpPageCandidates(
       mainBiz: cleanStr(item.enpMainBizNm),
       basDt: cleanStr(item.basDt),
       lastOpegDt,
-      kospiYn: cleanStr(item.enpXchgLstgDt) ? "Y" : "N",
-      kosdaqYn: cleanStr(item.enpKosdaqLstgDt) ? "Y" : "N",
-      konexYn: cleanStr(item.enpKrxLstgDt) ? "Y" : "N",
+      kospiYn:
+        (Boolean(cleanStr(item.enpXchgLstgDt)) && !cleanStr(item.enpXchgLstgAbolDt)) ||
+        mrktDcd === "Y" ||
+        mrktDcd === "P" ||
+        mrktDcdNm.includes("유가")
+          ? "Y"
+          : "N",
+      kosdaqYn:
+        (Boolean(cleanStr(item.enpKosdaqLstgDt)) && !cleanStr(item.enpKosdaqLstgAbolDt)) ||
+        mrktDcd === "K" ||
+        mrktDcd === "A" ||
+        mrktDcdNm.includes("코스닥")
+          ? "Y"
+          : "N",
+      konexYn:
+        (Boolean(cleanStr(item.enpKrxLstgDt)) && !cleanStr(item.enpKrxLstgAbolDt)) ||
+        mrktDcd === "N" ||
+        mrktDcdNm.includes("코넥스")
+          ? "Y"
+          : "N",
     });
   }
 
@@ -317,6 +349,30 @@ async function fetchFtcPageCandidates(pageNo: number): Promise<RawFtcCandidate[]
   });
 }
 
+const GENERIC_SECTORS = new Set([
+  "",
+  "-",
+  "기타 서비스업",
+  "기타서비스업",
+  "미등록 업종",
+  "미등록업종",
+  "법인 사업장",
+]);
+
+function isTier1Qualifying(params: {
+  employees: number;
+  latestRevenue: number | null;
+  dartCode: string;
+  listingStatus: string;
+}): boolean {
+  return (
+    params.employees > 0 ||
+    (params.latestRevenue !== null && params.latestRevenue > 0) ||
+    Boolean(params.dartCode) ||
+    (Boolean(params.listingStatus) && params.listingStatus !== "비상장")
+  );
+}
+
 async function saveSingleCorpCandidate(
   cand: RawCorpCandidate,
   nts: NtsCompanyStatus
@@ -327,14 +383,21 @@ async function saveSingleCorpCandidate(
   startDt: string;
   employees: number;
   latestRevenue: number | null;
+  dartCode: string;
+  listingStatus: string;
+  isTier1: boolean;
   hasFinance: boolean;
   hasNps: boolean;
 }> {
-  const [finHistory, npsInfo, dartCode] = await Promise.all([
-    withTimeout(getCorpFinanceInfo(cand.crno), 3500, []),
-    withTimeout(getNpsBplcInfo(cand.bNo, cand.corpNm), 3500, null),
-    withTimeout(findDartCode(cand.corpNm, ""), 1500, ""),
+  const directDartCode = /^\d{8}$/.test(cand.fssCorpUnqNo) ? cand.fssCorpUnqNo : "";
+  const [finHistory, npsResult, mappedDartCode] = await Promise.all([
+    withTimeout(getCorpFinanceInfo(cand.crno), 4500, []),
+    withTimeout(getNpsBplcInfoDetailed(cand.bNo, cand.corpNm), 4500, { ok: false, data: null }),
+    directDartCode ? Promise.resolve(directDartCode) : withTimeout(findDartCode(cand.corpNm, ""), 1500, ""),
   ]);
+
+  const dartCode = directDartCode || mappedDartCode || "";
+  const npsInfo = npsResult.data;
 
   const history = finHistory.map((fd) => ({
     year: fd.year,
@@ -352,10 +415,18 @@ async function saveSingleCorpCandidate(
     history[history.length - 1].employees = employees;
   }
 
+  const mappedCandSector = cand.sector
+    ? getKsicName(cand.sector, cand.bNo)
+    : cand.sicCd
+      ? getKsicName(cand.sicCd, cand.bNo)
+      : "";
+  const npsSectorClean = cleanStr(npsInfo?.npsSector);
+  const mainBizClean = cleanStr(cand.mainBiz);
   const sector =
-    (npsInfo?.npsSector && (!cand.sector || cand.sector === "기타 서비스업")
-      ? npsInfo.npsSector
-      : cand.sector) || "기타 서비스업";
+    (!GENERIC_SECTORS.has(mappedCandSector) ? mappedCandSector : "") ||
+    (!GENERIC_SECTORS.has(npsSectorClean) ? npsSectorClean : "") ||
+    (!GENERIC_SECTORS.has(mainBizClean) ? mainBizClean : "") ||
+    "기타 서비스업";
 
   const listingStatus =
     cand.kospiYn === "Y"
@@ -376,7 +447,7 @@ async function saveSingleCorpCandidate(
     b_sector: sector,
     b_type: cand.corpDcdNm || cand.scale,
     corp_no: cand.crno,
-    dart_code: dartCode || "",
+    dart_code: dartCode,
     description: `${cand.corpNm}${getKoreanTopicParticle(cand.corpNm)} 금융위원회 공시 정보가 등록된 대한민국 공식 ${cand.scale}입니다.`,
     credit_rating: "-",
     industry_rank: "-",
@@ -409,7 +480,7 @@ async function saveSingleCorpCandidate(
     bStt: nts.b_stt || "계속사업자",
     bSttCd: nts.b_stt_cd || "01",
     ntsLastSyncAt: now,
-    npsLastSyncAt: now,
+    npsLastSyncAt: npsResult.ok ? now : null,
   });
 
   await query(`UPDATE public.businesses SET fin_last_sync_at = NOW() WHERE b_no = $1`, [cand.bNo]).catch(
@@ -417,6 +488,12 @@ async function saveSingleCorpCandidate(
   );
 
   const latestRev = history.length > 0 ? history[history.length - 1].revenue : null;
+  const tier1 = isTier1Qualifying({
+    employees,
+    latestRevenue: latestRev,
+    dartCode,
+    listingStatus,
+  });
   return {
     bNo: cand.bNo,
     name: cand.corpNm,
@@ -424,6 +501,9 @@ async function saveSingleCorpCandidate(
     startDt: cand.estbDt || "-",
     employees,
     latestRevenue: latestRev,
+    dartCode,
+    listingStatus,
+    isTier1: tier1,
     hasFinance: history.length > 0,
     hasNps: employees > 0,
   };
@@ -439,19 +519,24 @@ async function saveSingleFtcCandidate(
   startDt: string;
   employees: number;
   latestRevenue: number | null;
+  dartCode: string;
+  listingStatus: string;
+  isTier1: boolean;
   hasNps: boolean;
 }> {
-  // 법인 통신판매업자만 금융위 기업기본정보·국민연금을 병렬 보강 (신규 개인사업자는 불필요한 NPS 대기 생략)
-  const [corpInfo, npsInfo] = cand.isCorp
+  // 법인 통신판매업자만 금융위 기업기본정보·국민연금을 병렬 보강 (신규 개인사업자는 불필요한 NPS 대기 생략 및 npsLastSyncAt 미기록)
+  const [corpInfo, npsResult] = cand.isCorp
     ? await Promise.all([
-        withTimeout(getCorpBasicOutline(cand.bNo), 2500, null),
-        withTimeout(getNpsBplcInfo(cand.bNo, cand.cmpNm), 2500, null),
+        withTimeout(getCorpBasicOutline(cand.bNo), 4000, null),
+        withTimeout(getNpsBplcInfoDetailed(cand.bNo, cand.cmpNm), 4500, { ok: false, data: null }),
       ])
-    : [null, null];
+    : [null, { ok: false, data: null }];
+
+  const npsInfo = npsResult.data;
 
   const finHistory =
     corpInfo?.crno && corpInfo.crno.replace(/[^0-9]/g, "").length === 13
-      ? await withTimeout(getCorpFinanceInfo(corpInfo.crno), 2500, [])
+      ? await withTimeout(getCorpFinanceInfo(corpInfo.crno), 3500, [])
       : [];
 
   const employees = npsInfo && npsInfo.npsSbscrbNmps > 0 ? npsInfo.npsSbscrbNmps : 0;
@@ -470,8 +555,27 @@ async function saveSingleFtcCandidate(
   }
 
   const resolvedName = corpInfo?.corpNm || cand.cmpNm;
+  const dartCode =
+    corpInfo?.fssCorpUnqNo && /^\d{8}$/.test(corpInfo.fssCorpUnqNo)
+      ? corpInfo.fssCorpUnqNo
+      : "";
+  const listingStatus =
+    corpInfo?.enpKoseYn === "Y"
+      ? "유가"
+      : corpInfo?.enpKosdaqYn === "Y"
+        ? "코스닥"
+        : corpInfo?.enpKonexYn === "Y"
+          ? "코넥스"
+          : "비상장";
+
+  const rawCorpSector = cleanStr(corpInfo?.enpIndyNm || corpInfo?.sicCd);
+  const mappedCorpSector = rawCorpSector ? getKsicName(rawCorpSector, cand.bNo) : "";
+  const npsSectorClean = cleanStr(npsInfo?.npsSector);
   const sector =
-    npsInfo?.npsSector || corpInfo?.enpIndyNm || "전자상거래 소매업 (통신판매업)";
+    (!GENERIC_SECTORS.has(npsSectorClean) ? npsSectorClean : "") ||
+    (!GENERIC_SECTORS.has(mappedCorpSector) ? mappedCorpSector : "") ||
+    "전자상거래 소매업 (통신판매업)";
+
   const rcptFormatted =
     cand.rcptDt.length === 8
       ? cand.rcptDt.replace(/(\d{4})(\d{2})(\d{2})/, "$1년 $2월 $3일")
@@ -493,16 +597,17 @@ async function saveSingleFtcCandidate(
     b_type: corpInfo?.enpDivNm || (cand.isCorp ? "법인사업자 (통신판매업)" : "소상공인 (통신판매업자)"),
     corp_no: corpInfo?.crno || "",
     crno: corpInfo?.crno || "",
+    dart_code: dartCode,
     corpEnm: corpInfo?.corpEnm || "",
     description: desc,
     credit_rating: "-",
     industry_rank: "-",
     dataSource: "public",
     is_sme: corpInfo?.enpEntprScaleNm || "소상공인",
-    listing_status: "비상장",
+    listing_status: listingStatus,
     homepage: cand.wbsitAddr !== "-" ? cand.wbsitAddr : corpInfo?.enpHpaddr || "-",
     main_biz: corpInfo?.enpMainBizNm || (cand.goodsType ? `전자상거래 (${cand.goodsType})` : "전자상거래업"),
-    is_audited: false,
+    is_audited: Boolean(dartCode),
     basDt: npsInfo?.dataCrtYm || corpInfo?.basDt || "",
     enpTlno: cand.telNo || corpInfo?.enpTlno || "",
     enpPncd: cand.zipCd || corpInfo?.enpPncd || "",
@@ -525,7 +630,7 @@ async function saveSingleFtcCandidate(
     bStt: nts.b_stt || "계속사업자",
     bSttCd: nts.b_stt_cd || "01",
     ntsLastSyncAt: now,
-    npsLastSyncAt: now,
+    npsLastSyncAt: cand.isCorp && npsResult.ok ? now : null,
   });
 
   if (history.length > 0) {
@@ -534,13 +639,24 @@ async function saveSingleFtcCandidate(
     );
   }
 
+  const latestRev = history.length > 0 ? history[history.length - 1].revenue : null;
+  const tier1 = isTier1Qualifying({
+    employees,
+    latestRevenue: latestRev,
+    dartCode,
+    listingStatus,
+  });
+
   return {
     bNo: cand.bNo,
     name: resolvedName,
     sector,
     startDt: corpInfo?.enpEstbDt || cand.rcptDt || "-",
     employees,
-    latestRevenue: history.length > 0 ? history[history.length - 1].revenue : null,
+    latestRevenue: latestRev,
+    dartCode,
+    listingStatus,
+    isTier1: tier1,
     hasNps: employees > 0,
   };
 }
@@ -569,6 +685,8 @@ export interface DiscoverNewBusinessesReport {
   skippedExistingCount: number;
   skippedInactiveCount: number;
   timedOutEarly: boolean;
+  g2bMatchedBusinesses?: number;
+  g2bUpsertedBids?: number;
   indexNowSubmittedCount: number;
   indexNowStatus: number | null;
   samples: Array<{
@@ -616,6 +734,7 @@ export async function discoverAndStoreNewBusinesses(
   let timedOutEarly = false;
   const samples: DiscoverNewBusinessesReport["samples"] = [];
   const insertedBNosInRun = new Set<string>();
+  const tier1BNosInRun = new Set<string>();
 
   // ---------------------------------------------------------------------------
   // Track A: 금융위 현역 주식회사 법인 신규 발굴
@@ -691,6 +810,7 @@ export async function discoverAndStoreNewBusinesses(
         for (const saved of settled) {
           if (!saved) continue;
           insertedBNosInRun.add(saved.bNo);
+          if (saved.isTier1) tier1BNosInRun.add(saved.bNo);
           corpDiscoveredCount++;
           if (saved.hasFinance) corpWithFinanceCount++;
           if (saved.hasNps) corpWithNpsCount++;
@@ -794,6 +914,7 @@ export async function discoverAndStoreNewBusinesses(
           for (const saved of settled) {
             if (!saved) continue;
             insertedBNosInRun.add(saved.bNo);
+            if (saved.isTier1) tier1BNosInRun.add(saved.bNo);
             ftcDiscoveredCount++;
             if (idx <= 1) foundFreshInLatestTwo++;
             if (saved.hasNps) ftcWithNpsCount++;
@@ -826,21 +947,32 @@ export async function discoverAndStoreNewBusinesses(
     ftcOffsetFromEnd: nextFtcOffset,
   });
 
-  // 신규 기업이 1건 이상 추가되었고 시간 여유가 있으면 RSS 스냅샷 갱신 + IndexNow 실시간 배치 색인 요청
+  // 잔여 시간이 10초 초과이면 최근 6일 조달청 나라장터 실낙찰 데이터를 기존 DB 보유 기업에 일괄 매칭·적재
+  let g2bMatchedBusinesses = 0;
+  let g2bUpsertedBids = 0;
+  const remainingTimeMs = timeBudgetMs - (Date.now() - startedMs);
+  if (remainingTimeMs > 10_000) {
+    const g2bSummary = await withTimeout(syncRecentG2bBidsForExistingDb(), 8000, null);
+    if (g2bSummary && g2bSummary.ok) {
+      g2bMatchedBusinesses = g2bSummary.matchedBusinesses;
+      g2bUpsertedBids = g2bSummary.upsertedBids;
+    }
+  }
+
+  // 신규 기업이 1건 이상 추가되었고 시간 여유가 있으면 RSS 스냅샷 갱신 + Tier-1 기업만 IndexNow 실시간 배치 색인 요청
   let indexNowSubmittedCount = 0;
   let indexNowStatus: number | null = null;
   if (insertedBNosInRun.size > 0 && !isOverBudget()) {
     await withTimeout(refreshRssFeedSnapshot(), 4000, 0).catch(() => {});
-    const urlsToPing = [
-      ...Array.from(insertedBNosInRun).map((bNo) => `/biz/${bNo}`),
-      "/rss.xml",
-    ];
-    const idxRes = await submitUrlsToIndexNow(urlsToPing, {
-      source: "cron_discover_businesses",
-      timeoutMs: 4000,
-    });
-    indexNowSubmittedCount = idxRes.submittedCount;
-    indexNowStatus = idxRes.status;
+    if (tier1BNosInRun.size > 0) {
+      const urlsToPing = Array.from(tier1BNosInRun).map((bNo) => `/biz/${bNo}`);
+      const idxRes = await submitUrlsToIndexNow(urlsToPing, {
+        source: "cron_discover_businesses",
+        timeoutMs: 4000,
+      });
+      indexNowSubmittedCount = idxRes.submittedCount;
+      indexNowStatus = idxRes.status;
+    }
   }
 
   const finishedAt = new Date().toISOString();
@@ -861,6 +993,8 @@ export async function discoverAndStoreNewBusinesses(
     skippedExistingCount,
     skippedInactiveCount,
     timedOutEarly,
+    g2bMatchedBusinesses,
+    g2bUpsertedBids,
     indexNowSubmittedCount,
     indexNowStatus,
     samples,
@@ -920,6 +1054,8 @@ export async function ingestNewBusinessesFromBulkCheck(
           address: cleanStr(corpInfo.enpBsadr) || cleanStr(ftcInfo?.repAddr) || "-",
           estbDt: cleanStr(corpInfo.enpEstbDt) || cleanStr(ftcInfo?.rcptDt),
           sector: cleanStr(corpInfo.enpIndyNm),
+          sicCd: cleanStr(corpInfo.sicCd),
+          fssCorpUnqNo: cleanStr(corpInfo.fssCorpUnqNo),
           scale: cleanStr(corpInfo.enpEntprScaleNm) || "일반기업",
           corpDcdNm: cleanStr(corpInfo.enpDivNm) || "법인",
           homepage: cleanStr(corpInfo.enpHpaddr) || cleanStr(ftcInfo?.wbsitAddr) || "-",

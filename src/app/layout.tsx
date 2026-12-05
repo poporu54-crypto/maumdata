@@ -5,7 +5,7 @@ import Header from "@/components/Header";
 import Link from "next/link";
 import Script from "next/script";
 import FooterFeedbackButton from "@/components/FooterFeedbackButton";
-import FeedbackFloatingTrigger from "@/components/FeedbackFloatingTrigger";
+import FeedbackFloatingTrigger, { SafeMailtoLink } from "@/components/FeedbackFloatingTrigger";
 import MobileBottomNav from "@/components/MobileBottomNav";
 import AppInstallBanner from "@/components/AppInstallBanner";
 import MaumDataLogo from "@/components/MaumDataLogo";
@@ -62,7 +62,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ko">
+    <html lang="ko" suppressHydrationWarning>
       <body>
         <JsonLd data={buildSiteGraphJsonLd()} />
         <Script
@@ -99,7 +99,7 @@ export default function RootLayout({
           <footer className="footer" style={{
             backgroundColor: "var(--bg-color-card)",
             borderTop: "1px solid var(--color-border)",
-            padding: "48px 0 96px 0", // 모바일 하단 내비게이션 바 공간 확보
+            padding: "48px 0 136px 0", // 데스크톱 우측 하단 피드백 버튼 및 모바일 하단 내비게이션 바 겹침 방지
             color: "var(--color-text-desc)",
             fontSize: "0.85rem",
             marginTop: "auto",
@@ -145,9 +145,12 @@ export default function RootLayout({
                       <li><Link href="/partners" prefetch={false} className="footer-link">기업 공식 인증 · B2B 제휴</Link></li>
                       <li><FooterFeedbackButton /></li>
                       <li>
-                        <a href="mailto:contact@maumdata.com" className="footer-link">
-                          ✉️ contact@maumdata.com
-                        </a>
+                        <SafeMailtoLink
+                          user="contact"
+                          domain="maumdata.com"
+                          prefix="✉️ "
+                          className="footer-link"
+                        />
                       </li>
                     </ul>
                   </div>

@@ -309,14 +309,27 @@ export default function BulkCheckClient() {
             disabled={loading || detectedBNos.length === 0}
             onClick={() => runCheck(detectedBNos)}
             className="btn-primary"
-            style={{
-              padding: "12px 26px",
-              borderRadius: "12px",
-              fontSize: "0.96rem",
-              fontWeight: 800,
-              opacity: loading || detectedBNos.length === 0 ? 0.55 : 1,
-              cursor: loading || detectedBNos.length === 0 ? "not-allowed" : "pointer",
-            }}
+            style={
+              loading || detectedBNos.length === 0
+                ? {
+                    padding: "12px 26px",
+                    borderRadius: "12px",
+                    fontSize: "0.96rem",
+                    fontWeight: 800,
+                    backgroundColor: "var(--bg-color-main)",
+                    color: "var(--color-text-sub)",
+                    border: "1.5px solid var(--color-border)",
+                    opacity: 1,
+                    cursor: "not-allowed",
+                  }
+                : {
+                    padding: "12px 26px",
+                    borderRadius: "12px",
+                    fontSize: "0.96rem",
+                    fontWeight: 800,
+                    cursor: "pointer",
+                  }
+            }
           >
             {loading
               ? "국세청 실시간 검증 중..."

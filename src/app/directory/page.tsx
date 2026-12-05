@@ -6,13 +6,18 @@ import AdBanner from "@/components/AdBanner";
 import StatsRelatedNav from "@/components/StatsRelatedNav";
 import JsonLd from "@/components/JsonLd";
 import { buildDirectoryOverviewJsonLd } from "@/lib/structuredData";
+import { buildPageMetadata } from "@/lib/seoMetadata";
 
 export const revalidate = 3600;
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: "알짜 기업 랭킹 · 업무지구 · 산업별 디렉토리",
   description:
     "서울 강남·판교·여의도·성수 등 전국 핵심 업무지구별 주요 기업과 국민연금 추정 평균연봉·신규채용·결산 매출액·코스피/코스닥 상장사 실데이터 랭킹 허브입니다.",
+  path: "/directory",
+  ogTitle: "대한민국 알짜 기업 랭킹 · 지역 · 업종 디렉토리 | 마음데이타",
+  ogDescription:
+    "국세청 계속사업자 검증, 국민연금 임직원·연봉, DART 결산 실데이터로 분류한 전국 주요 업무지구·산업별 기업 리더보드",
   keywords: [
     "기업 연봉 순위",
     "강남 IT 기업 리스트",
@@ -23,17 +28,7 @@ export const metadata: Metadata = {
     "업종별 매출 순위",
     "마음데이타 기업 디렉토리",
   ],
-  alternates: {
-    canonical: "/directory",
-  },
-  openGraph: {
-    title: "대한민국 알짜 기업 랭킹 · 지역 · 업종 디렉토리 | 마음데이타",
-    description:
-      "국세청 계속사업자 검증, 국민연금 임직원·연봉, DART 결산 실데이터로 분류한 전국 주요 업무지구·산업별 기업 리더보드",
-    url: "https://www.maumdata.com/directory",
-    type: "website",
-  },
-};
+});
 
 function HubGridSection({
   id,

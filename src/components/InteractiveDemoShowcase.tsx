@@ -64,7 +64,7 @@ export default function InteractiveDemoShowcase({
           >
             <span>⚡ 1초 실데이터 미리보기</span>
           </div>
-          <h3
+          <h2
             style={{
               fontSize: "1.3rem",
               fontWeight: 850,
@@ -73,7 +73,7 @@ export default function InteractiveDemoShowcase({
             }}
           >
             마음데이타가 검증한 실제 기업 공공데이터 리포트
-          </h3>
+          </h2>
           <p
             style={{
               fontSize: "0.85rem",
@@ -155,7 +155,7 @@ export default function InteractiveDemoShowcase({
           >
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                <h4
+                <h3
                   style={{
                     fontSize: "1.15rem",
                     fontWeight: 800,
@@ -164,7 +164,7 @@ export default function InteractiveDemoShowcase({
                   }}
                 >
                   {company.name}
-                </h4>
+                </h3>
                 <span
                   style={{
                     fontSize: "0.72rem",
@@ -213,15 +213,8 @@ export default function InteractiveDemoShowcase({
             </div>
           </div>
 
-          {/* 4대 실제 검증 지표 그리드 */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
-              gap: "12px",
-              marginBottom: "16px",
-            }}
-          >
+          {/* 4대 실제 검증 지표 그리드 (데스크톱 2x2 균형 그리드) */}
+          <div className="demo-metrics-grid">
             {/* 지표 1: 국민연금 실가입 인원 */}
             <div
               style={{

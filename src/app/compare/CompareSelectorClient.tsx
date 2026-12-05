@@ -4,6 +4,18 @@ import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatBizNo } from "@/lib/statFormatters";
 import { vibrateDevice } from "@/lib/appBridge";
+import { FEATURED_RIVALRIES } from "@/lib/compareConfig";
+
+function resolveCanonicalPairSlug(bNoA: string, bNoB: string): string {
+  const matched = FEATURED_RIVALRIES.find(
+    (rv) =>
+      (rv.bNoA === bNoA && rv.bNoB === bNoB) ||
+      (rv.bNoA === bNoB && rv.bNoB === bNoA)
+  );
+  if (matched) return matched.pairSlug;
+  const sorted = [bNoA, bNoB].sort();
+  return `${sorted[0]}-vs-${sorted[1]}`;
+}
 
 export interface PickedCompanyMini {
   bNo: string;
@@ -276,7 +288,8 @@ export default function CompareSelectorClient({
   const handleGoCompare = () => {
     if (!companyA || !companyB || companyA.bNo === companyB.bNo) return;
     vibrateDevice(25);
-    router.push(`/compare/${companyA.bNo}-vs-${companyB.bNo}`);
+    const canonicalSlug = resolveCanonicalPairSlug(companyA.bNo, companyB.bNo);
+    router.push(`/compare/${canonicalSlug}`);
   };
 
   const handleSwap = () => {
@@ -292,7 +305,11 @@ export default function CompareSelectorClient({
   const handleCopyShareLink = async () => {
     if (typeof window === "undefined") return;
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      const shareUrl =
+        initialA && initialB
+          ? `${window.location.origin}/compare/${resolveCanonicalPairSlug(initialA.bNo, initialB.bNo)}`
+          : window.location.href;
+      await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
       setTimeout(() => setCopied(false), 2400);
     } catch {

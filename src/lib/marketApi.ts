@@ -1,3 +1,5 @@
+import { unstable_cache } from "next/cache";
+
 export interface StoreInfo {
   bizesId: string;    // 상가업소번호
   bizesNm: string;    // 상호명
@@ -22,6 +24,8 @@ export interface DongStoreResult {
 
 const SERVICE_KEY = process.env.DATA_PORTAL_SERVICE_KEY || "";
 const API_URL = "https://apis.data.go.kr/B553077/api/open/sdsc2/storeListInDong";
+const MARKET_FETCH_TIMEOUT_MS = 5000;
+const MARKET_REVALIDATE_SEC = 86400;
 
 // 구버전 법정동/행정동 코드 ➔ 소상공인시장진흥공단 최신 행정동 코드(8자리) 정규화 매핑
 const LEGACY_TO_REAL_ADONG_CD: Record<string, string> = {
@@ -68,50 +72,59 @@ export function resolveRealAdongCd(adongCd: string): string {
   return LEGACY_TO_REAL_ADONG_CD[prefix8] || prefix8;
 }
 
-/**
- * 1. 특정 행정동 코드를 기반으로 해당 동에 위치한 상가/상권 목록 및 전체 점포 수를 실시간 조회합니다.
- *    (가짜/폴백 데이터 전면 금지 원칙에 따라 오류 시 빈 배열을 반환합니다.)
- */
-export async function getStoreDataInDong(adongCd: string): Promise<DongStoreResult> {
-  const cleanDongCd = adongCd.trim();
-  if (!cleanDongCd || cleanDongCd.length < 8) {
-    return { stores: [], totalCount: 0 };
+async function fetchStoreDataInDongVerified(queryKey: string): Promise<DongStoreResult> {
+  if (!SERVICE_KEY) {
+    throw new Error("Missing DATA_PORTAL_SERVICE_KEY");
   }
 
-  const queryKey = resolveRealAdongCd(cleanDongCd);
   const url = `${API_URL}?serviceKey=${SERVICE_KEY}&divId=adongCd&key=${queryKey}&type=json&numOfRows=100&pageNo=1`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), MARKET_FETCH_TIMEOUT_MS);
 
   try {
+    // HTTP 200 XML 에러 응답이 fetch 캐시에 24시간 오염되지 않도록 cache: "no-store" 후 검증 통과 시에만 unstable_cache 저장
     const response = await fetch(url, {
       method: "GET",
       headers: {
         "Accept": "application/json",
       },
-      next: { revalidate: 86400 }, // 24시간 캐시 적용
+      cache: "no-store",
+      signal: controller.signal,
     });
 
     if (!response.ok) {
-      console.error(`Market API HTTP error: ${response.status}`);
-      return { stores: [], totalCount: 0 };
+      throw new Error(`Market API HTTP error: ${response.status}`);
     }
 
     const text = await response.text();
 
-    if (text.includes("Forbidden") || (text.includes("<resultCode>") && !text.includes("NORMAL SERVICE"))) {
-      console.warn("Market API returned non-normal response:", text.substring(0, 200));
-      return { stores: [], totalCount: 0 };
+    if (
+      text.includes("Forbidden") ||
+      text.includes("<OpenAPI_ServiceResponse>") ||
+      (text.includes("<resultCode>") && !text.includes("NORMAL SERVICE"))
+    ) {
+      throw new Error(`Market API returned non-normal XML response: ${text.substring(0, 160)}`);
     }
 
-    let json;
+    let json: any;
     try {
       json = JSON.parse(text);
-    } catch (e) {
-      console.error("[Market API] JSON parse failed", e);
-      return { stores: [], totalCount: 0 };
+    } catch {
+      throw new Error("Market API JSON parse failed");
+    }
+
+    const resultCode = String(json?.header?.resultCode ?? "").trim();
+    if (resultCode && resultCode !== "00" && resultCode !== "03") {
+      throw new Error(`Market API error resultCode: ${resultCode}`);
     }
 
     const items = json?.body?.items;
-    const totalCount = typeof json?.body?.totalCount === "number" ? json.body.totalCount : (Array.isArray(items) ? items.length : 0);
+    const totalCount =
+      typeof json?.body?.totalCount === "number"
+        ? json.body.totalCount
+        : Array.isArray(items)
+          ? items.length
+          : 0;
     const stdrYm = json?.header?.stdrYm || "";
 
     if (items && Array.isArray(items)) {
@@ -133,9 +146,33 @@ export async function getStoreDataInDong(adongCd: string): Promise<DongStoreResu
       return { stores, totalCount: totalCount || stores.length, stdrYm };
     }
 
+    return { stores: [], totalCount: 0, stdrYm };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * 1. 특정 행정동 코드를 기반으로 해당 동에 위치한 상가/상권 목록 및 전체 점포 수를 실시간 조회합니다.
+ *    (가짜/폴백 데이터 전면 금지 원칙에 따라 오류 시 빈 배열을 반환하며, 오류 응답은 24시간 캐시에 저장하지 않습니다.)
+ */
+export async function getStoreDataInDong(adongCd: string): Promise<DongStoreResult> {
+  const cleanDongCd = adongCd.trim();
+  if (!cleanDongCd || cleanDongCd.length < 8) {
     return { stores: [], totalCount: 0 };
+  }
+
+  const queryKey = resolveRealAdongCd(cleanDongCd);
+
+  try {
+    const cachedFn = unstable_cache(
+      () => fetchStoreDataInDongVerified(queryKey),
+      ["maumdata-market-dong:v1", queryKey],
+      { revalidate: MARKET_REVALIDATE_SEC }
+    );
+    return await cachedFn();
   } catch (err) {
-    console.error("[Market API] Failed to fetch store list in dong:", err);
+    console.error("[Market API] Failed to fetch store list in dong (not cached):", err);
     return { stores: [], totalCount: 0 };
   }
 }

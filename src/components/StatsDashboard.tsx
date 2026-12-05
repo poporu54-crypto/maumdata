@@ -1,15 +1,13 @@
-"use client";
-
 import React from "react";
 import Link from "next/link";
-import type { RealPortalStats } from "@/lib/statApi";
+import type { PortalSummaryStats, MacroSectorRatios } from "@/lib/statApi";
 
 interface StatsDashboardProps {
-  stats: RealPortalStats;
+  summary: PortalSummaryStats;
+  macroRatios: MacroSectorRatios;
 }
 
-export default function StatsDashboard({ stats }: StatsDashboardProps) {
-  const { summary, macroRatios } = stats;
+export default function StatsDashboard({ summary, macroRatios }: StatsDashboardProps) {
   const {
     financeServices,
     constructionRealEstate,
@@ -25,25 +23,7 @@ export default function StatsDashboard({ stats }: StatsDashboardProps) {
   const seg4Offset = (seg3Offset - manufacturing + 100) % 100;
 
   return (
-    <>
-      <style>{`
-        .stats-dashboard-link {
-          text-decoration: none;
-          color: inherit;
-          display: block;
-        }
-        .stats-dashboard-card {
-          cursor: pointer;
-          transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.3s ease, box-shadow 0.3s ease;
-        }
-        .stats-dashboard-card:hover {
-          transform: translateY(-6px);
-          border-color: var(--color-primary) !important;
-          box-shadow: 0 12px 30px rgba(0, 0, 0, 0.15);
-        }
-      `}</style>
-
-      <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
         {/* 설명 영역 */}
         <div
           style={{
@@ -232,7 +212,7 @@ export default function StatsDashboard({ stats }: StatsDashboardProps) {
               }}
             >
               <div>
-                <h4
+                <h3
                   style={{
                     fontSize: "1.05rem",
                     fontWeight: 800,
@@ -241,7 +221,7 @@ export default function StatsDashboard({ stats }: StatsDashboardProps) {
                   }}
                 >
                   검증 등록 기업 산업군별 실데이터 분포
-                </h4>
+                </h3>
                 <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", margin: 0 }}>
                   마음데이타 DB 내 표준 업종이 확인된 {classifiedTotal.toLocaleString("ko-KR")}개 계속사업자의 실제 산업군 비중과 국가데이터처(통계청) 19대 대분류 확정 통계를 함께 제공합니다.
                 </p>
@@ -393,6 +373,5 @@ export default function StatsDashboard({ stats }: StatsDashboardProps) {
           </div>
         </Link>
       </div>
-    </>
   );
 }

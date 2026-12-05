@@ -1,4 +1,33 @@
+import { after } from "next/server";
 import { query } from "./db";
+
+function scheduleBackgroundRefresh(task: () => Promise<unknown>) {
+  try {
+    after(async () => {
+      await task();
+    });
+  } catch {
+    void task();
+  }
+}
+
+const INVALID_COMPANY_NAME_TOKENS = new Set([
+  "-",
+  "미상",
+  "정보 없음",
+  "(정보 없음)",
+  "상호 정보 없음",
+  "상호 미등록 사업자",
+  "불러오는 중...",
+  "정보 조회 중...",
+]);
+
+function sanitizeTopCompanyName(raw: unknown): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || INVALID_COMPANY_NAME_TOKENS.has(trimmed)) return null;
+  return trimmed;
+}
 import {
   sanitizeSectorLabel,
   extractShortRegion,
@@ -171,6 +200,7 @@ function mapRankedCompanyRow(row: any): RankedCompanyItem {
 let cachedRealStats: RealPortalStats | null = null;
 let cachedRealStatsTime = 0;
 let inFlightRealStatsPromise: Promise<RealPortalStats> | null = null;
+let portalStatsBgRefreshInFlight = false;
 const REAL_STATS_CACHE_TTL_MS = 10 * 60 * 1000; // 10분 프로세스 메모리 캐시
 const PORTAL_STATS_SNAP_KEY = "portal_real_stats_v1";
 const PORTAL_STATS_STALE_MS = 6 * 60 * 60 * 1000; // 6시간 영구 스냅샷 비블로킹 SWR
@@ -402,48 +432,64 @@ async function computeRealPortalStats(): Promise<RealPortalStats> {
       LIMIT 15
     `),
 
-    // 10. 전국 17개 광역시·도 정규화 분포 + 시·도 대표 기업 (latest_revenue 직접 참조)
+    // 10. 전국 17개 광역시·도 정규화 분포 + 시·도 대표 기업 (latest_revenue 직접 참조, 유효 상호·사업자번호 보장)
     query(`
       WITH norm AS (
         SELECT
           b.b_no,
-          b.b_nm,
+          TRIM(b.b_nm) AS b_nm,
           b.view_count,
           COALESCE(b.latest_revenue, 0) AS revenue,
           COALESCE(b.nps_sbscrb_nmps, 0) AS emp,
           COALESCE(b.new_acqs_nmps, 0) AS new_emp,
           CASE
-            WHEN b.b_adr ~ '^(서울|서울특별시|서울시)' THEN '서울특별시'
-            WHEN b.b_adr ~ '^(경기|경기도)' THEN '경기도'
-            WHEN b.b_adr ~ '^(부산|부산광역시|부산시)' THEN '부산광역시'
-            WHEN b.b_adr ~ '^(인천|인천광역시|인천시)' THEN '인천광역시'
-            WHEN b.b_adr ~ '^(대구|대구광역시|대구시)' THEN '대구광역시'
-            WHEN b.b_adr ~ '^(대전|대전광역시|대전시)' THEN '대전광역시'
-            WHEN b.b_adr ~ '^(광주|광주광역시|광주시)' THEN '광주광역시'
-            WHEN b.b_adr ~ '^(울산|울산광역시|울산시)' THEN '울산광역시'
-            WHEN b.b_adr ~ '^(세종|세종특별자치시|세종시)' THEN '세종특별자치시'
-            WHEN b.b_adr ~ '^(강원|강원특별자치도|강원도)' THEN '강원특별자치도'
-            WHEN b.b_adr ~ '^(충북|충청북도)' THEN '충청북도'
-            WHEN b.b_adr ~ '^(충남|충청남도)' THEN '충청남도'
-            WHEN b.b_adr ~ '^(전북|전북특별자치도|전라북도)' THEN '전북특별자치도'
-            WHEN b.b_adr ~ '^(전남|전라남도)' THEN '전라남도'
-            WHEN b.b_adr ~ '^(경북|경상북도)' THEN '경상북도'
-            WHEN b.b_adr ~ '^(경남|경상남도)' THEN '경상남도'
-            WHEN b.b_adr ~ '^(제주|제주특별자치도|제주도)' THEN '제주특별자치도'
+            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(서울|서울특별시|서울시)' THEN '서울특별시'
+            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(경기|경기도)' THEN '경기도'
+            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(부산|부산광역시|부산시)' THEN '부산광역시'
+            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(인천|인천광역시|인천시)' THEN '인천광역시'
+            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(대구|대구광역시|대구시)' THEN '대구광역시'
+            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(대전|대전광역시|대전시)' THEN '대전광역시'
+            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(광주|광주광역시|광주시)' THEN '광주광역시'
+            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(울산|울산광역시|울산시)' THEN '울산광역시'
+            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(세종|세종특별자치시|세종시)' THEN '세종특별자치시'
+            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(강원|강원특별자치도|강원도)' THEN '강원특별자치도'
+            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(충북|충청북도)' THEN '충청북도'
+            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(충남|충청남도)' THEN '충청남도'
+            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(전북|전북특별자치도|전라북도)' THEN '전북특별자치도'
+            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(전남|전라남도)' THEN '전라남도'
+            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(경북|경상북도)' THEN '경상북도'
+            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(경남|경상남도)' THEN '경상남도'
+            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(제주|제주특별자치도|제주도)' THEN '제주특별자치도'
             ELSE NULL
           END AS region
         FROM businesses b
         WHERE b.b_stt_cd = '01'
           AND b.b_nm IS NOT NULL
-          AND b.b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
+          AND TRIM(b.b_nm) NOT IN ('', '-', '미상', '정보 없음', '(정보 없음)', '상호 정보 없음', '상호 미등록 사업자', '불러오는 중...', '정보 조회 중...')
       )
       SELECT
         region,
         COUNT(*)::int AS biz_cnt,
         SUM(emp)::int AS total_emp,
         SUM(new_emp)::int AS total_new_emp,
-        (array_agg(b_no ORDER BY revenue DESC, emp DESC, COALESCE(view_count, 0) DESC))[1] AS top_b_no,
-        (array_agg(b_nm ORDER BY revenue DESC, emp DESC, COALESCE(view_count, 0) DESC))[1] AS top_b_nm
+        (array_agg(
+          b_no
+          ORDER BY
+            CASE WHEN b_nm ~ '(기업인수목적|유동화|제[일이기삼사오육칠팔구십0-9]+차)' THEN 1 ELSE 0 END ASC,
+            revenue DESC,
+            emp DESC,
+            COALESCE(view_count, 0) DESC,
+            b_no ASC
+        ) FILTER (WHERE b_no ~ '^[0-9]{10}$' AND b_nm <> ''))[1] AS top_b_no,
+        (array_agg(
+          b_nm
+          ORDER BY
+            CASE WHEN b_nm ~ '(기업인수목적|유동화|제[일이기삼사오육칠팔구십0-9]+차)' THEN 1 ELSE 0 END ASC,
+            revenue DESC,
+            emp DESC,
+            COALESCE(view_count, 0) DESC,
+            b_no ASC
+        ) FILTER (WHERE b_no ~ '^[0-9]{10}$' AND b_nm <> ''))[1] AS top_b_nm
       FROM norm
       WHERE region IS NOT NULL
       GROUP BY region
@@ -567,13 +613,15 @@ async function computeRealPortalStats(): Promise<RealPortalStats> {
 
   const dbSectorDistribution: DbSectorStatItem[] = sectorRes.rows.map((r: any) => {
     const bizCount = Number(r.biz_cnt || 0);
+    const validTopNm = sanitizeTopCompanyName(r.top_b_nm);
+    const validTopNo = validTopNm && r.top_b_no ? String(r.top_b_no).trim() : null;
     return {
       sector: sanitizeSectorLabel(r.sector),
       bizCount,
       ratio: Number(((bizCount / Math.max(1, classifiedTotal)) * 100).toFixed(1)),
       totalEmployees: Number(r.emp_cnt || 0),
-      topBNo: r.top_b_no ? String(r.top_b_no).trim() : null,
-      topBNm: r.top_b_nm ? String(r.top_b_nm).trim() : null,
+      topBNo: validTopNo,
+      topBNm: validTopNo ? validTopNm : null,
     };
   });
 
@@ -584,14 +632,16 @@ async function computeRealPortalStats(): Promise<RealPortalStats> {
   const regionDistribution: RegionStatItem[] = regionRes.rows.map((r: any) => {
     const bizCount = Number(r.biz_cnt || 0);
     const denom = Math.max(1, regionTotalBiz || activeTotalForRatio);
+    const validTopNm = sanitizeTopCompanyName(r.top_b_nm);
+    const validTopNo = validTopNm && r.top_b_no ? String(r.top_b_no).trim() : null;
     return {
       region: String(r.region),
       bizCount,
       ratio: Number(((bizCount / denom) * 100).toFixed(1)),
       totalEmployees: Number(r.total_emp || 0),
       newHires: Number(r.total_new_emp || 0),
-      topBNo: r.top_b_no ? String(r.top_b_no).trim() : null,
-      topBNm: r.top_b_nm ? String(r.top_b_nm).trim() : null,
+      topBNo: validTopNo,
+      topBNm: validTopNo ? validTopNm : null,
     };
   });
 
@@ -699,15 +749,17 @@ export async function getRealPortalStats(): Promise<RealPortalStats> {
       cachedRealStatsTime = now;
 
       const updatedMs = row.updated_at ? new Date(row.updated_at).getTime() : 0;
-      if (now - updatedMs > PORTAL_STATS_STALE_MS && !inFlightRealStatsPromise) {
-        inFlightRealStatsPromise = rebuildAndSavePortalStatsSnapshot()
-          .catch((err) => {
+      if (now - updatedMs > PORTAL_STATS_STALE_MS && !portalStatsBgRefreshInFlight && !inFlightRealStatsPromise) {
+        portalStatsBgRefreshInFlight = true;
+        scheduleBackgroundRefresh(async () => {
+          try {
+            await rebuildAndSavePortalStatsSnapshot();
+          } catch (err) {
             console.error("[statApi] Background snapshot SWR refresh failed:", err);
-            return payload;
-          })
-          .finally(() => {
-            inFlightRealStatsPromise = null;
-          });
+          } finally {
+            portalStatsBgRefreshInFlight = false;
+          }
+        });
       }
       return payload;
     }
@@ -726,6 +778,7 @@ export async function getRealPortalStats(): Promise<RealPortalStats> {
 let cachedKosisSurvey: OfficialKosisSurvey | null = null;
 let cachedKosisTime = 0;
 let inFlightKosisPromise: Promise<OfficialKosisSurvey | null> | null = null;
+let kosisBgRefreshInFlight = false;
 const KOSIS_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 프로세스 메모리 6시간 캐시
 const KOSIS_SNAP_KEY = "kosis_official_survey_v1";
 const KOSIS_SNAP_STALE_MS = 7 * 24 * 60 * 60 * 1000; // 확정 공식 통계이므로 DB 영구 스냅샷 7일 SWR
@@ -815,7 +868,11 @@ async function fetchAndSaveKosisSnapshot(): Promise<OfficialKosisSurvey | null> 
     cachedKosisTime = Date.now();
     return survey;
   } catch (err) {
-    console.error("[statApi] Official KOSIS survey API unavailable (no fallback used):", err);
+    const safeMsg =
+      err instanceof Error
+        ? err.message.replace(/serviceKey=[^&\s]+/gi, "serviceKey=***")
+        : "unknown error";
+    console.error("[statApi] Official KOSIS survey API unavailable (no fallback used):", safeMsg);
     return cachedKosisSurvey;
   }
 }
@@ -844,9 +901,17 @@ export async function getOfficialKosisSurvey(): Promise<OfficialKosisSurvey | nu
       cachedKosisTime = now;
 
       const updatedMs = row.updated_at ? new Date(row.updated_at).getTime() : 0;
-      if (now - updatedMs > KOSIS_SNAP_STALE_MS && !inFlightKosisPromise) {
-        inFlightKosisPromise = fetchAndSaveKosisSnapshot().finally(() => {
-          inFlightKosisPromise = null;
+      const isBuildPhase = process.env.NEXT_PHASE === "phase-production-build";
+      if (!isBuildPhase && now - updatedMs > KOSIS_SNAP_STALE_MS && !kosisBgRefreshInFlight && !inFlightKosisPromise) {
+        kosisBgRefreshInFlight = true;
+        scheduleBackgroundRefresh(async () => {
+          try {
+            await fetchAndSaveKosisSnapshot();
+          } catch (err) {
+            console.warn("[statApi] Background KOSIS SWR refresh failed:", err);
+          } finally {
+            kosisBgRefreshInFlight = false;
+          }
         });
       }
       return payload;

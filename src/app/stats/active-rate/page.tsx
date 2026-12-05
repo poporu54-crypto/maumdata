@@ -5,24 +5,19 @@ import StatsRelatedNav from "@/components/StatsRelatedNav";
 import { getRealPortalStats, formatBizNo } from "@/lib/statApi";
 import JsonLd from "@/components/JsonLd";
 import { buildStatsDatasetJsonLd } from "@/lib/structuredData";
+import { buildPageMetadata } from "@/lib/seoMetadata";
 
 export const revalidate = 600;
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: "국세청 계속사업자 검증 현황 & 고용 안정성 실데이터 분석",
   description:
     "국세청 사업자등록 상태 실조회 기반 계속사업자·과세유형 분포와 국민연금 월별 고용 유지율, 순고용 증가 우수 기업 리더보드를 제공합니다.",
-  alternates: {
-    canonical: "/stats/active-rate",
-  },
-  openGraph: {
-    title: "국세청 계속사업자 검증 현황 & 고용 안정성 분석 | 마음데이타",
-    description:
-      "마음데이타 DB에 실제 동기화된 국세청 납세상태 및 국민연금 고용 유지 안정성 리포트입니다.",
-    url: "https://www.maumdata.com/stats/active-rate",
-    type: "website",
-  },
-};
+  path: "/stats/active-rate",
+  ogTitle: "국세청 계속사업자 검증 현황 & 고용 안정성 분석 | 마음데이타",
+  ogDescription:
+    "마음데이타 DB에 실제 동기화된 국세청 납세상태 및 국민연금 고용 유지 안정성 리포트입니다.",
+});
 
 export default async function ActiveRateStatsPage() {
   const stats = await getRealPortalStats();

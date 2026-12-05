@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { vibrateDevice } from "@/lib/appBridge";
+import { SafeMailtoLink } from "@/components/FeedbackFloatingTrigger";
 
 type InquiryType = "claim_profile" | "closure_alert" | "contract_pro" | "data_partnership";
 
@@ -115,7 +116,13 @@ export default function PartnersFormClient() {
         </h3>
         <p style={{ fontSize: "0.92rem", color: "var(--color-text-sub)", lineHeight: 1.6, margin: "0 0 20px 0" }}>
           접수 번호 <strong>#{submittedId}</strong>로 기록되었습니다. 검토 후 입력하신 이메일(
-          <strong>{contactEmail}</strong>)로 <code>contact@maumdata.com</code>에서 순차 회신드리겠습니다.
+          <strong>{contactEmail}</strong>)로{" "}
+          <code>
+            <span>contact</span>
+            <span>{"@"}</span>
+            <span>maumdata.com</span>
+          </code>
+          에서 순차 회신드리겠습니다.
         </p>
         <button
           type="button"
@@ -148,13 +155,7 @@ export default function PartnersFormClient() {
         <label style={{ display: "block", fontSize: "0.86rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "10px" }}>
           1. 신청 / 문의 유형 선택
         </label>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-            gap: "10px",
-          }}
-        >
+        <div className="partners-inquiry-grid">
           {INQUIRY_OPTIONS.map((opt) => {
             const active = inquiryType === opt.key;
             return (
@@ -348,9 +349,11 @@ export default function PartnersFormClient() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
         <span style={{ fontSize: "0.78rem", color: "var(--color-text-desc)" }}>
           직접 메일 문의:{" "}
-          <a href="mailto:contact@maumdata.com" style={{ color: "var(--color-primary)", textDecoration: "none", fontWeight: 700 }}>
-            contact@maumdata.com
-          </a>
+          <SafeMailtoLink
+            user="contact"
+            domain="maumdata.com"
+            style={{ color: "var(--color-primary)", textDecoration: "none", fontWeight: 700 }}
+          />
         </span>
 
         <button

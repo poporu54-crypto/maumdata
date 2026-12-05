@@ -1,5 +1,16 @@
 import { cache } from "react";
+import { after } from "next/server";
 import { query } from "@/lib/db";
+
+function scheduleBackgroundRefresh(task: () => Promise<unknown>) {
+  try {
+    after(async () => {
+      await task();
+    });
+  } catch {
+    void task();
+  }
+}
 import {
   RANKING_HUBS,
   REGION_HUBS,
@@ -582,11 +593,15 @@ export const getDirectoryOverview = cache(async (): Promise<DirectoryOverviewPay
       const updatedMs = row.updated_at ? new Date(row.updated_at).getTime() : 0;
       if (now - updatedMs > SNAPSHOT_STALE_MS && !overviewRefreshInFlight) {
         overviewRefreshInFlight = true;
-        void rebuildAndSaveOverviewSnapshot()
-          .catch((e) => console.warn("[directoryApi] SWR overview refresh failed:", e))
-          .finally(() => {
+        scheduleBackgroundRefresh(async () => {
+          try {
+            await rebuildAndSaveOverviewSnapshot();
+          } catch (e) {
+            console.warn("[directoryApi] SWR overview refresh failed:", e);
+          } finally {
             overviewRefreshInFlight = false;
-          });
+          }
+        });
       }
       return payload;
     }
@@ -631,11 +646,15 @@ export const getDirectoryHubDetail = cache(
         const updatedMs = row.updated_at ? new Date(row.updated_at).getTime() : 0;
         if (now - updatedMs > SNAPSHOT_STALE_MS && !hubRefreshInFlight.has(settingsKey)) {
           hubRefreshInFlight.add(settingsKey);
-          void rebuildAndSaveHubSnapshot(kind, slug)
-            .catch((e) => console.warn("[directoryApi] SWR hub refresh failed:", settingsKey, e))
-            .finally(() => {
+          scheduleBackgroundRefresh(async () => {
+            try {
+              await rebuildAndSaveHubSnapshot(kind, slug);
+            } catch (e) {
+              console.warn("[directoryApi] SWR hub refresh failed:", settingsKey, e);
+            } finally {
               hubRefreshInFlight.delete(settingsKey);
-            });
+            }
+          });
         }
         return payload;
       }

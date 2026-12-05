@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
+import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { validateBizrNo } from "@/lib/bizValidation";
@@ -122,15 +123,18 @@ export default function SearchForm() {
     executeSearch(query);
   };
 
-  // 모바일/PC 추천 빠른 검색 키워드 칩
-  const quickSuggestions = [
-    { label: "명함/등록증 스캔", value: "__SCAN__", icon: "📷", isScan: true },
-    { label: "삼성전자", value: "삼성전자", icon: "🏢" },
-    { label: "토스", value: "토스", icon: "🦄" },
-    { label: "스타벅스", value: "스타벅스", icon: "☕" },
-    { label: "카카오", value: "카카오", icon: "🚀" },
-    { label: "역삼동 상권", value: "역삼동", icon: "📍" },
-    { label: "137-86-51839", value: "137-86-51839", icon: "🔢" },
+  // 모바일/PC 추천 빠른 검색 키워드 칩 (시맨틱 Link 이동 + 스캔 트리거)
+  const quickSuggestions: Array<
+    | { label: string; icon: string; isScan: true }
+    | { label: string; href: string; icon: string; isScan?: false }
+  > = [
+    { label: "명함/등록증 스캔", icon: "📷", isScan: true },
+    { label: "삼성전자", href: `/search?q=${encodeURIComponent("삼성전자")}`, icon: "🏢" },
+    { label: "토스", href: `/search?q=${encodeURIComponent("토스")}`, icon: "🦄" },
+    { label: "스타벅스", href: `/search?q=${encodeURIComponent("스타벅스")}`, icon: "☕" },
+    { label: "카카오", href: `/search?q=${encodeURIComponent("카카오")}`, icon: "🚀" },
+    { label: "역삼동 상권", href: "/stats/market-area/1168064000", icon: "📍" },
+    { label: "137-86-51839", href: "/biz/1378651839", icon: "🔢" },
   ];
 
   return (
@@ -262,55 +266,69 @@ export default function SearchForm() {
         )}
       </form>
 
-      {/* 모바일 친화적 빠른 추천 칩 영역 */}
+      {/* 모바일 친화적 빠른 추천 칩 영역 (자연스러운 줄바꿈으로 잘림 방지) */}
       <div
         style={{
           display: "flex",
           alignItems: "center",
+          flexWrap: "wrap",
           gap: "8px",
-          overflowX: "auto",
-          WebkitOverflowScrolling: "touch",
           padding: "10px 4px 4px 4px",
-          scrollbarWidth: "none",
         }}
       >
         <span style={{ fontSize: "0.8rem", color: "var(--color-text-desc)", fontWeight: 700, whiteSpace: "nowrap" }}>
           추천:
         </span>
-        {quickSuggestions.map((item) => (
-          <button
-            key={item.value}
-            type="button"
-            onClick={() => {
-              if ((item as any).isScan) {
-                vibrateDevice(30);
-                setIsScannerOpen(true);
-                return;
-              }
-              setQuery(item.value);
-              executeSearch(item.value);
-            }}
-            style={{
-              background: "var(--bg-color-main)",
-              border: "1px solid var(--color-border)",
-              borderRadius: "16px",
-              padding: "5px 12px",
-              fontSize: "0.8rem",
-              fontWeight: 600,
-              color: "var(--color-text-sub)",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "4px",
-              cursor: "pointer",
-              whiteSpace: "nowrap",
-              transition: "var(--transition-smooth)",
-            }}
-            className="suggestion-chip"
-          >
-            <span>{item.icon}</span>
-            <span>{item.label}</span>
-          </button>
-        ))}
+        {quickSuggestions.map((item) => {
+          const chipStyle: React.CSSProperties = {
+            background: "var(--bg-color-main)",
+            border: "1px solid var(--color-border)",
+            borderRadius: "16px",
+            padding: "5px 12px",
+            fontSize: "0.8rem",
+            fontWeight: 600,
+            color: "var(--color-text-sub)",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "4px",
+            cursor: "pointer",
+            whiteSpace: "nowrap",
+            textDecoration: "none",
+            transition: "var(--transition-smooth)",
+          };
+
+          if (item.isScan) {
+            return (
+              <button
+                key="scan-trigger"
+                type="button"
+                onClick={() => {
+                  vibrateDevice(30);
+                  setIsScannerOpen(true);
+                }}
+                style={chipStyle}
+                className="suggestion-chip"
+              >
+                <span>{item.icon}</span>
+                <span>{item.label}</span>
+              </button>
+            );
+          }
+
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              prefetch={false}
+              onClick={() => vibrateDevice(12)}
+              style={chipStyle}
+              className="suggestion-chip"
+            >
+              <span>{item.icon}</span>
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
       </div>
 
       {/* 명함 · 사업자등록증 카메라 스캔 모달 (온디맨드 조건부 마운트) */}

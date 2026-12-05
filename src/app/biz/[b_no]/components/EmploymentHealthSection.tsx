@@ -7,21 +7,17 @@ interface EmploymentHealthSectionProps {
 }
 
 export default function EmploymentHealthSection({ business }: EmploymentHealthSectionProps) {
-  if (!business.npsLinked || !business.npsSbscrbNmps) {
-    return (
-      <div className="card" style={{ padding: "28px", textAlign: "center", color: "var(--color-text-desc)" }}>
-        <div style={{ fontSize: "2rem", marginBottom: "12px" }}>🏢</div>
-        <h4 style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
-          국민연금 고용 지표 미연동
-        </h4>
-        <p style={{ fontSize: "0.88rem", margin: 0 }}>
-          이 기업은 국민연금 사업장 정보가 연동되어 있지 않거나 실시간 조회 대기 중입니다.
-        </p>
-      </div>
-    );
+  const history = business.employmentHistory || [];
+  const latestHistEmp = history.length > 0 ? history[history.length - 1]?.employees || 0 : 0;
+  const total =
+    business.npsSbscrbNmps && business.npsSbscrbNmps > 0
+      ? business.npsSbscrbNmps
+      : latestHistEmp;
+
+  if (total <= 0) {
+    return null;
   }
 
-  const total = business.npsSbscrbNmps;
   const newAcqs = business.newAcqsNmps || 0;
   const losses = business.lossSbscrbNmps || 0;
   const netChange = newAcqs - losses;
@@ -74,7 +70,6 @@ export default function EmploymentHealthSection({ business }: EmploymentHealthSe
   }
 
   // 월별 이력 가공
-  const history = business.employmentHistory || [];
   const hasHistory = history.length > 1;
 
   return (

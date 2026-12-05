@@ -8,8 +8,10 @@ export interface CorpBasicOutline {
   enpEstbDt: string;       // 설립일자
   enpIndyNm: string;       // 업종명
   enpEntprScaleNm?: string;// 기업규모명 (대기업, 중소기업 등)
-  
+
   // 방대함 대응을 위한 추가 칼럼들
+  fssCorpUnqNo?: string;   // 금융감독원 고유번호 (DART 8자리 corp_code)
+  sicCd?: string;          // 표준산업분류코드 (KSIC)
   basDt?: string;          // 기준일자
   enpPbncYn?: string;      // 기업공개여부 (Y/N)
   enpDivNm?: string;       // 기업구분명 (주식회사 등)
@@ -35,6 +37,44 @@ export interface CorpFinanceDetail {
 }
 
 const SERVICE_KEY = process.env.DATA_PORTAL_SERVICE_KEY || "";
+const CORP_OUTLINE_TIMEOUT_MS = 5000;
+const CORP_FINANCE_TIMEOUT_MS = 5500;
+const CORP_SEARCH_TIMEOUT_MS = 4500;
+
+function extractListingFlags(item: any): {
+  enpPbncYn: string;
+  enpKoseYn: string;
+  enpKosdaqYn: string;
+  enpKonexYn: string;
+} {
+  const mrktDcd = String(item?.corpRegMrktDcd || "").trim().toUpperCase();
+  const mrktDcdNm = String(item?.corpRegMrktDcdNm || "").trim();
+  const hasKose =
+    (Boolean(String(item?.enpXchgLstgDt || "").trim()) && !String(item?.enpXchgLstgAbolDt || "").trim()) ||
+    mrktDcd === "Y" ||
+    mrktDcd === "P" ||
+    mrktDcdNm.includes("유가");
+  const hasKosdaq =
+    (Boolean(String(item?.enpKosdaqLstgDt || "").trim()) && !String(item?.enpKosdaqLstgAbolDt || "").trim()) ||
+    mrktDcd === "K" ||
+    mrktDcd === "A" ||
+    mrktDcdNm.includes("코스닥");
+  const hasKonex =
+    (Boolean(String(item?.enpKrxLstgDt || "").trim()) && !String(item?.enpKrxLstgAbolDt || "").trim()) ||
+    mrktDcd === "N" ||
+    mrktDcdNm.includes("코넥스");
+  const rawPbnc = String(item?.enpPbncYn || "").trim().toUpperCase();
+  const enpPbncYn = rawPbnc === "Y" || rawPbnc === "N"
+    ? rawPbnc
+    : (hasKose || hasKosdaq || hasKonex ? "Y" : "N");
+
+  return {
+    enpPbncYn,
+    enpKoseYn: hasKose ? "Y" : "N",
+    enpKosdaqYn: hasKosdaq ? "Y" : "N",
+    enpKonexYn: hasKonex ? "Y" : "N",
+  };
+}
 
 /**
  * 1. 금융위원회 기업기본정보 API를 조회하여 법인 기본 개요를 반환합니다.
@@ -56,6 +96,9 @@ export async function getCorpBasicOutline(bizrNo: string, crno?: string): Promis
     return null;
   }
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CORP_OUTLINE_TIMEOUT_MS);
+
   try {
     const response = await fetch(url, {
       method: "GET",
@@ -63,6 +106,7 @@ export async function getCorpBasicOutline(bizrNo: string, crno?: string): Promis
         "Accept": "application/json",
       },
       cache: "no-store",
+      signal: controller.signal,
     });
 
     if (!response.ok) {
@@ -95,6 +139,9 @@ export async function getCorpBasicOutline(bizrNo: string, crno?: string): Promis
       const dtlAddr = (item.enpDtadr || "").trim();
       const fullAddr = dtlAddr && !baseAddr.includes(dtlAddr) ? `${baseAddr} ${dtlAddr}`.trim() : baseAddr;
       const validCrno = item.crno && !/^0+$/.test(String(item.crno).replace(/[^0-9]/g, "")) ? item.crno : "";
+      const fssCorpUnqNo = String(item.fssCorpUnqNo || "").trim();
+      const sicCd = String(item.sicCd || "").trim();
+      const listingFlags = extractListingFlags(item);
       return {
         crno: validCrno,
         corpNm: item.enpPbanCmpyNm || item.corpNm || "",
@@ -103,8 +150,10 @@ export async function getCorpBasicOutline(bizrNo: string, crno?: string): Promis
         enpRprFnm: item.enpRprFnm || "",
         enpBsadr: fullAddr,
         enpEstbDt: item.enpEstbDt || "",
-        enpIndyNm: item.sicNm || item.enpIndyNm || "",
+        enpIndyNm: item.sicNm || item.enpIndyNm || sicCd || "",
         enpEntprScaleNm: item.smenpYn === "Y" ? "중소기업" : "일반기업",
+        fssCorpUnqNo,
+        sicCd,
         basDt: item.basDt || "",
         enpDivNm: item.corpDcdNm || item.enpDivNm || "",
         enpHpaddr: item.enpHmpgUrl || "",
@@ -113,6 +162,7 @@ export async function getCorpBasicOutline(bizrNo: string, crno?: string): Promis
         enpPncd: item.enpOzpno || "",
         enpStacNm: item.enpStacMm ? `${item.enpStacMm}월 결산` : "",
         enpMainBizNm: item.enpMainBizNm || "",
+        ...listingFlags,
       };
     }
 
@@ -120,6 +170,8 @@ export async function getCorpBasicOutline(bizrNo: string, crno?: string): Promis
   } catch (error) {
     console.error("Failed to fetch corp basic outline:", error);
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -132,6 +184,8 @@ export async function getCorpFinanceInfo(crno: string): Promise<CorpFinanceDetai
 
   // 요약재무제표조회 API 활용 (V2)
   const url = `https://apis.data.go.kr/1160100/service/GetFinaStatInfoService_V2/getSummFinaStat_V2?serviceKey=${SERVICE_KEY}&pageNo=1&numOfRows=50&resultType=json&crno=${cleanCrno}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CORP_FINANCE_TIMEOUT_MS);
 
   try {
     const response = await fetch(url, {
@@ -140,6 +194,7 @@ export async function getCorpFinanceInfo(crno: string): Promise<CorpFinanceDetai
         "Accept": "application/json",
       },
       cache: "no-store",
+      signal: controller.signal,
     });
 
     if (!response.ok) {
@@ -218,6 +273,8 @@ export async function getCorpFinanceInfo(crno: string): Promise<CorpFinanceDetai
   } catch (error) {
     console.error("Failed to fetch corp finance info:", error);
     return [];
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -243,10 +300,10 @@ export async function searchCorpOutline(corpNm: string): Promise<CorpBasicOutlin
 
   const encodedCorpNm = encodeURIComponent(effectiveQuery);
   const url = `https://apis.data.go.kr/1160100/service/GetCorpBasicInfoService_V2/getCorpOutline_V2?serviceKey=${SERVICE_KEY}&pageNo=1&numOfRows=30&resultType=json&corpNm=${encodedCorpNm}`;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), CORP_SEARCH_TIMEOUT_MS);
 
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3500);
     const response = await fetch(url, {
       method: "GET",
       headers: {
@@ -255,7 +312,6 @@ export async function searchCorpOutline(corpNm: string): Promise<CorpBasicOutlin
       next: { revalidate: 3600 },
       signal: controller.signal,
     });
-    clearTimeout(timeoutId);
 
     if (!response.ok) {
       console.error(`searchCorpOutline HTTP error: ${response.status}`);
@@ -290,6 +346,9 @@ export async function searchCorpOutline(corpNm: string): Promise<CorpBasicOutlin
           item.corpDcdNm === "주식회사" && !rawName.includes("주식회사") && !rawName.includes("(주)")
             ? `${rawName} 주식회사`
             : rawName;
+        const fssCorpUnqNo = String(item.fssCorpUnqNo || "").trim();
+        const sicCd = String(item.sicCd || "").trim();
+        const listingFlags = extractListingFlags(item);
         byBzno.set(bzno, {
           crno: item.crno && !/^0+$/.test(String(item.crno).replace(/[^0-9]/g, "")) ? item.crno : "",
           corpNm: corpNmFormatted,
@@ -298,8 +357,19 @@ export async function searchCorpOutline(corpNm: string): Promise<CorpBasicOutlin
           enpRprFnm: item.enpRprFnm || "-",
           enpBsadr: fullAddr || "-",
           enpEstbDt: item.enpEstbDt || "",
-          enpIndyNm: item.sicNm || item.enpIndyNm || "기타 서비스업",
+          enpIndyNm: item.sicNm || item.enpIndyNm || sicCd || "",
           enpEntprScaleNm: item.smenpYn === "Y" ? "중소기업" : "일반기업",
+          fssCorpUnqNo,
+          sicCd,
+          basDt: item.basDt || "",
+          enpDivNm: item.corpDcdNm || item.enpDivNm || "",
+          enpHpaddr: item.enpHmpgUrl || "",
+          enpTlno: item.enpTlno || "",
+          enpFxno: item.enpFxno || "",
+          enpPncd: item.enpOzpno || "",
+          enpStacNm: item.enpStacMm ? `${item.enpStacMm}월 결산` : "",
+          enpMainBizNm: item.enpMainBizNm || "",
+          ...listingFlags,
         });
       }
       const results = Array.from(byBzno.values());
@@ -316,5 +386,7 @@ export async function searchCorpOutline(corpNm: string): Promise<CorpBasicOutlin
   } catch (error) {
     console.error("Failed to search corp outline by name:", error);
     return [];
+  } finally {
+    clearTimeout(timeoutId);
   }
 }

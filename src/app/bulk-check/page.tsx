@@ -6,13 +6,18 @@ import AdBanner from "@/components/AdBanner";
 import StatsRelatedNav from "@/components/StatsRelatedNav";
 import JsonLd from "@/components/JsonLd";
 import { ORG_ID, SITE_URL, WEBSITE_ID, buildBreadcrumbNode } from "@/lib/structuredData";
+import { buildPageMetadata } from "@/lib/seoMetadata";
 
 export const revalidate = 86400;
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: "사업자등록번호 대량 일괄 상태조회 (휴·폐업·과세유형 엑셀 검증기)",
   description:
     "세금계산서 발행·수취 전 거래처 사업자등록번호 최대 100개를 한 번에 붙여넣고 계속사업자·휴업·폐업·간이과세 전환 여부를 1초 만에 무료 검증 후 엑셀(CSV)로 저장하세요.",
+  path: "/bulk-check",
+  ogTitle: "거래처 사업자번호 휴·폐업 대량 일괄 검증기 | 마음데이타",
+  ogDescription:
+    "회원가입·설치 없이 최대 100개 사업자등록번호의 실시간 계속/휴업/폐업/간이과세 여부를 1초 만에 표로 검증하고 엑셀로 다운로드하세요.",
   keywords: [
     "사업자등록번호 일괄조회",
     "사업자번호 대량조회",
@@ -23,17 +28,18 @@ export const metadata: Metadata = {
     "국세청 사업자상태 대량조회",
     "마음데이타",
   ],
-  alternates: {
-    canonical: "/bulk-check",
+});
+
+const BULK_CHECK_FAQS = [
+  {
+    q: "한 번에 몇 개의 사업자등록번호를 조회할 수 있나요?",
+    a: "회원가입 없이 1회 최대 100개의 거래처 사업자등록번호를 동시에 검증할 수 있으며, 엑셀에서 상호명과 번호 열을 함께 복사해 붙여넣어도 10자리 사업자번호만 자동 추출합니다.",
   },
-  openGraph: {
-    title: "거래처 사업자번호 휴·폐업 대량 일괄 검증기 | 마음데이타",
-    description:
-      "회원가입·설치 없이 최대 100개 사업자등록번호의 실시간 계속/휴업/폐업/간이과세 여부를 1초 만에 표로 검증하고 엑셀로 다운로드하세요.",
-    url: "https://www.maumdata.com/bulk-check",
-    type: "website",
+  {
+    q: "세금계산서 수취 전 왜 과세유형과 폐업 여부를 확인해야 하나요?",
+    a: "폐업한 사업자나 세금계산서 발급불가 간이과세자·면세사업자로부터 세금계산서를 수취할 경우 부가가치세 매입세액 불공제 및 가산세 불이익이 발생할 수 있으므로 월말 정산·대금 지급 전 사전 검증이 필수입니다.",
   },
-};
+] as const;
 
 function buildBulkCheckJsonLd() {
   return {
@@ -56,24 +62,14 @@ function buildBulkCheckJsonLd() {
       {
         "@type": "FAQPage",
         "@id": `${SITE_URL}/bulk-check#faq`,
-        mainEntity: [
-          {
-            "@type": "Question",
-            name: "한 번에 몇 개의 사업자등록번호를 조회할 수 있나요?",
-            acceptedAnswer: {
-              "@type": "Answer",
-              text: "회원가입 없이 1회 최대 100개의 거래처 사업자등록번호를 동시에 검증할 수 있으며, 엑셀에서 상호명과 번호 열을 함께 복사해 붙여넣어도 10자리 사업자번호만 자동 추출합니다.",
-            },
+        mainEntity: BULK_CHECK_FAQS.map((item) => ({
+          "@type": "Question",
+          name: item.q,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.a,
           },
-          {
-            "@type": "Question",
-            name: "세금계산서 수취 전 왜 과세유형과 폐업 여부를 확인해야 하나요?",
-            acceptedAnswer: {
-              "@type": "Answer",
-              text: "폐업한 사업자나 세금계산서 발급불가 간이과세자·면세사업자로부터 세금계산서를 수취할 경우 부가가치세 매입세액 불공제 및 가산세 불이익이 발생할 수 있으므로 월말 정산·대금 지급 전 사전 검증이 필수입니다.",
-            },
-          },
-        ],
+        })),
       },
       buildBreadcrumbNode(
         [
@@ -235,6 +231,64 @@ export default function BulkCheckPage() {
             >
               🔔 주요 거래처 폐업·휴업 시 이메일 자동 알림 신청 ➔
             </Link>
+          </div>
+        </section>
+
+        {/* 자주 묻는 질문 (FAQPage JSON-LD와 100% 일치) */}
+        <section
+          aria-label="거래처 일괄조회 자주 묻는 질문 (FAQ)"
+          className="card"
+          style={{
+            marginTop: "24px",
+            padding: "26px",
+            border: "1px solid var(--color-border)",
+          }}
+        >
+          <h2
+            style={{
+              fontSize: "1.12rem",
+              fontWeight: 800,
+              color: "var(--color-text-main)",
+              margin: "0 0 14px 0",
+            }}
+          >
+            ❓ 자주 묻는 질문 (FAQ)
+          </h2>
+          <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+            {BULK_CHECK_FAQS.map((faq) => (
+              <div
+                key={faq.q}
+                style={{
+                  padding: "16px 18px",
+                  borderRadius: "12px",
+                  backgroundColor: "var(--bg-color-main)",
+                  border: "1px solid var(--color-border)",
+                }}
+              >
+                <h3
+                  style={{
+                    fontSize: "0.92rem",
+                    fontWeight: 800,
+                    color: "var(--color-text-main)",
+                    margin: "0 0 6px 0",
+                    wordBreak: "keep-all",
+                  }}
+                >
+                  Q. {faq.q}
+                </h3>
+                <p
+                  style={{
+                    fontSize: "0.85rem",
+                    color: "var(--color-text-sub)",
+                    lineHeight: 1.65,
+                    margin: 0,
+                    wordBreak: "keep-all",
+                  }}
+                >
+                  {faq.a}
+                </p>
+              </div>
+            ))}
           </div>
         </section>
 

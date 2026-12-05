@@ -16,9 +16,9 @@ const MOBILE_MENU_SECTIONS = [
       { href: "/bulk-check", icon: "⚡", label: "거래처 휴·폐업 일괄조회", desc: "최대 100건 실시간 상태·엑셀 저장" },
       { href: "/stats/market-area", icon: "📍", label: "전국 상권 분석", desc: "행정동별 밀집도 및 지도 분석" },
       { href: "/insights", icon: "📊", label: "데이터 인사이트", desc: "국민연금 고용·매출 랭킹 리포트" },
-      { href: "/stats/new-biz", icon: "📈", label: "업종별 기업 분포", desc: "실등록 업종 순위 및 대표 기업" },
+      { href: "/stats/new-biz", icon: "📈", label: "신규 채용 · 신설 법인", desc: "국민연금 신규 입사 및 신설 법인 동향" },
       { href: "/stats/active-rate", icon: "🛡️", label: "계속사업자 유지율", desc: "생존율 및 사업 안정성 지표" },
-      { href: "/stats/distribution", icon: "🗺️", label: "시도별 사업체 분포", desc: "전국 17개 시도 기업 현황" },
+      { href: "/stats/distribution", icon: "🗺️", label: "업종 · 시도별 기업 분포", desc: "산업군별 비중 및 통계청 공식 현황" },
     ],
   },
   {
@@ -44,7 +44,7 @@ const FORM_NAV_ITEMS: NavItem[] = [
   { href: "/form", label: "서식홈", isActive: (p) => p === "/form" },
   { href: "/form/resume", label: "이력서 작성", isActive: (p) => p === "/form/resume" },
   { href: "/form/resignation", label: "사직서 작성", isActive: (p) => p === "/form/resignation" },
-  { href: "/contracts", label: "📁 내 계약 보관함", isActive: (p) => p.startsWith("/contracts") },
+  { href: "/contracts", label: "📁 계약 보관함", isActive: (p) => p.startsWith("/contracts") },
   { href: "/", label: "기업 BIZ 분석 →", isActive: () => false, className: "btn-portal-switch" },
 ];
 
@@ -56,16 +56,16 @@ const BIZ_NAV_ITEMS: NavItem[] = [
   { href: "/stats/market-area", label: "상권 분석", isActive: (p) => p.startsWith("/stats/market-area") },
   {
     href: "/insights",
-    label: "데이터 인사이트",
+    label: "인사이트",
     isActive: (p) => p.startsWith("/insights") || (p.startsWith("/stats") && !p.startsWith("/stats/market-area")),
   },
   {
     href: "/form",
-    label: "무료 서식 센터 🎁",
+    label: "무료 서식 🎁",
     isActive: (p) => p.startsWith("/form"),
     className: "nav-link-highlight",
   },
-  { href: "/contracts", label: "📁 내 계약 보관함", isActive: (p) => p.startsWith("/contracts") },
+  { href: "/contracts", label: "📁 계약 보관함", isActive: (p) => p.startsWith("/contracts") },
 ];
 
 export default function Header() {

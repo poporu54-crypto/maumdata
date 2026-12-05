@@ -487,11 +487,45 @@ const DynamicDocumentRenderer: React.FC<DynamicDocumentRendererProps> = ({
   const tokens = THEME_TOKENS[theme] || THEME_TOKENS.classic;
   const sigSrc = data?.signatureImage || data?.stampImage;
 
+  const pickKoreanJosa = (prevChar: string, josaPattern: string) => {
+    const code = prevChar.charCodeAt(0);
+    let hasBatchim = false;
+    if (code >= 0xac00 && code <= 0xd7a3) {
+      hasBatchim = (code - 0xac00) % 28 > 0;
+    } else if (/[0-9]/.test(prevChar)) {
+      hasBatchim = /[136780]/.test(prevChar);
+    } else if (/[a-zA-Z]/.test(prevChar)) {
+      hasBatchim = /[lmnrx]/i.test(prevChar);
+    }
+    switch (josaPattern) {
+      case "은(는)":
+        return hasBatchim ? "은" : "는";
+      case "이(가)":
+        return hasBatchim ? "이" : "가";
+      case "을(를)":
+        return hasBatchim ? "을" : "를";
+      case "와(과)":
+      case "과(와)":
+        return hasBatchim ? "과" : "와";
+      default:
+        return josaPattern;
+    }
+  };
+
   const bindData = (text?: string) => {
     if (!text) return "";
-    return text.replace(/\{(\w+)\}/g, (match, key) => {
-      return data[key] !== undefined ? data[key] : "";
+    const interpolated = text.replace(/\{(\w+)\}/g, (_match, key) => {
+      const val = data?.[key];
+      return val !== undefined && val !== null ? String(val) : "";
     });
+    return interpolated
+      .replace(/([가-힣a-zA-Z0-9])(\)?)(은\(는\)|이\(가\)|을\(를\)|와\(과\)|과\(와\))/g, (_m, ch, closeParen, pattern) => {
+        return `${ch}${closeParen}${pickKoreanJosa(ch, pattern)}`;
+      })
+      .replace(/기한의 정함이 없음\s*까지/g, "기한의 정함이 없음")
+      .replace(/매월\s+매월\s+/g, "매월 ")
+      .replace(/부터\s{2,}/g, "부터 ")
+      .replace(/원\s{2,}\(/g, "원 (");
   };
 
   let hasStampedSeal = false;
@@ -582,9 +616,14 @@ const DynamicDocumentRenderer: React.FC<DynamicDocumentRendererProps> = ({
     if (element.type === "title") {
       return (
         <div key={elIdx} style={{ display: "flex", flexDirection: "column", alignItems: "center", margin: "10px 0 15px 0" }}>
-          <h1 style={{ textAlign: "center", fontSize: "22pt", fontWeight: 900, margin: 0, letterSpacing: tokens.titleLetterSpacing, color: tokens.titleColor, ...element.style }}>
+          <div
+            role="heading"
+            aria-level={2}
+            className="a4-doc-title"
+            style={{ textAlign: "center", fontSize: "22pt", fontWeight: 900, margin: 0, letterSpacing: tokens.titleLetterSpacing, color: tokens.titleColor, ...element.style }}
+          >
             {bindData(element.value)}
-          </h1>
+          </div>
           {tokens.titleBorderBottom && (
             <div style={{ width: "60px", height: "3px", backgroundColor: "#3b82f6", marginTop: "12px", borderRadius: "1.5px" }} />
           )}
@@ -649,7 +688,10 @@ const DynamicDocumentRenderer: React.FC<DynamicDocumentRendererProps> = ({
                     return listData.map((item: any, itemIdx: number) => (
                       <tr key={`${rIdx}-${itemIdx}`} style={{ height: row.height }}>
                         {row.cells.map((cell: any, cIdx: number) => {
-                          const isEditable = !!cell.key;
+                          const trimmedLabel = (cell.label || "").trim();
+                          const isEditable = Boolean(
+                            cell.key && (!trimmedLabel || trimmedLabel === `{${cell.key}}`)
+                          );
                           
                           const bindItemData = (text?: string) => {
                             if (!text) return "";
@@ -719,7 +761,10 @@ const DynamicDocumentRenderer: React.FC<DynamicDocumentRendererProps> = ({
                   return (
                     <tr key={rIdx} style={{ height: row.height }}>
                       {row.cells.map((cell: any, cIdx: number) => {
-                        const isEditable = !!cell.key;
+                        const trimmedLabel = (cell.label || "").trim();
+                        const isEditable = Boolean(
+                          cell.key && (!trimmedLabel || trimmedLabel === `{${cell.key}}`)
+                        );
                         const cellContent = bindData(cell.label);
                         const isHeaderCell = cell.bg === "#f9fafb" || cell.bg === "var(--bg-color-app)";
                         
@@ -931,44 +976,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   });
 
-  // 상단 액션 바 마우스/터치 가로 드래그 스크롤 제어
   const actionsBarRef = useRef<HTMLDivElement>(null);
-  const isDraggingBar = useRef(false);
-  const dragStartX = useRef(0);
-  const dragScrollLeft = useRef(0);
-  const hasDraggedBar = useRef(false);
-
-  const handleBarMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    const bar = actionsBarRef.current;
-    if (!bar) return;
-    isDraggingBar.current = true;
-    hasDraggedBar.current = false;
-    dragStartX.current = e.pageX - bar.offsetLeft;
-    dragScrollLeft.current = bar.scrollLeft;
-  };
-
-  const handleBarMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!isDraggingBar.current || !actionsBarRef.current) return;
-    e.preventDefault();
-    const x = e.pageX - actionsBarRef.current.offsetLeft;
-    const walk = (x - dragStartX.current) * 1.3;
-    if (Math.abs(walk) > 5) {
-      hasDraggedBar.current = true;
-    }
-    actionsBarRef.current.scrollLeft = dragScrollLeft.current - walk;
-  };
-
-  const handleBarMouseUpOrLeave = () => {
-    isDraggingBar.current = false;
-  };
-
-  const handleBarClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (hasDraggedBar.current) {
-      e.stopPropagation();
-      e.preventDefault();
-      hasDraggedBar.current = false;
-    }
-  };
 
   const handleSelectCompanyFromDb = (comp: SelectedCompany) => {
     vibrateDevice(40);
@@ -1310,8 +1318,8 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
       }
     });
 
-    // 5. 문서 대제목(h1) 및 수신관청(h2)만 가운데 정렬 주입 (조항 제목 h3 좌측 정렬 보존)
-    const headers = clone.querySelectorAll("h1, .generic-footer-block h2");
+    // 5. 문서 대제목(h1/.a4-doc-title) 및 수신관청(h2)만 가운데 정렬 주입 (조항 제목 h3 좌측 정렬 보존)
+    const headers = clone.querySelectorAll("h1, .a4-doc-title, .generic-footer-block h2");
     headers.forEach((el) => {
       const element = el as HTMLElement;
       element.style.textAlign = "center";
@@ -1360,7 +1368,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
           th, td { border: 1px solid #000000; padding: 5px 8px !important; text-align: left; font-size: 9.5pt !important; line-height: 1.3 !important; }
           th { background-color: #f2f2f2; font-weight: bold; }
           
-          h1 { font-size: 18pt !important; font-weight: bold; text-align: center; margin: 0 0 10px 0 !important; letter-spacing: 3px; }
+          h1, .a4-doc-title { font-size: 18pt !important; font-weight: bold; text-align: center; margin: 0 0 10px 0 !important; letter-spacing: 3px; }
           h2 { font-size: 13pt !important; font-weight: bold; text-align: center; margin: 10px 0 0 0 !important; }
           
           .text-center { text-align: center !important; }
@@ -1496,12 +1504,15 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
       return (
         <div className="generic-compact" contentEditable={true} suppressContentEditableWarning={true} style={{ display: "flex", flexDirection: "column", justifyContent: "flex-start", flexGrow: 1, fontSize: "10.5pt" }}>
           <div>
-            <h1 
+            <div
+              role="heading"
+              aria-level={2}
+              className="a4-doc-title"
               onInput={(e) => handleFieldInputDirect("title", e.currentTarget.innerText)} onBlur={(e) => handleFieldChange("title", e.currentTarget.innerText)}
               style={{ textAlign: "center", fontSize: "24pt", fontWeight: 800, margin: "10px 0 25px 0", letterSpacing: "8px", outline: "none" }}
             >
               {data.title || template.title}
-            </h1>
+            </div>
             <table style={{ width: "100%", borderCollapse: "collapse", border: "2px solid #000000", fontSize: "10.5pt", marginBottom: "20px" }}>
               <tbody>
                 <tr>
@@ -1811,7 +1822,8 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
             #a4-print-area, #a4-print-area * {
               font-family: ${THEME_TOKENS[theme]?.fontFamily || THEME_TOKENS.classic.fontFamily} !important;
             }
-            #a4-print-area h1 {
+            #a4-print-area h1,
+            #a4-print-area .a4-doc-title {
               font-size: calc(22pt + ${currentSpacing.fontDelta}pt) !important;
               line-height: 1.2 !important;
             }
@@ -2012,19 +2024,10 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
               </div>
             </div>
 
-            {/* 상단 액션 컨트롤러 (마우스 & 손가락 가로 드래그 스크롤 지원) */}
-            <style dangerouslySetInnerHTML={{__html: `
-              .a4-actions-bar::-webkit-scrollbar { display: none; }
-              .a4-actions-bar { -ms-overflow-style: none; scrollbar-width: none; }
-            `}} />
+            {/* 상단 액션 컨트롤러 (1280px 이상에서도 모든 버튼이 잘리지 않고 줄바꿈 배치) */}
             <div
               ref={actionsBarRef}
               className="a4-actions-bar"
-              onMouseDown={handleBarMouseDown}
-              onMouseMove={handleBarMouseMove}
-              onMouseUp={handleBarMouseUpOrLeave}
-              onMouseLeave={handleBarMouseUpOrLeave}
-              onClickCapture={handleBarClickCapture}
               style={{
                 display: "flex",
                 alignItems: "center",
@@ -2032,11 +2035,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                 width: "100%",
                 maxWidth: "700px",
                 marginBottom: "16px",
-                flexWrap: "nowrap",
-                overflowX: "auto",
-                WebkitOverflowScrolling: "touch",
-                cursor: "grab",
-                userSelect: "none",
+                flexWrap: "wrap",
                 padding: "2px 0 4px 0",
               }}
             >
@@ -2049,14 +2048,14 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                 style={{
                   flexShrink: 0,
                   whiteSpace: "nowrap",
-                  height: "42px",
-                  padding: "0 16px",
+                  height: "38px",
+                  padding: "0 14px",
                   borderRadius: "10px",
                   border: "none",
                   background: "linear-gradient(135deg, #2563eb, #1d4ed8)",
                   color: "#ffffff",
                   fontWeight: 800,
-                  fontSize: "0.88rem",
+                  fontSize: "0.84rem",
                   cursor: "pointer",
                   display: "inline-flex",
                   alignItems: "center",
@@ -2076,14 +2075,14 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                 style={{
                   flexShrink: 0,
                   whiteSpace: "nowrap",
-                  height: "42px",
-                  padding: "0 14px",
+                  height: "38px",
+                  padding: "0 13px",
                   borderRadius: "10px",
                   border: "1px solid var(--color-border)",
                   backgroundColor: "var(--bg-color-card)",
                   color: "var(--color-text-main)",
                   fontWeight: 700,
-                  fontSize: "0.86rem",
+                  fontSize: "0.83rem",
                   cursor: "pointer",
                   display: "inline-flex",
                   alignItems: "center",
@@ -2099,14 +2098,14 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                 style={{
                   flexShrink: 0,
                   whiteSpace: "nowrap",
-                  height: "42px",
-                  padding: "0 16px",
+                  height: "38px",
+                  padding: "0 14px",
                   borderRadius: "10px",
                   border: "none",
                   backgroundColor: "#3182f6",
                   color: "#ffffff",
                   fontWeight: 800,
-                  fontSize: "0.86rem",
+                  fontSize: "0.83rem",
                   cursor: "pointer",
                   display: "inline-flex",
                   alignItems: "center",
@@ -2122,14 +2121,14 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                 style={{
                   flexShrink: 0,
                   whiteSpace: "nowrap",
-                  height: "42px",
-                  padding: "0 14px",
+                  height: "38px",
+                  padding: "0 13px",
                   borderRadius: "10px",
                   border: "none",
                   backgroundColor: "#fee500",
                   color: "#191919",
                   fontWeight: 800,
-                  fontSize: "0.86rem",
+                  fontSize: "0.83rem",
                   cursor: "pointer",
                   display: "inline-flex",
                   alignItems: "center",
@@ -2148,14 +2147,14 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                 style={{
                   flexShrink: 0,
                   whiteSpace: "nowrap",
-                  height: "42px",
-                  padding: "0 14px",
+                  height: "38px",
+                  padding: "0 13px",
                   borderRadius: "10px",
                   border: "1px solid #3b82f6",
                   backgroundColor: "rgba(59, 130, 246, 0.08)",
                   color: "#2563eb",
                   fontWeight: 700,
-                  fontSize: "0.86rem",
+                  fontSize: "0.83rem",
                   cursor: "pointer",
                   display: "inline-flex",
                   alignItems: "center",
@@ -2171,14 +2170,14 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                 style={{
                   flexShrink: 0,
                   whiteSpace: "nowrap",
-                  height: "42px",
-                  padding: "0 14px",
+                  height: "38px",
+                  padding: "0 13px",
                   borderRadius: "10px",
                   border: "1px solid var(--color-border)",
                   backgroundColor: "var(--bg-color-card)",
                   color: "var(--color-text-sub)",
                   fontWeight: 700,
-                  fontSize: "0.85rem",
+                  fontSize: "0.82rem",
                   cursor: "pointer",
                   display: "inline-flex",
                   alignItems: "center",
@@ -2194,14 +2193,14 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                 style={{
                   flexShrink: 0,
                   whiteSpace: "nowrap",
-                  height: "42px",
-                  padding: "0 14px",
+                  height: "38px",
+                  padding: "0 13px",
                   borderRadius: "10px",
                   border: "1px solid var(--color-border)",
                   backgroundColor: "var(--bg-color-card)",
                   color: "var(--color-text-sub)",
                   fontWeight: 700,
-                  fontSize: "0.85rem",
+                  fontSize: "0.82rem",
                   cursor: "pointer",
                   display: "inline-flex",
                   alignItems: "center",

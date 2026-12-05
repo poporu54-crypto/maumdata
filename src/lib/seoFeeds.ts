@@ -1,10 +1,22 @@
+import { after } from "next/server";
 import { TEMPLATES } from "@/app/form/templatesData";
 import { query } from "@/lib/db";
 import { matchesTagRule } from "@/lib/tagRules";
 import { getDirectoryOverview } from "@/lib/directoryApi";
 import { FEATURED_RIVALRIES } from "@/lib/compareConfig";
+import { CANONICAL_FORM_TAGS } from "@/lib/structuredData";
 
 export const SITE_URL = "https://www.maumdata.com";
+
+function scheduleBackgroundRefresh(task: () => Promise<unknown>) {
+  try {
+    after(async () => {
+      await task();
+    });
+  } catch {
+    void task();
+  }
+}
 
 /**
  * 1969-12-31 / 1970-01-01 Epoch 오염 타임스탬프를 원천 차단하기 위한 최소 유효 기준일
@@ -69,15 +81,17 @@ async function getOrRefreshSeoSnapshot<T>(
       const updatedMs = row.updated_at ? new Date(row.updated_at).getTime() : 0;
       if (now - updatedMs > SEO_SNAPSHOT_STALE_MS && !seoRefreshInFlight.has(key)) {
         seoRefreshInFlight.add(key);
-        void computeFn()
-          .then(async (fresh) => {
+        scheduleBackgroundRefresh(async () => {
+          try {
+            const fresh = await computeFn();
             await saveSeoSnapshot(key, fresh);
             memSeoCache.set(key, { data: fresh, expiresAt: Date.now() + SEO_MEMORY_TTL_MS });
-          })
-          .catch((e) => console.warn("[seoFeeds] SWR refresh failed:", key, e))
-          .finally(() => {
+          } catch (e) {
+            console.warn("[seoFeeds] SWR refresh failed:", key, e);
+          } finally {
             seoRefreshInFlight.delete(key);
-          });
+          }
+        });
       }
       return hydrated;
     }
@@ -203,47 +217,6 @@ const MARKET_AREA_DONG_CODES = [
 ];
 
 /**
- * 무료 서식 센터(FormCatalogClient.tsx)의 슬래시 없는 정규화 소분류 태그 목록
- */
-const CANONICAL_FORM_TAGS = [
-  // 노무
-  "근로계약서",
-  "사직서",
-  "휴가신청서",
-  "이력서",
-  "인사",
-  // 행정
-  "기안서",
-  "품의서",
-  "회의록",
-  "경위서",
-  "사무일반",
-  // 재무
-  "지출결의서",
-  "경리",
-  "회계",
-  "세무",
-  // 계약
-  "견적서",
-  "발주서",
-  "구매",
-  "영업",
-  "거래일반",
-  // 법률
-  "차용증",
-  "내용증명",
-  "채권",
-  "민사",
-  "법률일반",
-  // 정부
-  "주민등록",
-  "가족관계",
-  "사업자등록",
-  "납세증명서",
-  "정부서식일반",
-];
-
-/**
  * Sitemap Index(/sitemap.xml)용 하위 사이트맵 목록 및 각 섹션별 실제 최신 수정일 계산
  */
 async function computeSitemapIndexEntries(): Promise<SitemapEntry[]> {
@@ -351,7 +324,7 @@ export async function getDirectorySitemapEntries(): Promise<SitemapEntry[]> {
 }
 
 /**
- * 1) /sitemap/core.xml: 핵심 서비스 허브, 전자계약 보관함, 통계/인사이트, 전국 20대 상권 행정동 리포트
+ * 1) /sitemap/core.xml: 핵심 서비스 허브, 통계/인사이트, 전국 20대 상권 행정동 리포트
  */
 async function computeCoreSitemapEntries(): Promise<SitemapEntry[]> {
   let statsLastmod: string | undefined;
@@ -386,7 +359,6 @@ async function computeCoreSitemapEntries(): Promise<SitemapEntry[]> {
     { loc: `${SITE_URL}/` },
     { loc: `${SITE_URL}/bulk-check` },
     { loc: `${SITE_URL}/compare`, lastmod: statsLastmod },
-    { loc: `${SITE_URL}/contracts` },
     { loc: `${SITE_URL}/form`, lastmod: formsLastmod },
     { loc: `${SITE_URL}/insights`, lastmod: statsLastmod },
     { loc: `${SITE_URL}/stats/market-area` },

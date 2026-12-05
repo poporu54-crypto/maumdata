@@ -158,29 +158,6 @@ export const getCompareMatchup = cache(
     const bizMap = new Map<string, any>();
     for (const r of bizRes.rows) bizMap.set(String(r.b_no), r);
 
-    // 아직 로컬 DB에 적재되지 않은 신규 상장/외감 법인을 선택한 경우 온디맨드 동기화 후 재조회
-    if (!bizMap.has(bNoA) || !bizMap.has(bNoB)) {
-      try {
-        const { getUnifiedBusinessData } = await import("@/app/biz/[b_no]/utils/dataLoader");
-        const missing = [!bizMap.has(bNoA) ? bNoA : null, !bizMap.has(bNoB) ? bNoB : null].filter(
-          (v): v is string => Boolean(v)
-        );
-        await Promise.all(missing.map((m) => getUnifiedBusinessData(m)));
-        const retryBiz = await query(
-          `SELECT
-             b_no, b_nm, p_nm, start_dt, b_adr, b_sector, b_stt, tax_type,
-             listing_status, market_board, homepage,
-             nps_sbscrb_nmps, new_acqs_nmps, loss_sbscrb_nmps, nps_chrg_amt
-           FROM public.businesses
-           WHERE b_no = ANY($1::varchar[])`,
-          [pair]
-        );
-        for (const r of retryBiz.rows) bizMap.set(String(r.b_no), r);
-      } catch (e) {
-        console.warn("[compareApi] On-demand hydration skipped:", e);
-      }
-    }
-
     const rowA = bizMap.get(bNoA);
     const rowB = bizMap.get(bNoB);
     if (!rowA || !rowB) {

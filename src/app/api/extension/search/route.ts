@@ -50,15 +50,22 @@ export async function GET(request: NextRequest) {
     if (localMatches.length === 0) {
       try {
         const publicList = await searchCorpOutline(searchQuery);
-        publicMatches = publicList.map((item: any) => ({
+        publicMatches = publicList.map((item) => ({
           b_no: item.bizrNo ? item.bizrNo.replace(/[^0-9]/g, "") : "",
           b_nm: item.corpNm || "-",
-          p_nm: item.reprsntNm || "-",
-          b_adr: item.corpAddr || "-",
-          b_sector: item.indutyNm || "-",
+          p_nm: item.enpRprFnm || "-",
+          b_adr: item.enpBsadr || "-",
+          b_sector: item.enpIndyNm || "-",
           dataSource: "public",
-          is_sme: "중소기업",
-          listing_status: "비상장"
+          is_sme: item.enpEntprScaleNm || "일반기업",
+          listing_status:
+            item.enpKoseYn === "Y"
+              ? "코스피 상장"
+              : item.enpKosdaqYn === "Y"
+                ? "코스닥 상장"
+                : item.enpKonexYn === "Y"
+                  ? "코넥스 상장"
+                  : "비상장",
         }));
       } catch (err) {
         console.error("Public API Search failed for extension:", err);

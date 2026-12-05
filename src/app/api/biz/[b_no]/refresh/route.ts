@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getNtsCompanyStatus } from "@/lib/ntsApi";
-import { getNpsBplcInfo } from "@/lib/npsApi";
+import { getNpsBplcInfoDetailed } from "@/lib/npsApi";
 import { getBusinessByBNo, upsertBusiness, query } from "@/lib/db";
 import { validateBizrNo } from "@/lib/bizValidation";
 import { getCorpBasicOutline } from "@/lib/corpApi";
@@ -34,11 +34,17 @@ export async function POST(
 
     console.log(`[On-Demand Refresh] Triggered for business: ${cleanBNo}`);
 
-    // 1. 국세청 실시간 상태 조회
+    // 1. 국세청 실시간 상태 조회 (일시적 장애/타임아웃 503 vs 미등록 404 엄격 구분)
     const ntsStatus = await getNtsCompanyStatus(cleanBNo);
-    if (!ntsStatus || ntsStatus.tax_type === "국세청에 등록되지 않은 사업자등록번호입니다") {
+    if (!ntsStatus) {
       return NextResponse.json(
-        { error: "국세청 등록 정보를 확인할 수 없습니다. 유효하지 않은 사업자 번호일 수 있습니다." },
+        { error: "국세청 API 일시적 장애 또는 응답 지연으로 상태를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요." },
+        { status: 503 }
+      );
+    }
+    if (ntsStatus.b_stt_cd === "" || Boolean(ntsStatus.tax_type?.includes("등록되지 않은"))) {
+      return NextResponse.json(
+        { error: "국세청에 등록되지 않은 사업자등록번호입니다." },
         { status: 404 }
       );
     }
@@ -71,10 +77,13 @@ export async function POST(
         homepage: basicInfo?.enpHpaddr || ftcInfo?.wbsitAddr || "-",
         main_biz: basicInfo?.enpMainBizNm || basicInfo?.enpIndyNm || "-",
         is_audited: false,
+        bStt: ntsStatus.b_stt || "계속사업자",
+        bSttCd: ntsStatus.b_stt_cd || "01",
+        closeDate: ntsStatus.end_dt || ftcInfo?.closeDate || "",
         taxType: ntsStatus.tax_type,
         taxTypeCd: ntsStatus.tax_type_cd,
         ntsLastSyncAt: new Date(),
-        npsLastSyncAt: new Date(),
+        npsLastSyncAt: null,
         history: [],
         historyTimeline: []
       };
@@ -95,9 +104,12 @@ export async function POST(
     let newAcqsNmps = dbBiz.newAcqsNmps || 0;
     let lossSbscrbNmps = dbBiz.lossSbscrbNmps || 0;
     let npsLinked = dbBiz.npsLinked || false;
+    let npsSyncSucceeded = false;
     
     if (dbBiz.b_nm && dbBiz.b_nm !== "상호 정보 없음") {
-      const npsInfo = await getNpsBplcInfo(cleanBNo, dbBiz.b_nm);
+      const npsRes = await getNpsBplcInfoDetailed(cleanBNo, dbBiz.b_nm);
+      npsSyncSucceeded = npsRes.ok;
+      const npsInfo = npsRes.data;
       if (npsInfo && npsInfo.npsSbscrbNmps > 0) {
         npsSbscrbNmps = npsInfo.npsSbscrbNmps;
         newAcqsNmps = npsInfo.newAcqsNmps || 0;
@@ -106,22 +118,36 @@ export async function POST(
       }
     }
 
-    // 4. Neon DB 업데이트 수행
-    const bTypeAdjusted = ntsStatus.b_stt_cd === "03" ? "폐업자" : dbBiz.b_type;
+    // 4. Neon DB 업데이트 수행 (폐업·휴업 시 b_stt, b_stt_cd, close_date 정확 반영)
+    const resolvedBStt = ntsStatus.b_stt || dbBiz.bStt || "계속사업자";
+    const resolvedBSttCd = ntsStatus.b_stt_cd || dbBiz.bSttCd || "01";
+    const resolvedCloseDate = ntsStatus.end_dt || dbBiz.closeDate || "";
+    const bTypeAdjusted =
+      resolvedBSttCd === "03"
+        ? "폐업자"
+        : resolvedBSttCd === "02"
+          ? "휴업자"
+          : dbBiz.b_type;
     
     await query(
       `UPDATE businesses 
-       SET tax_type = $1, 
-           tax_type_cd = $2, 
-           b_type = $3,
-           nps_sbscrb_nmps = $4, 
-           new_acqs_nmps = $5, 
-           loss_sbscrb_nmps = $6, 
-           nps_linked = $7, 
+       SET b_stt = $1,
+           b_stt_cd = $2,
+           close_date = COALESCE(NULLIF($3, ''), close_date),
+           tax_type = $4, 
+           tax_type_cd = $5, 
+           b_type = $6,
+           nps_sbscrb_nmps = $7, 
+           new_acqs_nmps = $8, 
+           loss_sbscrb_nmps = $9, 
+           nps_linked = $10, 
            nts_last_sync_at = CURRENT_TIMESTAMP, 
-           nps_last_sync_at = CURRENT_TIMESTAMP
-       WHERE b_no = $8`,
+           nps_last_sync_at = CASE WHEN $11 THEN CURRENT_TIMESTAMP ELSE nps_last_sync_at END
+       WHERE b_no = $12`,
       [
+        resolvedBStt,
+        resolvedBSttCd,
+        resolvedCloseDate,
         ntsStatus.tax_type,
         ntsStatus.tax_type_cd,
         bTypeAdjusted,
@@ -129,6 +155,7 @@ export async function POST(
         newAcqsNmps,
         lossSbscrbNmps,
         npsLinked,
+        npsSyncSucceeded,
         cleanBNo
       ]
     );
