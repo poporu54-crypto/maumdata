@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse, after } from "next/server";
+import { revalidatePath } from "next/cache";
 import { getLocalBusiness, syncAndCacheBusinessData } from "@/app/biz/[b_no]/utils/dataLoader";
 import { validateBizrNo } from "@/lib/bizValidation";
 import { guardApiRequest } from "@/lib/apiBotGuard";
@@ -60,6 +61,7 @@ export async function POST(
     const { business, isInvalid } = await syncAndCacheBusinessData(cleanBNo);
 
     if (isInvalid) {
+      revalidatePath(`/biz/${cleanBNo}`);
       console.log(`[Async Sync API] Invalid business number: ${cleanBNo}`);
       return NextResponse.json({
         success: true,
@@ -68,6 +70,7 @@ export async function POST(
       });
     }
 
+    revalidatePath(`/biz/${cleanBNo}`);
     console.log(`[Async Sync API] Successfully synced and cached: ${business?.b_nm || cleanBNo}`);
 
     // DB에 없던 신규 실존 기업(유효 상호명 보유)이 최초 등록된 경우 응답 지연 없이 IndexNow 즉시 색인 요청

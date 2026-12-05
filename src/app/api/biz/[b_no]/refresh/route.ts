@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { getNtsCompanyStatus } from "@/lib/ntsApi";
 import { getNpsBplcInfoDetailed } from "@/lib/npsApi";
 import { getBusinessByBNo, upsertBusiness, query } from "@/lib/db";
@@ -49,13 +50,23 @@ export async function POST(
       );
     }
 
+    const cleanNtsMeta = (v: unknown): string | null => {
+      const s = String(v ?? "").trim();
+      return !s || s === "-" || s === "해당없음" || s === "없음" ? null : s;
+    };
+    const rbfTaxType = cleanNtsMeta(ntsStatus.rbf_tax_type);
+    const taxTypeChangeDt = cleanNtsMeta(ntsStatus.tax_type_change_dt);
+    const ntsCloseDate = cleanNtsMeta(ntsStatus.end_dt);
+
     // 2. 기존 로컬 DB 정보 확인
     let dbBiz = await getBusinessByBNo(cleanBNo);
+    let fetchedOutline = null;
     
     // 만약 로컬 DB에 아직 없는 기업인 경우, 기본 수집을 실행하여 기초 정보를 마련한다.
     if (!dbBiz) {
       console.log(`[On-Demand Refresh] Business ${cleanBNo} not in DB. Fetching public info first.`);
       const basicInfo = await getCorpBasicOutline(cleanBNo, undefined);
+      fetchedOutline = basicInfo;
       const ftcInfo = await getFtcMailOrderInfo(cleanBNo);
       
       const newBiz: any = {
@@ -82,6 +93,14 @@ export async function POST(
         closeDate: ntsStatus.end_dt || ftcInfo?.closeDate || "",
         taxType: ntsStatus.tax_type,
         taxTypeCd: ntsStatus.tax_type_cd,
+        auditorName: basicInfo?.auditorName ?? null,
+        auditOpinion: basicInfo?.auditOpinion ?? null,
+        mainBank: basicInfo?.mainBank ?? null,
+        fscAvgSalary: basicInfo?.fscAvgSalary ?? null,
+        fscAvgTenure: basicInfo?.fscAvgTenure ?? null,
+        rbfTaxType,
+        taxTypeChangeDt,
+        ntsCloseDate,
         ntsLastSyncAt: new Date(),
         npsLastSyncAt: null,
         history: [],
@@ -99,26 +118,36 @@ export async function POST(
       );
     }
 
-    // 3. 국민연금공단 고용 정보 실시간 조회 (상호명이 존재하는 경우에만 가능)
+    // 3. 국민연금공단 고용 정보 + (법인인 경우) 금융위 거버넌스·공시 지표 실시간 조회
     let npsSbscrbNmps = dbBiz.npsSbscrbNmps || 0;
     let newAcqsNmps = dbBiz.newAcqsNmps || 0;
     let lossSbscrbNmps = dbBiz.lossSbscrbNmps || 0;
     let npsLinked = dbBiz.npsLinked || false;
     let npsSyncSucceeded = false;
-    
-    if (dbBiz.b_nm && dbBiz.b_nm !== "상호 정보 없음") {
-      const npsRes = await getNpsBplcInfoDetailed(cleanBNo, dbBiz.b_nm);
-      npsSyncSucceeded = npsRes.ok;
-      const npsInfo = npsRes.data;
-      if (npsInfo && npsInfo.npsSbscrbNmps > 0) {
-        npsSbscrbNmps = npsInfo.npsSbscrbNmps;
-        newAcqsNmps = npsInfo.newAcqsNmps || 0;
-        lossSbscrbNmps = npsInfo.lossSbscrbNmps || 0;
-        npsLinked = true;
-      }
+
+    const rawCrno = (dbBiz.crno || dbBiz.corp_no || "").replace(/[^0-9]/g, "");
+    const shouldFetchOutline =
+      !fetchedOutline && rawCrno.length === 13 && !/^0+$/.test(rawCrno);
+
+    const [npsRes, refreshedOutline] = await Promise.all([
+      dbBiz.b_nm && dbBiz.b_nm !== "상호 정보 없음"
+        ? getNpsBplcInfoDetailed(cleanBNo, dbBiz.b_nm)
+        : Promise.resolve({ ok: false, data: null }),
+      shouldFetchOutline
+        ? getCorpBasicOutline(cleanBNo, rawCrno)
+        : Promise.resolve(fetchedOutline),
+    ]);
+
+    npsSyncSucceeded = npsRes.ok;
+    const npsInfo = npsRes.data;
+    if (npsInfo && npsInfo.npsSbscrbNmps > 0) {
+      npsSbscrbNmps = npsInfo.npsSbscrbNmps;
+      newAcqsNmps = npsInfo.newAcqsNmps || 0;
+      lossSbscrbNmps = npsInfo.lossSbscrbNmps || 0;
+      npsLinked = true;
     }
 
-    // 4. Neon DB 업데이트 수행 (폐업·휴업 시 b_stt, b_stt_cd, close_date 정확 반영)
+    // 4. Neon DB 업데이트 수행 (폐업·휴업 시 b_stt, b_stt_cd, close_date + 8개 확장 컬럼 정확 반영)
     const resolvedBStt = ntsStatus.b_stt || dbBiz.bStt || "계속사업자";
     const resolvedBSttCd = ntsStatus.b_stt_cd || dbBiz.bSttCd || "01";
     const resolvedCloseDate = ntsStatus.end_dt || dbBiz.closeDate || "";
@@ -142,7 +171,15 @@ export async function POST(
            loss_sbscrb_nmps = $9, 
            nps_linked = $10, 
            nts_last_sync_at = CURRENT_TIMESTAMP, 
-           nps_last_sync_at = CASE WHEN $11 THEN CURRENT_TIMESTAMP ELSE nps_last_sync_at END
+           nps_last_sync_at = CASE WHEN $11 THEN CURRENT_TIMESTAMP ELSE nps_last_sync_at END,
+           rbf_tax_type = COALESCE($13, rbf_tax_type),
+           tax_type_change_dt = COALESCE($14, tax_type_change_dt),
+           nts_close_date = COALESCE($15, nts_close_date),
+           auditor_name = COALESCE($16, auditor_name),
+           audit_opinion = COALESCE($17, audit_opinion),
+           main_bank = COALESCE($18, main_bank),
+           fsc_avg_salary = COALESCE($19, fsc_avg_salary),
+           fsc_avg_tenure = COALESCE($20, fsc_avg_tenure)
        WHERE b_no = $12`,
       [
         resolvedBStt,
@@ -156,7 +193,15 @@ export async function POST(
         lossSbscrbNmps,
         npsLinked,
         npsSyncSucceeded,
-        cleanBNo
+        cleanBNo,
+        rbfTaxType,
+        taxTypeChangeDt,
+        ntsCloseDate,
+        refreshedOutline?.auditorName ?? null,
+        refreshedOutline?.auditOpinion ?? null,
+        refreshedOutline?.mainBank ?? null,
+        refreshedOutline?.fscAvgSalary ?? null,
+        refreshedOutline?.fscAvgTenure ?? null,
       ]
     );
 
@@ -170,6 +215,8 @@ export async function POST(
         [npsSbscrbNmps, cleanBNo, latestYear]
       );
     }
+
+    revalidatePath(`/biz/${cleanBNo}`);
 
     // 5. 최신 갱신 결과를 포함하여 로컬 DB 데이터 재조회 및 응답
     const updatedBiz = await getBusinessByBNo(cleanBNo);

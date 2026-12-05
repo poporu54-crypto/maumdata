@@ -100,7 +100,9 @@ export default function EmploymentHealthSection({ business }: EmploymentHealthSe
           borderRadius: "30px",
           fontWeight: 700,
           fontSize: "0.88rem",
-          border: `1px solid ${healthGrade.color}22`
+          border: `1px solid ${healthGrade.color}22`,
+          whiteSpace: "nowrap",
+          flexShrink: 0
         }}>
           <span>{healthGrade.icon}</span>
           <span>{healthGrade.title}</span>
@@ -137,11 +139,11 @@ export default function EmploymentHealthSection({ business }: EmploymentHealthSe
           <div style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", fontWeight: 600, marginBottom: "8px" }}>
             당월 신규 입사율
           </div>
-          <div style={{ fontSize: "1.7rem", fontWeight: 800, color: "var(--color-primary)" }}>
+          <div style={{ fontSize: "1.7rem", fontWeight: 800, color: "var(--color-primary)", whiteSpace: "nowrap" }}>
             {joinRate}%
           </div>
-          <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", marginTop: "4px" }}>
-            +{newAcqs}명 신규 취득
+          <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", marginTop: "4px", whiteSpace: "nowrap" }}>
+            +{newAcqs.toLocaleString("ko-KR")}명 신규 취득
           </div>
         </div>
 
@@ -158,12 +160,13 @@ export default function EmploymentHealthSection({ business }: EmploymentHealthSe
           <div style={{
             fontSize: "1.7rem",
             fontWeight: 800,
-            color: quitRate >= 5.0 ? "var(--color-danger)" : "var(--color-text-main)"
+            color: quitRate >= 5.0 ? "var(--color-danger)" : "var(--color-text-main)",
+            whiteSpace: "nowrap"
           }}>
             {quitRate}%
           </div>
-          <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", marginTop: "4px" }}>
-            -{losses}명 상실
+          <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", marginTop: "4px", whiteSpace: "nowrap" }}>
+            -{losses.toLocaleString("ko-KR")}명 상실
           </div>
         </div>
 
@@ -180,12 +183,13 @@ export default function EmploymentHealthSection({ business }: EmploymentHealthSe
           <div style={{
             fontSize: "1.7rem",
             fontWeight: 800,
-            color: netChange > 0 ? "var(--color-success)" : netChange < 0 ? "var(--color-danger)" : "var(--color-text-desc)"
+            color: netChange > 0 ? "var(--color-success)" : netChange < 0 ? "var(--color-danger)" : "var(--color-text-desc)",
+            whiteSpace: "nowrap"
           }}>
             {netChange > 0 ? `+${netGrowthRate}%` : `${netGrowthRate}%`}
           </div>
-          <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", marginTop: "4px" }}>
-            {netChange > 0 ? `순증 +${netChange}명` : netChange < 0 ? `순감 ${netChange}명` : "변동 없음"}
+          <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", marginTop: "4px", whiteSpace: "nowrap" }}>
+            {netChange > 0 ? `순증 +${netChange.toLocaleString("ko-KR")}명` : netChange < 0 ? `순감 ${netChange.toLocaleString("ko-KR")}명` : "변동 없음"}
           </div>
         </div>
       </div>
@@ -221,14 +225,14 @@ export default function EmploymentHealthSection({ business }: EmploymentHealthSe
               }} title={`퇴사: ${losses}명`} />
             </div>
 
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", fontWeight: 700 }}>
-              <div style={{ color: "#3182f6", display: "flex", alignItems: "center", gap: "4px" }}>
-                <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#3182f6", display: "inline-block" }}></span>
-                <span>신규 입사 {newAcqs}명 ({Math.round((newAcqs / (newAcqs + losses)) * 100)}%)</span>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px 14px", fontSize: "0.78rem", fontWeight: 700 }}>
+              <div style={{ color: "#3182f6", display: "inline-flex", alignItems: "center", gap: "5px", whiteSpace: "nowrap", flexShrink: 0 }}>
+                <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#3182f6", display: "inline-block", flexShrink: 0 }}></span>
+                <span>당월 입사율: {joinRate}% (+{newAcqs.toLocaleString("ko-KR")}명 · {Math.round((newAcqs / (newAcqs + losses)) * 100)}%)</span>
               </div>
-              <div style={{ color: "#f04438", display: "flex", alignItems: "center", gap: "4px" }}>
-                <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#f04438", display: "inline-block" }}></span>
-                <span>퇴사 상실 {losses}명 ({Math.round((losses / (newAcqs + losses)) * 100)}%)</span>
+              <div style={{ color: "#f04438", display: "inline-flex", alignItems: "center", gap: "5px", whiteSpace: "nowrap", flexShrink: 0 }}>
+                <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#f04438", display: "inline-block", flexShrink: 0 }}></span>
+                <span>당월 퇴사율: {quitRate}% (-{losses.toLocaleString("ko-KR")}명 · {Math.round((losses / (newAcqs + losses)) * 100)}%)</span>
               </div>
             </div>
           </div>
@@ -265,28 +269,29 @@ export default function EmploymentHealthSection({ business }: EmploymentHealthSe
 
                     return (
                       <tr key={idx} style={{ borderBottom: "1px solid var(--color-border)", height: "40px" }}>
-                        <td style={{ padding: "8px", fontWeight: 700, color: "var(--color-text-main)" }}>
+                        <td style={{ padding: "8px", fontWeight: 700, color: "var(--color-text-main)", whiteSpace: "nowrap" }}>
                           {h.recordMonth}
                         </td>
-                        <td style={{ padding: "8px", textAlign: "right", fontWeight: 600 }}>
-                          {hTotal.toLocaleString()}명
+                        <td style={{ padding: "8px", textAlign: "right", fontWeight: 600, whiteSpace: "nowrap" }}>
+                          {hTotal.toLocaleString("ko-KR")}명
                         </td>
-                        <td style={{ padding: "8px", textAlign: "right", color: "#3182f6", fontWeight: 600 }}>
-                          +{hNew}명
+                        <td style={{ padding: "8px", textAlign: "right", color: "#3182f6", fontWeight: 600, whiteSpace: "nowrap" }}>
+                          +{hNew.toLocaleString("ko-KR")}명
                         </td>
-                        <td style={{ padding: "8px", textAlign: "right", color: hLoss > 0 ? "var(--color-danger)" : "var(--color-text-desc)" }}>
-                          -{hLoss}명
+                        <td style={{ padding: "8px", textAlign: "right", color: hLoss > 0 ? "var(--color-danger)" : "var(--color-text-desc)", whiteSpace: "nowrap" }}>
+                          -{hLoss.toLocaleString("ko-KR")}명
                         </td>
-                        <td style={{ padding: "8px", textAlign: "right", fontWeight: 700 }}>
+                        <td style={{ padding: "8px", textAlign: "right", fontWeight: 700, whiteSpace: "nowrap" }}>
                           {hQuitRate}%
                         </td>
                         <td style={{
                           padding: "8px",
                           textAlign: "right",
                           fontWeight: 700,
-                          color: hNet > 0 ? "var(--color-success)" : hNet < 0 ? "var(--color-danger)" : "var(--color-text-desc)"
+                          color: hNet > 0 ? "var(--color-success)" : hNet < 0 ? "var(--color-danger)" : "var(--color-text-desc)",
+                          whiteSpace: "nowrap"
                         }}>
-                          {hNet > 0 ? `+${hNet}명` : hNet < 0 ? `${hNet}명` : "0명"}
+                          {hNet > 0 ? `+${hNet.toLocaleString("ko-KR")}명` : hNet < 0 ? `${hNet.toLocaleString("ko-KR")}명` : "0명"}
                         </td>
                       </tr>
                     );

@@ -239,6 +239,31 @@ export function buildHomePageJsonLd(params: {
   };
 }
 
+export interface FaqItem {
+  q: string;
+  a: string;
+}
+
+/**
+ * 2-1. 표준 FAQPage 노드 생성기 (화면 노출 텍스트와 1:1 일치하는 항목 2건 이상일 때만 출력)
+ */
+export function buildFaqPageNode(pageUrl: string, faqs: FaqItem[]) {
+  const validFaqs = faqs.filter((item) => item.q.trim() && item.a.trim());
+  if (validFaqs.length < 2) return null;
+  return {
+    "@type": "FAQPage",
+    "@id": `${pageUrl}#faq`,
+    mainEntity: validFaqs.map((item) => ({
+      "@type": "Question",
+      name: item.q.trim(),
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.a.trim(),
+      },
+    })),
+  };
+}
+
 /**
  * 4. 기업 상세 페이지 (`/biz/[b_no]`) — 실제 검증된 데이터만 매핑하는 정밀 기업 엔티티 그래프
  */
@@ -251,6 +276,7 @@ export function buildBusinessDetailJsonLd(params: {
   latestEmployees: number;
   formattedFoundingDt?: string;
   dartCode?: string | null;
+  faqs?: FaqItem[];
 }) {
   const {
     cleanBNo,
@@ -261,6 +287,7 @@ export function buildBusinessDetailJsonLd(params: {
     latestEmployees,
     formattedFoundingDt,
     dartCode,
+    faqs = [],
   } = params;
 
   if (isInvalid || !business || !isMeaningfulText(business.b_nm)) {
@@ -440,6 +467,8 @@ export function buildBusinessDetailJsonLd(params: {
     additionalProperty: additionalProperties,
   };
 
+  const faqNode = buildFaqPageNode(pageUrl, faqs);
+
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -454,6 +483,7 @@ export function buildBusinessDetailJsonLd(params: {
         mainEntity: { "@id": companyId },
         inLanguage: "ko-KR",
       },
+      ...(faqNode ? [faqNode] : []),
       buildBreadcrumbNode(
         [
           { name: "홈", path: "/" },

@@ -23,7 +23,11 @@ export default function MobileBottomNav() {
 
   return (
     <>
-      <nav className="mobile-bottom-nav no-print" aria-label="모바일 하단 내비게이션">
+      <nav
+        className="mobile-bottom-nav no-print"
+        aria-label="모바일 하단 내비게이션"
+        style={{ zIndex: 9990, isolation: "isolate" }}
+      >
         <div className="mobile-bottom-nav-inner" style={{ display: "flex", justifyContent: "space-around", alignItems: "center" }}>
           {/* 1. 기업조회 */}
           <Link

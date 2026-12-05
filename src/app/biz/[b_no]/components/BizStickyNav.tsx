@@ -19,16 +19,22 @@ const ALL_SECTIONS: NavSection[] = [
 
 export default function BizStickyNav() {
   const navRef = useRef<HTMLElement | null>(null);
-  const clickLockUntilRef = useRef(0);
+  const innerRef = useRef<HTMLDivElement | null>(null);
+  const clickLockRef = useRef<{ id: string; targetTop: number; until: number } | null>(null);
   const [visibleSections, setVisibleSections] = useState<NavSection[]>([ALL_SECTIONS[0]]);
   const [activeId, setActiveId] = useState("section-overview");
 
-  const getStickyBottomOffset = useCallback(() => {
-    const navRect = navRef.current?.getBoundingClientRect();
-    if (navRect && navRect.bottom > 60 && navRect.bottom < 220) {
-      return Math.round(navRect.bottom);
+  // Sticky 상태일 때의 실제 하단 기준 좌표 (스크롤 전 위치에 흔들리지 않도록 computed top + height로 고정 계산)
+  const getStuckBottomOffset = useCallback(() => {
+    const isMobile = window.innerWidth <= 768;
+    const navEl = navRef.current;
+    if (navEl) {
+      const computedTop = parseFloat(window.getComputedStyle(navEl).top);
+      const stickyTop = Number.isFinite(computedTop) ? computedTop : (isMobile ? 95 : 64);
+      const navHeight = navEl.getBoundingClientRect().height || 48;
+      return Math.round(stickyTop + navHeight);
     }
-    return window.innerWidth <= 768 ? 142 : 124;
+    return isMobile ? 144 : 114;
   }, []);
 
   const syncVisibleSections = useCallback(() => {
@@ -44,18 +50,33 @@ export default function BizStickyNav() {
   }, []);
 
   const updateActiveSection = useCallback(() => {
-    if (Date.now() < clickLockUntilRef.current) return;
+    const lock = clickLockRef.current;
+    if (lock) {
+      if (Date.now() < lock.until) {
+        setActiveId(lock.id);
+        return;
+      }
+      clickLockRef.current = null;
+    }
+
     const existing = ALL_SECTIONS.filter((s) => Boolean(document.getElementById(s.id)));
     if (existing.length === 0) return;
 
+    const stuckBottom = getStuckBottomOffset();
+    // 클릭 스크롤 도착 지점(stuckBottom + 12)보다 넉넉한 56px 버퍼를 두어 인접 상위 섹션 오인식 차단
+    const threshold = stuckBottom + 56;
+
     const scrollBottom = window.scrollY + window.innerHeight;
     const docHeight = document.documentElement.scrollHeight;
-    if (docHeight - scrollBottom <= 24) {
-      setActiveId(existing[existing.length - 1].id);
-      return;
+    if (docHeight - scrollBottom <= 20) {
+      const lastSec = existing[existing.length - 1];
+      const lastEl = document.getElementById(lastSec.id);
+      if (lastEl && lastEl.getBoundingClientRect().top <= window.innerHeight * 0.65) {
+        setActiveId(lastSec.id);
+        return;
+      }
     }
 
-    const threshold = getStickyBottomOffset() + 24;
     let current = existing[0].id;
     for (const sec of existing) {
       const el = document.getElementById(sec.id);
@@ -67,7 +88,7 @@ export default function BizStickyNav() {
       }
     }
     setActiveId(current);
-  }, [getStickyBottomOffset]);
+  }, [getStuckBottomOffset]);
 
   useEffect(() => {
     syncVisibleSections();
@@ -82,6 +103,16 @@ export default function BizStickyNav() {
       });
     };
 
+    const releaseClickLock = () => {
+      clickLockRef.current = null;
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key)) {
+        clickLockRef.current = null;
+      }
+    };
+
     const handleResize = () => {
       syncVisibleSections();
       updateActiveSection();
@@ -94,36 +125,57 @@ export default function BizStickyNav() {
     mutationObserver.observe(document.body, { childList: true, subtree: true });
 
     window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("wheel", releaseClickLock, { passive: true });
+    window.addEventListener("touchstart", releaseClickLock, { passive: true });
+    window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("resize", handleResize);
 
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
       mutationObserver.disconnect();
       window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("wheel", releaseClickLock);
+      window.removeEventListener("touchstart", releaseClickLock);
+      window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("resize", handleResize);
     };
   }, [syncVisibleSections, updateActiveSection]);
 
+  useEffect(() => {
+    const inner = innerRef.current;
+    if (!inner) return;
+    const activeBtn = inner.querySelector<HTMLButtonElement>(`button[data-section-id="${activeId}"]`);
+    if (activeBtn && typeof activeBtn.scrollIntoView === "function") {
+      activeBtn.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
+    }
+  }, [activeId]);
+
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
     if (!el) return;
-    const offset = getStickyBottomOffset() + 12;
-    const targetTop = Math.max(0, el.getBoundingClientRect().top + window.scrollY - offset);
-    clickLockUntilRef.current = Date.now() + 750;
+    const scrollOffset = getStuckBottomOffset() + 12;
+    const targetTop = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY - scrollOffset));
+    clickLockRef.current = {
+      id,
+      targetTop,
+      until: Date.now() + 1400,
+    };
     setActiveId(id);
     window.scrollTo({ top: targetTop, behavior: "smooth" });
   };
 
   return (
     <nav ref={navRef} className="biz-sticky-nav" aria-label="기업 정보 섹션 바로가기">
-      <div className="biz-sticky-nav-inner">
+      <div ref={innerRef} className="biz-sticky-nav-inner">
         {visibleSections.map((s) => {
           const isActive = activeId === s.id;
           return (
             <button
               key={s.id}
+              data-section-id={s.id}
               onClick={() => scrollToSection(s.id)}
               className={`biz-sticky-tab ${isActive ? "active" : ""}`}
+              aria-current={isActive ? "location" : undefined}
               type="button"
             >
               <span>{s.icon}</span>

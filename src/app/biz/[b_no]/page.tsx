@@ -14,12 +14,13 @@ import {
   formatCrno, 
   formatSyncTime, 
   formatJosa,
+  formatMoney,
 } from "./utils/helpers";
 import { 
-  getUnifiedBusinessData, 
-  isPrefetchRequest,
+  getUnifiedBusinessData,
 } from "./utils/dataLoader";
-import { recordBusinessView } from "@/lib/db";
+import { getPeerCompetitorsForBiz } from "@/lib/db";
+import { FEATURED_RIVALRIES } from "@/lib/compareConfig";
 
 // 분리한 서브 컴포넌트 임포트
 import { 
@@ -43,21 +44,28 @@ import {
   FinancialTableSection
 } from "./components/AnalysisSections";
 import SyncTrigger from "./components/SyncTrigger";
+import BizViewBeacon from "./components/BizViewBeacon";
 import EmploymentHealthSection from "./components/EmploymentHealthSection";
 import BizStickyNav from "./components/BizStickyNav";
 import QuickContractModal from "./components/QuickContractModal";
 import NearbyDiningMapSection from "@/components/NearbyDiningMapSection";
 import JsonLd from "@/components/JsonLd";
-import { buildBusinessDetailJsonLd } from "@/lib/structuredData";
+import { buildBusinessDetailJsonLd, type FaqItem } from "@/lib/structuredData";
 import {
   resolveRegionHubSlug,
   getRegionHubBySlug,
   resolveIndustryHubSlug,
   getIndustryHubBySlug,
   resolveMarketBoard,
+  estimateAnnualSalaryManwon,
 } from "@/lib/directoryConfig";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+  return [];
+}
 
 const INVALID_ADDR_TOKENS = new Set([
   "",
@@ -109,23 +117,71 @@ function formatKoreanPhone(raw?: string | null): string {
   return normalized.replace(/\s+/g, "-").replace(/-+/g, "-");
 }
 
+function isMeaningfulNtsMeta(val?: string | null): val is string {
+  if (!val) return false;
+  const t = val.trim();
+  return Boolean(t && t !== "-" && t !== "해당없음" && t !== "없음" && t !== "불러오는 중..." && t !== "정보 조회 중...");
+}
+
+function formatDotDate(raw?: string | null): string | null {
+  if (!raw) return null;
+  const digits = raw.replace(/[^0-9]/g, "");
+  if (digits.length === 8) {
+    return `${digits.slice(0, 4)}.${digits.slice(4, 6)}.${digits.slice(6, 8)}`;
+  }
+  return null;
+}
+
+function formatWonToKoreanSalary(won?: number | null): string | null {
+  if (!won || !Number.isFinite(won) || won <= 0) return null;
+  if (won < 10_000) {
+    return `${Math.round(won).toLocaleString("ko-KR")}원`;
+  }
+  const manwon = Math.round(won / 10_000);
+  if (manwon >= 10_000) {
+    const eok = Math.floor(manwon / 10_000);
+    const rem = manwon % 10_000;
+    return rem > 0 ? `${eok}억 ${rem.toLocaleString("ko-KR")}만원` : `${eok}억원`;
+  }
+  return `${manwon.toLocaleString("ko-KR")}만원`;
+}
+
+function formatTenureLabel(raw?: string | null): string | null {
+  if (!raw) return null;
+  const t = raw.trim();
+  if (!t || t === "-" || t === "0" || t === "0.0" || t === "해당없음" || t === "없음") return null;
+  if (/^\d+(?:\.\d+)?$/.test(t)) {
+    return `${t}년`;
+  }
+  return t;
+}
+
+function buildCanonicalCompareHref(bNoA: string, bNoB: string): string {
+  const matched = FEATURED_RIVALRIES.find(
+    (rv) =>
+      (rv.bNoA === bNoA && rv.bNoB === bNoB) ||
+      (rv.bNoA === bNoB && rv.bNoB === bNoA)
+  );
+  if (matched) {
+    return `/compare/${matched.pairSlug}`;
+  }
+  const sorted = [bNoA, bNoB].sort();
+  return `/compare/${sorted[0]}-vs-${sorted[1]}`;
+}
+
 // 1. 동적 SEO 메타데이터 생성
 export async function generateMetadata({ params }: { params: any }): Promise<Metadata> {
   const resolvedParams = await params;
   const bNo = resolvedParams.b_no;
   
-  const cleanBNo = bNo.replace(/[^0-9]/g, "");
-  const { apiStatus, business, isInvalid, isNew } = await getUnifiedBusinessData(bNo);
+  const cleanBNo = String(bNo || "").replace(/[^0-9]/g, "");
+  if (cleanBNo.length !== 10) {
+    notFound();
+  }
+
+  const { apiStatus, business, isInvalid, isNew } = await getUnifiedBusinessData(cleanBNo);
   const formattedBNo = cleanBNo.replace(/(\d{3})(\d{2})(\d{5})/, "$1-$2-$3");
-  const canonicalPath = `/biz/${cleanBNo || bNo}`;
-  const ogImages = [
-    {
-      url: "/og-image.png",
-      width: 1200,
-      height: 630,
-      alt: "마음데이타 실시간 사업자 조회 및 기업 분석",
-    },
-  ];
+  const canonicalPath = `/biz/${cleanBNo}`;
 
   if (isInvalid || !business) {
     const title = `미등록 사업자번호 ${formattedBNo} 조회 결과`;
@@ -147,13 +203,11 @@ export async function generateMetadata({ params }: { params: any }): Promise<Met
         siteName: "마음데이타",
         locale: "ko_KR",
         type: "website",
-        images: ogImages,
       },
       twitter: {
         card: "summary_large_image",
         title,
         description,
-        images: ["/og-image.png"],
       },
     };
   }
@@ -182,13 +236,11 @@ export async function generateMetadata({ params }: { params: any }): Promise<Met
         siteName: "마음데이타",
         locale: "ko_KR",
         type: "website",
-        images: ogImages,
       },
       twitter: {
         card: "summary_large_image",
         title,
         description,
-        images: ["/og-image.png"],
       },
     };
   }
@@ -269,20 +321,11 @@ export async function generateMetadata({ params }: { params: any }): Promise<Met
       siteName: "마음데이타",
       locale: "ko_KR",
       type: "website",
-      images: [
-        {
-          url: "/og-image.png",
-          width: 1200,
-          height: 630,
-          alt: `${name} 기업 정보 및 실시간 분석`,
-        },
-      ],
     },
     twitter: {
       card: "summary_large_image",
       title: ogTitle,
       description: ogDescription,
-      images: ["/og-image.png"],
     },
   };
 }
@@ -291,16 +334,12 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
   const resolvedParams = await params;
   const bNo = resolvedParams.b_no;
 
-  const cleanBNo = bNo.replace(/[^0-9]/g, "");
+  const cleanBNo = String(bNo || "").replace(/[^0-9]/g, "");
   if (cleanBNo.length !== 10) {
     notFound();
   }
 
   const { apiStatus, business, isInvalid, isNew, relatedBusinesses = [] } = await getUnifiedBusinessData(cleanBNo);
-  const isPrefetch = await isPrefetchRequest();
-  if (!isInvalid && business && !isNew && !isPrefetch) {
-    recordBusinessView(cleanBNo);
-  }
   const formattedBNo = cleanBNo.replace(/(\d{3})(\d{2})(\d{5})/, "$1-$2-$3");
 
   const renderSourceBadge = () => {
@@ -357,6 +396,154 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
       ? cleanFoundingDt.replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3")
       : undefined;
 
+  // Phase 4-A: 금융위 거버넌스·신용·공시 지표 및 국세청 과세유형 전환/폐업 실데이터 정제
+  const resolvedAuditorName = !isNew && business?.auditorName ? business.auditorName.trim() : null;
+  const resolvedAuditOpinion = !isNew && business?.auditOpinion ? business.auditOpinion.trim() : null;
+  const resolvedMainBank = !isNew && business?.mainBank ? business.mainBank.trim() : null;
+  const resolvedFscAvgSalaryLabel = !isNew ? formatWonToKoreanSalary(business?.fscAvgSalary) : null;
+  const resolvedFscAvgTenureLabel = !isNew ? formatTenureLabel(business?.fscAvgTenure) : null;
+  const hasGovernanceData = Boolean(
+    resolvedAuditOpinion ||
+      resolvedAuditorName ||
+      resolvedMainBank ||
+      resolvedFscAvgSalaryLabel ||
+      resolvedFscAvgTenureLabel
+  );
+
+  const isClosedBusiness = (apiStatus?.b_stt_cd || business?.bSttCd) === "03";
+  const resolvedNtsCloseDateDot = !isNew
+    ? formatDotDate(business?.ntsCloseDate || apiStatus?.end_dt || (isClosedBusiness ? business?.closeDate : null))
+    : null;
+  const resolvedRbfTaxType = !isNew
+    ? (isMeaningfulNtsMeta(business?.rbfTaxType)
+        ? business.rbfTaxType.trim()
+        : isMeaningfulNtsMeta(apiStatus?.rbf_tax_type)
+          ? apiStatus.rbf_tax_type.trim()
+          : null)
+    : null;
+  const resolvedTaxTypeChangeDtDot = !isNew
+    ? formatDotDate(business?.taxTypeChangeDt || apiStatus?.tax_type_change_dt)
+    : null;
+
+  // 동일 지역·업종 경쟁 기업 1:1 비교 후보군 (신규 복합 부분 인덱스 전용 스캔)
+  const regionSlug = business ? resolveRegionHubSlug(business.b_adr) : null;
+  const industrySlug = business
+    ? resolveIndustryHubSlug(business.b_sector, business.main_biz, business.b_nm)
+    : null;
+  const isActiveBiz = (apiStatus?.b_stt_cd || business?.bSttCd || "01") === "01";
+  const peerCompetitors =
+    !isInvalid && !isNew && business && isActiveBiz && regionSlug && industrySlug
+      ? await getPeerCompetitorsForBiz({
+          bNo: cleanBNo,
+          regionSlug,
+          industrySlug,
+          employees: latestEmployees > 0 ? latestEmployees : null,
+          revenue: latestFinance && latestFinance.revenue > 0 ? latestFinance.revenue : null,
+          limit: 4,
+        })
+      : [];
+
+  // 실제 DB 검증 데이터만으로 구성한 FAQ (화면 노출 텍스트와 FAQPage JSON-LD 1:1 일치)
+  const bizFaqs: FaqItem[] = [];
+  const validBizName =
+    !isInvalid &&
+    !isNew &&
+    business?.b_nm &&
+    business.b_nm !== "상호 정보 없음" &&
+    business.b_nm !== "상호 미등록 사업자" &&
+    business.b_nm !== "불러오는 중..."
+      ? business.b_nm.trim()
+      : null;
+
+  if (validBizName && business) {
+    const statusText = apiStatus?.b_stt || business.bStt;
+    const taxText = apiStatus?.tax_type || business.taxType;
+    if (statusText) {
+      const parts: string[] = [
+        `${validBizName}(사업자등록번호 ${formattedBNo})의 국세청 조회 기준 사업자 상태는 '${statusText}'${taxText ? `이며, 현재 과세유형은 ${taxText}` : ""}입니다.`,
+      ];
+      if (isClosedBusiness && resolvedNtsCloseDateDot) {
+        parts.push(`국세청 등록 폐업일자는 ${resolvedNtsCloseDateDot}입니다.`);
+      }
+      if (resolvedRbfTaxType) {
+        parts.push(
+          `직전 과세유형은 ${resolvedRbfTaxType}${resolvedTaxTypeChangeDtDot ? `(전환일 ${resolvedTaxTypeChangeDtDot})` : ""}으로 확인됩니다.`
+        );
+      }
+      bizFaqs.push({
+        q: `${validBizName}의 사업자 상태와 과세유형은 무엇인가요?`,
+        a: parts.join(" "),
+      });
+    }
+
+    const npsSalaryInfo = estimateAnnualSalaryManwon(business.npsChrgAmt, business.npsSbscrbNmps);
+    if (latestEmployees > 0 || npsSalaryInfo || resolvedFscAvgSalaryLabel) {
+      const parts: string[] = [];
+      if (latestEmployees > 0) {
+        parts.push(
+          `국민연금 사업장 가입 기준 상시 임직원 수는 ${latestEmployees.toLocaleString("ko-KR")}명입니다.`
+        );
+      }
+      if (npsSalaryInfo) {
+        parts.push(
+          `당월 국민연금 고지금액(9% 요율) 역산 기준 추정 평균연봉은 ${npsSalaryInfo.label}입니다.`
+        );
+      }
+      if (resolvedFscAvgSalaryLabel) {
+        parts.push(
+          `금융위원회 기업기본정보 공시 기준 1인 평균급여액은 ${resolvedFscAvgSalaryLabel}${resolvedFscAvgTenureLabel ? `(평균 근속연수 ${resolvedFscAvgTenureLabel})` : ""}입니다.`
+        );
+      }
+      bizFaqs.push({
+        q: `${validBizName}의 임직원 수와 평균연봉 수준은 어느 정도인가요?`,
+        a: parts.join(" "),
+      });
+    }
+
+    const hasRealRevenue = Boolean(
+      business.dataSource !== "estimated" && latestFinance && latestFinance.revenue > 0
+    );
+    if (hasRealRevenue || resolvedAuditOpinion || resolvedAuditorName) {
+      const parts: string[] = [];
+      if (hasRealRevenue && latestFinance) {
+        parts.push(
+          `${latestFinance.year}년 공식 결산 재무제표 기준 매출액은 ${formatMoney(latestFinance.revenue)}, 영업이익은 ${formatMoney(latestFinance.operatingIncome)}입니다.`
+        );
+      }
+      if (resolvedAuditorName || resolvedAuditOpinion) {
+        const auditSegments: string[] = [];
+        if (resolvedAuditorName) auditSegments.push(`외부감사인은 ${resolvedAuditorName}`);
+        if (resolvedAuditOpinion) auditSegments.push(`감사의견은 '${resolvedAuditOpinion}'`);
+        parts.push(`금융위원회 공시 기준 ${auditSegments.join(", ")}으로 등록되어 있습니다.`);
+      }
+      bizFaqs.push({
+        q: `${validBizName}의 최근 매출액·영업이익 및 외부감사 정보는 어떻게 되나요?`,
+        a: parts.join(" "),
+      });
+    }
+
+    const validAddrFlag = isValidAddr(business.b_adr);
+    const validSectorFlag = isValidSector(business.b_sector);
+    if (validAddrFlag || validSectorFlag) {
+      const parts: string[] = [];
+      if (validAddrFlag) {
+        parts.push(`${validBizName}의 등록 본사 소재지는 ${business.b_adr.trim()}입니다.`);
+      }
+      if (validSectorFlag) {
+        parts.push(`주요 업종은 ${business.b_sector.trim()}입니다.`);
+      }
+      if (cleanFoundingDt.length === 8) {
+        parts.push(`설립(개업)일은 ${formatDate(cleanFoundingDt)}입니다.`);
+      }
+      bizFaqs.push({
+        q: `${validBizName}의 본사 소재지와 주요 업종은 어디인가요?`,
+        a: parts.join(" "),
+      });
+    }
+  }
+
+  const publishedFaqs = bizFaqs.length >= 2 ? bizFaqs : [];
+
   const jsonLd = buildBusinessDetailJsonLd({
     cleanBNo,
     formattedBNo,
@@ -366,6 +553,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
     latestEmployees,
     formattedFoundingDt,
     dartCode: dartCodeToUse,
+    faqs: publishedFaqs,
   });
 
   return (
@@ -373,6 +561,8 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
       <JsonLd data={jsonLd} />
 
       <div className="container" style={{ maxWidth: "800px" }}>
+        {/* 1시간 ISR 호환 클라이언트 조회수·유지보수 비콘 */}
+        <BizViewBeacon bNo={cleanBNo} enabled={!isInvalid && !isNew && !!business} />
         {/* 비동기 동기화 트리거 컴포넌트 장착 */}
         <SyncTrigger bNo={cleanBNo} isNew={isNew} />
 
@@ -566,17 +756,27 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                       {isNew ? "불러오는 중..." : (apiStatus?.tax_type || "일반과세자")}
                     </span>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                    <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>직전 과세 유형</span>
-                    <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right" }}>
-                      {isNew ? "불러오는 중..." : (apiStatus?.rbf_tax_type || "해당없음")}
-                    </span>
-                  </div>
-                  {!isNew && apiStatus?.tax_type_change_dt && (
+                  {!isNew && isClosedBusiness && resolvedNtsCloseDateDot && (
                     <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>최근 과세유형 전환일</span>
+                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>폐업일자</span>
+                      <span style={{ fontWeight: 700, color: "var(--color-danger)" }}>
+                        {resolvedNtsCloseDateDot}
+                      </span>
+                    </div>
+                  )}
+                  {!isNew && resolvedRbfTaxType && (
+                    <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>직전 과세 유형</span>
+                      <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right" }}>
+                        {resolvedRbfTaxType}
+                      </span>
+                    </div>
+                  )}
+                  {!isNew && resolvedTaxTypeChangeDtDot && (
+                    <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>과세유형 전환일자</span>
                       <span style={{ fontWeight: 700, color: "var(--color-text-main)" }}>
-                        {formatDate(apiStatus.tax_type_change_dt)}
+                        {resolvedTaxTypeChangeDtDot}
                       </span>
                     </div>
                   )}
@@ -863,6 +1063,128 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
               )}
             </div>
 
+            {/* 금융위원회 공식 공시 거버넌스·신용·급여 요약 카드 (실제 공시 데이터 존재 항목만 노출) */}
+            {!isNew && hasGovernanceData && (
+              <section
+                aria-label="거버넌스·신용·공시 요약"
+                className="card"
+                style={{ padding: "28px", display: "flex", flexDirection: "column", gap: "18px" }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <span style={{ fontSize: "1.2rem" }}>🏛️</span>
+                    <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
+                      거버넌스 · 신용 · 공시 요약
+                    </h3>
+                  </div>
+                  <span style={{
+                    fontSize: "0.75rem",
+                    fontWeight: 700,
+                    color: "var(--color-primary)",
+                    backgroundColor: "var(--color-primary-light)",
+                    padding: "4px 10px",
+                    borderRadius: "999px",
+                  }}>
+                    금융위원회 기업기본정보 공식 공시
+                  </span>
+                </div>
+
+                <div style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                  gap: "12px",
+                }}>
+                  {resolvedAuditOpinion && (
+                    <div style={{
+                      padding: "14px 16px",
+                      borderRadius: "12px",
+                      backgroundColor: "var(--bg-color-main)",
+                      border: "1px solid var(--color-border)",
+                    }}>
+                      <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", fontWeight: 600, marginBottom: "6px" }}>
+                        외부감사 의견
+                      </div>
+                      <div style={{
+                        fontSize: "1.02rem",
+                        fontWeight: 800,
+                        color: resolvedAuditOpinion.includes("적정")
+                          ? "var(--color-success)"
+                          : resolvedAuditOpinion.includes("한정") || resolvedAuditOpinion.includes("부적정") || resolvedAuditOpinion.includes("거절")
+                            ? "var(--color-danger)"
+                            : "var(--color-text-main)",
+                      }}>
+                        {resolvedAuditOpinion}
+                      </div>
+                    </div>
+                  )}
+
+                  {resolvedAuditorName && (
+                    <div style={{
+                      padding: "14px 16px",
+                      borderRadius: "12px",
+                      backgroundColor: "var(--bg-color-main)",
+                      border: "1px solid var(--color-border)",
+                    }}>
+                      <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", fontWeight: 600, marginBottom: "6px" }}>
+                        외부감사인 (회계법인)
+                      </div>
+                      <div style={{ fontSize: "1.02rem", fontWeight: 800, color: "var(--color-text-main)" }}>
+                        {resolvedAuditorName}
+                      </div>
+                    </div>
+                  )}
+
+                  {resolvedMainBank && (
+                    <div style={{
+                      padding: "14px 16px",
+                      borderRadius: "12px",
+                      backgroundColor: "var(--bg-color-main)",
+                      border: "1px solid var(--color-border)",
+                    }}>
+                      <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", fontWeight: 600, marginBottom: "6px" }}>
+                        주거래은행
+                      </div>
+                      <div style={{ fontSize: "1.02rem", fontWeight: 800, color: "var(--color-text-main)" }}>
+                        {resolvedMainBank}
+                      </div>
+                    </div>
+                  )}
+
+                  {resolvedFscAvgSalaryLabel && (
+                    <div style={{
+                      padding: "14px 16px",
+                      borderRadius: "12px",
+                      backgroundColor: "var(--bg-color-main)",
+                      border: "1px solid var(--color-border)",
+                    }}>
+                      <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", fontWeight: 600, marginBottom: "6px" }}>
+                        공시 1인 평균급여
+                      </div>
+                      <div style={{ fontSize: "1.02rem", fontWeight: 800, color: "var(--color-primary)" }}>
+                        {resolvedFscAvgSalaryLabel}
+                      </div>
+                    </div>
+                  )}
+
+                  {resolvedFscAvgTenureLabel && (
+                    <div style={{
+                      padding: "14px 16px",
+                      borderRadius: "12px",
+                      backgroundColor: "var(--bg-color-main)",
+                      border: "1px solid var(--color-border)",
+                    }}>
+                      <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", fontWeight: 600, marginBottom: "6px" }}>
+                        평균 근속연수
+                      </div>
+                      <div style={{ fontSize: "1.02rem", fontWeight: 800, color: "var(--color-text-main)" }}>
+                        {resolvedFscAvgTenureLabel}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+
             <AdBanner />
 
             {/* 소재지 주소 */}
@@ -921,7 +1243,9 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                 {/* 재무/고용 요약 대시보드 및 3개년 공식 재무제표 요약 테이블 */}
                 {business && (hasFinanceData || hasNpsData) && (
                   <div id="section-finance" style={{ scrollMarginTop: "136px", display: "flex", flexDirection: "column", gap: "24px" }}>
-                    <InsightSection business={business} />
+                    <div className="biz-insight-section-wrap">
+                      <InsightSection business={business} />
+                    </div>
                     <FinancialTableSection business={business} hideWhenEmpty={true} />
                   </div>
                 )}
@@ -992,20 +1316,205 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                   );
                 })()}
 
-                {/* 기업 주변 도보권 점심 맛집 · 비즈니스 미팅 카페 지도 (프리패치 시 미호출) */}
-                {!isPrefetch &&
-                  business?.b_adr &&
-                  business.b_adr !== "-" &&
-                  business.b_adr !== "소재지 정보 없음" && (
-                    <Suspense fallback={<SectionSkeleton />}>
-                      <NearbyDiningMapSection
-                        targetAddress={business.b_adr}
-                        anchorTitle={business.b_nm || "사업장"}
-                        radiusMeters={550}
-                        variant="company"
-                      />
-                    </Suspense>
-                  )}
+                {/* 기업 주변 도보권 점심 맛집 · 비즈니스 미팅 카페 지도 (7일 unstable_cache + 1시간 ISR) */}
+                {isValidAddr(business?.b_adr) && (
+                  <Suspense fallback={<SectionSkeleton />}>
+                    <NearbyDiningMapSection
+                      targetAddress={business!.b_adr}
+                      anchorTitle={business?.b_nm || "사업장"}
+                      radiusMeters={550}
+                      variant="company"
+                    />
+                  </Suspense>
+                )}
+
+                {/* 동일 지역·업종 주요 기업 1:1 비교 바로가기 */}
+                {business && peerCompetitors.length > 0 && (
+                  <section
+                    aria-label="동일 지역·업종 주요 기업과 1:1 비교"
+                    className="card"
+                    style={{
+                      marginTop: "24px",
+                      padding: "24px",
+                      border: "1px solid var(--color-border)",
+                      backgroundColor: "var(--bg-color-card)",
+                    }}
+                  >
+                    <div style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: "8px",
+                      marginBottom: "14px",
+                    }}>
+                      <div>
+                        <h3 style={{ fontSize: "1.08rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
+                          ⚖️ 동일 지역·업종 주요 기업과 1:1 비교
+                        </h3>
+                        <p style={{ fontSize: "0.82rem", color: "var(--color-text-desc)", margin: "4px 0 0 0" }}>
+                          규모가 유사한 동종 계속사업자와의 연봉·임직원·결산 매출 맞대결 리포트
+                        </p>
+                      </div>
+                      <Link
+                        href={`/compare?a=${cleanBNo}&nameA=${encodeURIComponent(business.b_nm || "")}`}
+                        prefetch={false}
+                        rel="nofollow"
+                        style={{
+                          fontSize: "0.8rem",
+                          fontWeight: 700,
+                          color: "var(--color-primary)",
+                          textDecoration: "none",
+                        }}
+                      >
+                        직접 비교 대상 고르기 ➔
+                      </Link>
+                    </div>
+
+                    <div style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+                      gap: "12px",
+                    }}>
+                      {peerCompetitors.map((peer) => {
+                        const compareHref = buildCanonicalCompareHref(cleanBNo, peer.b_no);
+                        return (
+                          <Link
+                            key={peer.b_no}
+                            href={compareHref}
+                            prefetch={false}
+                            className="related-card"
+                            style={{
+                              textDecoration: "none",
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "8px",
+                              padding: "16px",
+                            }}
+                          >
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+                              <span style={{
+                                fontSize: "0.72rem",
+                                fontWeight: 800,
+                                color: "var(--color-primary)",
+                                backgroundColor: "var(--color-primary-light)",
+                                padding: "2px 8px",
+                                borderRadius: "999px",
+                                whiteSpace: "nowrap",
+                              }}>
+                                1:1 VS 비교
+                              </span>
+                              <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-primary)" }}>
+                                비교 보기 ➔
+                              </span>
+                            </div>
+
+                            <div style={{ fontWeight: 800, fontSize: "0.98rem", color: "var(--color-text-main)", lineHeight: 1.35, wordBreak: "keep-all" }}>
+                              {business.b_nm} <span style={{ color: "var(--color-text-desc)", fontWeight: 700 }}>vs</span> {peer.company_name}
+                            </div>
+
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "2px" }}>
+                              {peer.nps_sbscrb_nmps && peer.nps_sbscrb_nmps > 0 && (
+                                <span style={{
+                                  fontSize: "0.74rem",
+                                  fontWeight: 600,
+                                  color: "var(--color-text-sub)",
+                                  backgroundColor: "var(--bg-color-main)",
+                                  border: "1px solid var(--color-border)",
+                                  padding: "3px 8px",
+                                  borderRadius: "6px",
+                                  whiteSpace: "nowrap",
+                                }}>
+                                  임직원 {peer.nps_sbscrb_nmps.toLocaleString("ko-KR")}명
+                                </span>
+                              )}
+                              {peer.nps_est_avg_salary && peer.nps_est_avg_salary > 0 && (
+                                <span style={{
+                                  fontSize: "0.74rem",
+                                  fontWeight: 600,
+                                  color: "var(--color-text-sub)",
+                                  backgroundColor: "var(--bg-color-main)",
+                                  border: "1px solid var(--color-border)",
+                                  padding: "3px 8px",
+                                  borderRadius: "6px",
+                                  whiteSpace: "nowrap",
+                                }}>
+                                  추정연봉 {peer.nps_est_avg_salary >= 7400 ? "7,400만원+" : `${peer.nps_est_avg_salary.toLocaleString("ko-KR")}만원`}
+                                </span>
+                              )}
+                              {peer.latest_revenue && peer.latest_revenue > 0 && (
+                                <span style={{
+                                  fontSize: "0.74rem",
+                                  fontWeight: 600,
+                                  color: "var(--color-text-sub)",
+                                  backgroundColor: "var(--bg-color-main)",
+                                  border: "1px solid var(--color-border)",
+                                  padding: "3px 8px",
+                                  borderRadius: "6px",
+                                  whiteSpace: "nowrap",
+                                }}>
+                                  매출 {formatMoney(peer.latest_revenue)}
+                                </span>
+                              )}
+                            </div>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+
+                {/* 실제 검증 데이터 기반 자주 묻는 질문 (FAQPage JSON-LD 1:1 일치) */}
+                {publishedFaqs.length >= 2 && validBizName && (
+                  <section
+                    aria-label={`${validBizName} 자주 묻는 질문`}
+                    className="card"
+                    style={{
+                      marginTop: "24px",
+                      padding: "24px",
+                      border: "1px solid var(--color-border)",
+                      backgroundColor: "var(--bg-color-card)",
+                    }}
+                  >
+                    <h3 style={{ fontSize: "1.08rem", fontWeight: 800, color: "var(--color-text-main)", margin: "0 0 14px 0" }}>
+                      ❓ {validBizName} 자주 묻는 질문 (FAQ)
+                    </h3>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                      {publishedFaqs.map((faq, idx) => (
+                        <details
+                          key={faq.q}
+                          open={idx < 2}
+                          style={{
+                            borderRadius: "12px",
+                            border: "1px solid var(--color-border)",
+                            backgroundColor: "var(--bg-color-main)",
+                            padding: "14px 16px",
+                          }}
+                        >
+                          <summary style={{
+                            cursor: "pointer",
+                            fontSize: "0.94rem",
+                            fontWeight: 800,
+                            color: "var(--color-text-main)",
+                            lineHeight: 1.45,
+                            listStylePosition: "outside",
+                          }}>
+                            {faq.q}
+                          </summary>
+                          <p style={{
+                            margin: "10px 0 0 0",
+                            fontSize: "0.88rem",
+                            color: "var(--color-text-sub)",
+                            lineHeight: 1.6,
+                            wordBreak: "keep-all",
+                          }}>
+                            {faq.a}
+                          </p>
+                        </details>
+                      ))}
+                    </div>
+                  </section>
+                )}
 
                 {/* 동일 대표자 관련 사업자 */}
                 {relatedBusinesses && relatedBusinesses.length > 0 && (

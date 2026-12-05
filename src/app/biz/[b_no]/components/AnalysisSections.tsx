@@ -670,9 +670,9 @@ export function InsightSection({ business }: { business: BusinessData }) {
                       </div>
 
                       <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8rem", color: "var(--color-text-sub)", fontWeight: 700 }}>
-                          <span>당월 입사율: {hireRate}% (+{hires}명)</span>
-                          <span>당월 퇴사율: {exitRate}% (-{exits}명)</span>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "4px 12px", fontSize: "0.8rem", color: "var(--color-text-sub)", fontWeight: 700 }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", whiteSpace: "nowrap" }}>당월 입사율: {hireRate}% (+{hires.toLocaleString("ko-KR")}명)</span>
+                          <span style={{ display: "inline-flex", alignItems: "center", whiteSpace: "nowrap" }}>당월 퇴사율: {exitRate}% (-{exits.toLocaleString("ko-KR")}명)</span>
                         </div>
                         
                         <div style={{ display: "flex", height: "8px", borderRadius: "4px", overflow: "hidden", backgroundColor: "var(--color-border)" }}>
@@ -844,8 +844,10 @@ export function InsightSection({ business }: { business: BusinessData }) {
                         </span>
                         <span style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", fontWeight: 700, marginLeft: "4px" }}>명</span>
                       </div>
-                      <div style={{ fontSize: "0.8rem", color: "var(--color-text-sub)", fontWeight: 600 }}>
-                        당월 입사 <span style={{ color: "#3182f6", fontWeight: 700 }}>+{hires}명</span> | 퇴사 <span style={{ color: "#ef4444", fontWeight: 700 }}>-{exits}명</span>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 10px", fontSize: "0.8rem", color: "var(--color-text-sub)", fontWeight: 600 }}>
+                        <span style={{ whiteSpace: "nowrap" }}>당월 입사 <span style={{ color: "#3182f6", fontWeight: 700 }}>+{hires.toLocaleString("ko-KR")}명</span></span>
+                        <span style={{ color: "var(--color-border)" }}>|</span>
+                        <span style={{ whiteSpace: "nowrap" }}>퇴사 <span style={{ color: "#ef4444", fontWeight: 700 }}>-{exits.toLocaleString("ko-KR")}명</span></span>
                       </div>
                     </div>
                   </div>

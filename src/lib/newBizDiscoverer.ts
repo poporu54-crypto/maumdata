@@ -1,6 +1,7 @@
 import { query, upsertBusiness } from "@/lib/db";
 import { validateBizrNo } from "@/lib/bizValidation";
 import {
+  extractFscRichFields,
   getCorpBasicOutline,
   getCorpFinanceInfo,
   type CorpBasicOutline,
@@ -180,6 +181,11 @@ interface RawCorpCandidate {
   kospiYn: string;
   kosdaqYn: string;
   konexYn: string;
+  auditorName?: string | null;
+  auditOpinion?: string | null;
+  mainBank?: string | null;
+  fscAvgSalary?: number | null;
+  fscAvgTenure?: string | null;
 }
 
 async function fetchCorpPageCandidates(
@@ -224,6 +230,7 @@ async function fetchCorpPageCandidates(
         : "";
     const mrktDcd = cleanStr(item.corpRegMrktDcd).toUpperCase();
     const mrktDcdNm = cleanStr(item.corpRegMrktDcdNm);
+    const fscRich = extractFscRichFields(item);
     dedup.set(bNo, {
       bNo,
       crno,
@@ -265,6 +272,7 @@ async function fetchCorpPageCandidates(
         mrktDcdNm.includes("코넥스")
           ? "Y"
           : "N",
+      ...fscRich,
     });
   }
 
@@ -479,6 +487,14 @@ async function saveSingleCorpCandidate(
     taxTypeCd: nts.tax_type_cd || "01",
     bStt: nts.b_stt || "계속사업자",
     bSttCd: nts.b_stt_cd || "01",
+    rbfTaxType: nts.rbf_tax_type || null,
+    taxTypeChangeDt: nts.tax_type_change_dt || null,
+    ntsCloseDate: nts.end_dt || null,
+    auditorName: cand.auditorName ?? null,
+    auditOpinion: cand.auditOpinion ?? null,
+    mainBank: cand.mainBank ?? null,
+    fscAvgSalary: cand.fscAvgSalary ?? null,
+    fscAvgTenure: cand.fscAvgTenure ?? null,
     ntsLastSyncAt: now,
     npsLastSyncAt: npsResult.ok ? now : null,
   });
@@ -629,6 +645,14 @@ async function saveSingleFtcCandidate(
     taxTypeCd: nts.tax_type_cd || "01",
     bStt: nts.b_stt || "계속사업자",
     bSttCd: nts.b_stt_cd || "01",
+    rbfTaxType: nts.rbf_tax_type || null,
+    taxTypeChangeDt: nts.tax_type_change_dt || null,
+    ntsCloseDate: nts.end_dt || null,
+    auditorName: corpInfo?.auditorName ?? null,
+    auditOpinion: corpInfo?.auditOpinion ?? null,
+    mainBank: corpInfo?.mainBank ?? null,
+    fscAvgSalary: corpInfo?.fscAvgSalary ?? null,
+    fscAvgTenure: corpInfo?.fscAvgTenure ?? null,
     ntsLastSyncAt: now,
     npsLastSyncAt: cand.isCorp && npsResult.ok ? now : null,
   });
@@ -1069,6 +1093,11 @@ export async function ingestNewBusinessesFromBulkCheck(
           kospiYn: corpInfo.enpKoseYn === "Y" ? "Y" : "N",
           kosdaqYn: corpInfo.enpKosdaqYn === "Y" ? "Y" : "N",
           konexYn: corpInfo.enpKonexYn === "Y" ? "Y" : "N",
+          auditorName: corpInfo.auditorName ?? null,
+          auditOpinion: corpInfo.auditOpinion ?? null,
+          mainBank: corpInfo.mainBank ?? null,
+          fscAvgSalary: corpInfo.fscAvgSalary ?? null,
+          fscAvgTenure: corpInfo.fscAvgTenure ?? null,
         };
         await saveSingleCorpCandidate(rawCorp, target.nts);
         insertedBNos.push(target.bNo);

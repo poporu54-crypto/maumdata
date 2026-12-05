@@ -1,6 +1,6 @@
 import { query, pool } from "@/lib/db";
 import { getNtsBatchCompanyStatus } from "@/lib/ntsApi";
-import { getCorpFinanceInfo } from "@/lib/corpApi";
+import { getCorpBasicOutline, getCorpFinanceInfo } from "@/lib/corpApi";
 import { getNpsBplcInfoDetailed } from "@/lib/npsApi";
 import {
   resolveRegionHubSlug,
@@ -58,6 +58,11 @@ interface CandidateRow {
   nps_sbscrb_nmps: number | null;
   nps_last_sync_at: string | null;
   latest_fin_year: number | null;
+  auditor_name: string | null;
+  audit_opinion: string | null;
+  main_bank: string | null;
+  fsc_avg_salary: string | number | null;
+  fsc_avg_tenure: string | null;
 }
 
 /**
@@ -70,7 +75,8 @@ async function pickEnrichmentCandidates(limit: number): Promise<CandidateRow[]> 
 
   const listedRes = await query(
     `SELECT b_no, b_nm, b_adr, b_sector, main_biz, listing_status,
-            crno, corp_no, nps_sbscrb_nmps, nps_last_sync_at, latest_fin_year
+            crno, corp_no, nps_sbscrb_nmps, nps_last_sync_at, latest_fin_year,
+            auditor_name, audit_opinion, main_bank, fsc_avg_salary, fsc_avg_tenure
      FROM public.businesses
      WHERE b_stt_cd = '01'
        AND market_board IN ('KOSPI', 'KOSDAQ')
@@ -86,7 +92,8 @@ async function pickEnrichmentCandidates(limit: number): Promise<CandidateRow[]> 
     const remaining = safeLimit - picked.length;
     const corpRes = await query(
       `SELECT b_no, b_nm, b_adr, b_sector, main_biz, listing_status,
-              crno, corp_no, nps_sbscrb_nmps, nps_last_sync_at, latest_fin_year
+              crno, corp_no, nps_sbscrb_nmps, nps_last_sync_at, latest_fin_year,
+              auditor_name, audit_opinion, main_bank, fsc_avg_salary, fsc_avg_tenure
        FROM public.businesses
        WHERE b_stt_cd = '01'
          AND crno IS NOT NULL AND crno <> ''
@@ -188,6 +195,11 @@ export async function runSafeTier1EnrichmentBatch(
     const cand = candidates[i];
     if (i > 0) await sleep(delayMs);
 
+    const cleanNtsStr = (v: unknown): string | null => {
+      const s = String(v ?? "").trim();
+      return !s || s === "-" || s === "해당없음" || s === "없음" ? null : s;
+    };
+
     const nts = ntsMap.get(cand.b_no);
     const hasNts = Boolean(nts);
     const newBStt = nts?.b_stt || null;
@@ -195,6 +207,9 @@ export async function runSafeTier1EnrichmentBatch(
     const newTaxType = nts?.tax_type || null;
     const newTaxTypeCd = nts?.tax_type_cd || null;
     const newCloseDate = nts?.end_dt || null;
+    const newRbfTaxType = cleanNtsStr(nts?.rbf_tax_type);
+    const newTaxTypeChangeDt = cleanNtsStr(nts?.tax_type_change_dt);
+    const newNtsCloseDate = cleanNtsStr(nts?.end_dt);
 
     // 폐업(03) · 휴업(02) 감지 시 즉시 상태 반영 후 재무/연금 보강 생략
     if (hasNts && (newBSttCd === "02" || newBSttCd === "03")) {
@@ -205,10 +220,23 @@ export async function runSafeTier1EnrichmentBatch(
              close_date = COALESCE(NULLIF($6, ''), close_date),
              tax_type = COALESCE($4, tax_type),
              tax_type_cd = COALESCE($5, tax_type_cd),
+             rbf_tax_type = COALESCE($7, rbf_tax_type),
+             tax_type_change_dt = COALESCE($8, tax_type_change_dt),
+             nts_close_date = COALESCE($9, nts_close_date),
              nts_last_sync_at = NOW(),
              fin_last_sync_at = NOW()
          WHERE b_no = $1`,
-        [cand.b_no, newBStt, newBSttCd, newTaxType, newTaxTypeCd, newCloseDate]
+        [
+          cand.b_no,
+          newBStt,
+          newBSttCd,
+          newTaxType,
+          newTaxTypeCd,
+          newCloseDate,
+          newRbfTaxType,
+          newTaxTypeChangeDt,
+          newNtsCloseDate,
+        ]
       );
       closedMarkedCount++;
       updatedBNosForIndexNow.push(cand.b_no);
@@ -228,10 +256,32 @@ export async function runSafeTier1EnrichmentBatch(
     let latestFinYear: number | null = cand.latest_fin_year ? Number(cand.latest_fin_year) : null;
     let latestRevenue: number | null = null;
     let latestOpIncome: number | null = null;
+    let fscAuditorName: string | null = null;
+    let fscAuditOpinion: string | null = null;
+    let fscMainBank: string | null = null;
+    let fscAvgSalary: number | null = null;
+    let fscAvgTenure: string | null = null;
+
+    const needsFscRichFields =
+      !cand.auditor_name &&
+      !cand.audit_opinion &&
+      !cand.main_bank &&
+      !cand.fsc_avg_salary &&
+      !cand.fsc_avg_tenure;
 
     const rawCrno = (cand.crno || cand.corp_no || "").replace(/[^0-9]/g, "");
     if (rawCrno.length === 13 && !/^0+$/.test(rawCrno) && !isOverBudget()) {
-      const finHistory = await getCorpFinanceInfo(rawCrno);
+      const [finHistory, corpOutline] = await Promise.all([
+        getCorpFinanceInfo(rawCrno),
+        needsFscRichFields ? getCorpBasicOutline(cand.b_no, rawCrno) : Promise.resolve(null),
+      ]);
+      if (corpOutline) {
+        fscAuditorName = corpOutline.auditorName ?? null;
+        fscAuditOpinion = corpOutline.auditOpinion ?? null;
+        fscMainBank = corpOutline.mainBank ?? null;
+        fscAvgSalary = corpOutline.fscAvgSalary ?? null;
+        fscAvgTenure = corpOutline.fscAvgTenure ?? null;
+      }
       if (finHistory.length > 0) {
         const client = await pool.connect();
         try {
@@ -357,6 +407,14 @@ export async function runSafeTier1EnrichmentBatch(
          b_stt_cd = CASE WHEN $19 THEN COALESCE($3, b_stt_cd) ELSE b_stt_cd END,
          tax_type = CASE WHEN $19 THEN COALESCE($4, tax_type) ELSE tax_type END,
          tax_type_cd = CASE WHEN $19 THEN COALESCE($5, tax_type_cd) ELSE tax_type_cd END,
+         rbf_tax_type = CASE WHEN $19 THEN COALESCE($20, rbf_tax_type) ELSE rbf_tax_type END,
+         tax_type_change_dt = CASE WHEN $19 THEN COALESCE($21, tax_type_change_dt) ELSE tax_type_change_dt END,
+         nts_close_date = CASE WHEN $19 THEN COALESCE($22, nts_close_date) ELSE nts_close_date END,
+         auditor_name = COALESCE($23, auditor_name),
+         audit_opinion = COALESCE($24, audit_opinion),
+         main_bank = COALESCE($25, main_bank),
+         fsc_avg_salary = COALESCE($26, fsc_avg_salary),
+         fsc_avg_tenure = COALESCE($27, fsc_avg_tenure),
          b_sector = COALESCE($6, b_sector),
          nps_sbscrb_nmps = CASE WHEN $7 THEN $8 ELSE nps_sbscrb_nmps END,
          nps_linked = CASE WHEN $7 THEN true ELSE nps_linked END,
@@ -393,6 +451,14 @@ export async function runSafeTier1EnrichmentBatch(
         marketBoard,
         npsSyncSucceeded,
         hasNts,
+        newRbfTaxType,
+        newTaxTypeChangeDt,
+        newNtsCloseDate,
+        fscAuditorName,
+        fscAuditOpinion,
+        fscMainBank,
+        fscAvgSalary,
+        fscAvgTenure,
       ]
     );
 

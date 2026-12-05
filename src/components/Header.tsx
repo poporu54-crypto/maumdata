@@ -28,6 +28,7 @@ const MOBILE_MENU_SECTIONS = [
       { href: "/form/resume", icon: "📝", label: "표준 이력서 작성", desc: "즉시 PDF 저장 및 인쇄 지원" },
       { href: "/form/resignation", icon: "📄", label: "표준 사직서 작성", desc: "모바일 서명 날인 즉시 완성" },
       { href: "/contracts", icon: "📁", label: "내 영구 계약 보관함", desc: "체결 계약서 클라우드 영구 열람" },
+      { href: "/extension", icon: "🧩", label: "크롬 확장프로그램", desc: "웹페이지 사업자번호 드래그·우클릭 즉시 조회" },
       { href: "/partners", icon: "💼", label: "기업 공식 인증 · B2B 제휴", desc: "공식 프로필 등록 · 거래처 폐업 알림 신청" },
     ],
   },

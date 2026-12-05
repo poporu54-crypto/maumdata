@@ -261,7 +261,8 @@ input, button, select {
   bottom: 0;
   left: 0;
   right: 0;
-  z-index: 999;
+  z-index: 9990;
+  isolation: isolate;
   background: var(--bg-color-header);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
@@ -489,9 +490,13 @@ input, button, select {
     bottom: calc(80px + env(safe-area-inset-bottom)) !important;
   }
 
-  /* 모바일 화면에서 하단 바텀 내비게이션 바 공간 확보 */
+  /* 모바일 화면에서 하단 바텀 내비게이션 바 공간 확보 (광고/푸터 충돌 방지) */
   body {
-    padding-bottom: calc(74px + env(safe-area-inset-bottom)) !important;
+    padding-bottom: calc(92px + env(safe-area-inset-bottom)) !important;
+  }
+
+  main {
+    padding-bottom: 24px;
   }
 
   .container {
@@ -1590,4 +1595,43 @@ input::placeholder {
   .partners-inquiry-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* AdSense 레이어 격리 및 미충전(unfilled) 슬롯 완전 접기 — 모바일 하단 네비게이션 충돌 방지 */
+.ad-wrapper,
+.ad-container {
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
+  overflow: hidden;
+  max-width: 100%;
+}
+
+ins.adsbygoogle {
+  position: relative;
+  z-index: 1;
+  max-width: 100%;
+}
+
+ins.adsbygoogle[data-ad-status="unfilled"] {
+  display: none !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* 기업 상세 InsightSection 당월 입사율·퇴사율 배지 줄바꿈 깨짐 방지 */
+.biz-insight-section-wrap div[style*="space-between"][style*="0.8rem"],
+.biz-insight-section-wrap div[style*="space-between"][style*="0.75rem"] {
+  flex-wrap: wrap !important;
+  gap: 6px 12px !important;
+  align-items: center;
+}
+
+.biz-insight-section-wrap div[style*="space-between"][style*="0.8rem"] > span,
+.biz-insight-section-wrap div[style*="space-between"][style*="0.75rem"] > span {
+  display: inline-flex !important;
+  align-items: center;
+  white-space: nowrap !important;
 }

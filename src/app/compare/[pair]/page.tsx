@@ -77,6 +77,7 @@ export async function generateMetadata({ params }: ComparePairPageProps): Promis
     title,
     description,
     path: canonicalPath,
+    skipDefaultImages: true,
     ...(shouldNoIndex ? { robots: { index: false, follow: true } } : {}),
     keywords: [
       `${a.name} ${b.name} 비교`,

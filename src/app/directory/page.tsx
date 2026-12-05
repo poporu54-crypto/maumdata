@@ -1,7 +1,11 @@
 import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getDirectoryOverview, type DirectoryHubCardPreview } from "@/lib/directoryApi";
+import {
+  getDirectoryOverview,
+  getQualifyingRegionIndustryCombos,
+  type DirectoryHubCardPreview,
+} from "@/lib/directoryApi";
 import AdBanner from "@/components/AdBanner";
 import StatsRelatedNav from "@/components/StatsRelatedNav";
 import JsonLd from "@/components/JsonLd";
@@ -213,13 +217,21 @@ function HubGridSection({
 }
 
 export default async function DirectoryOverviewPage() {
-  const overview = await getDirectoryOverview();
+  const [overview, qualifyingCombos] = await Promise.all([
+    getDirectoryOverview(),
+    getQualifyingRegionIndustryCombos().catch(() => []),
+  ]);
   const { globalSummary, rankingHubs, regionHubs, industryHubs } = overview;
+  const featuredCombos = qualifyingCombos.slice(0, 16);
 
   const allHubLinks = [
     ...rankingHubs.map((h) => ({ title: h.title, path: `/directory/ranking/${h.slug}` })),
     ...regionHubs.map((h) => ({ title: h.title, path: `/directory/region/${h.slug}` })),
     ...industryHubs.map((h) => ({ title: h.title, path: `/directory/industry/${h.slug}` })),
+    ...featuredCombos.map((c) => ({
+      title: `${c.regionName} ${c.industryName} 주요 기업 순위`,
+      path: `/directory/combo/${c.regionSlug}/${c.industrySlug}`,
+    })),
   ];
 
   const jsonLd = buildDirectoryOverviewJsonLd({
@@ -378,6 +390,23 @@ export default async function DirectoryOverviewPage() {
           >
             🏭 핵심 산업·업종별 기업 ({industryHubs.length})
           </a>
+          {featuredCombos.length > 0 && (
+            <a
+              href="#section-combos"
+              style={{
+                padding: "8px 15px",
+                borderRadius: "999px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--bg-color-card)",
+                color: "var(--color-text-main)",
+                fontSize: "0.84rem",
+                fontWeight: 700,
+                textDecoration: "none",
+              }}
+            >
+              🔀 인기 지역 × 업종 교차 허브 ({qualifyingCombos.length})
+            </a>
+          )}
         </nav>
 
         <AdBanner />
@@ -405,6 +434,143 @@ export default async function DirectoryOverviewPage() {
           desc="소프트웨어·IT부터 반도체, 제약·바이오, 로봇·기계, K-뷰티·유통까지 주력 산업군별 대표 기업을 비교해 보세요."
           items={industryHubs}
         />
+
+        {featuredCombos.length > 0 && (
+          <section id="section-combos" style={{ marginTop: "48px", scrollMarginTop: "100px" }}>
+            <div style={{ marginBottom: "18px" }}>
+              <span
+                style={{
+                  display: "inline-block",
+                  fontSize: "0.75rem",
+                  fontWeight: 800,
+                  color: "var(--color-primary)",
+                  backgroundColor: "var(--color-primary-light)",
+                  padding: "4px 10px",
+                  borderRadius: "999px",
+                  marginBottom: "8px",
+                }}
+              >
+                REGION × INDUSTRY INTERSECTIONS
+              </span>
+              <h2
+                style={{
+                  fontSize: "1.45rem",
+                  fontWeight: 850,
+                  color: "var(--color-text-main)",
+                  letterSpacing: "-0.02em",
+                  margin: "0 0 6px 0",
+                  wordBreak: "keep-all",
+                }}
+              >
+                🔀 인기 지역 × 업종 교차 기업 허브
+              </h2>
+              <p style={{ fontSize: "0.92rem", color: "var(--color-text-desc)", margin: 0, lineHeight: 1.55 }}>
+                검증 계속사업자가 밀집한 전국 주요 업무지구와 핵심 산업군의 교차 순위를 바로 확인해 보세요.
+              </p>
+            </div>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fill, minmax(225px, 1fr))",
+                gap: "12px",
+              }}
+            >
+              {featuredCombos.map((combo) => (
+                <Link
+                  key={`${combo.regionSlug}-${combo.industrySlug}`}
+                  href={`/directory/combo/${combo.regionSlug}/${combo.industrySlug}`}
+                  prefetch={false}
+                  className="card related-card"
+                  style={{
+                    padding: "16px 18px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-card)",
+                    textDecoration: "none",
+                    color: "inherit",
+                    display: "flex",
+                    flexDirection: "column",
+                    justifyContent: "space-between",
+                    gap: "10px",
+                  }}
+                >
+                  <div>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "6px",
+                        marginBottom: "8px",
+                      }}
+                    >
+                      <span style={{ fontSize: "1.15rem", lineHeight: 1 }}>
+                        {combo.regionEmoji} {combo.industryEmoji}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: "0.72rem",
+                          fontWeight: 700,
+                          padding: "2px 8px",
+                          borderRadius: "999px",
+                          backgroundColor: "var(--bg-color-main)",
+                          border: "1px solid var(--color-border)",
+                          color: "var(--color-text-sub)",
+                        }}
+                      >
+                        {combo.businessCount.toLocaleString("ko-KR")}개사
+                      </span>
+                    </div>
+                    <h3
+                      style={{
+                        fontSize: "0.95rem",
+                        fontWeight: 800,
+                        color: "var(--color-text-main)",
+                        margin: "0 0 3px 0",
+                        wordBreak: "keep-all",
+                        lineHeight: 1.35,
+                      }}
+                    >
+                      {combo.regionName}
+                    </h3>
+                    <div
+                      style={{
+                        fontSize: "0.82rem",
+                        fontWeight: 700,
+                        color: "var(--color-primary)",
+                        wordBreak: "keep-all",
+                      }}
+                    >
+                      {combo.industryName}
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      borderTop: "1px solid var(--color-border)",
+                      paddingTop: "8px",
+                      fontSize: "0.75rem",
+                      color: "var(--color-text-desc)",
+                      fontWeight: 600,
+                    }}
+                  >
+                    <span>
+                      임직원 {combo.totalEmployees > 0 ? `${combo.totalEmployees.toLocaleString("ko-KR")}명` : "-"}
+                    </span>
+                    <span style={{ color: "var(--color-text-sub)", fontWeight: 700 }}>
+                      {combo.avgSalaryManwon
+                        ? `평균 ${combo.avgSalaryManwon.toLocaleString("ko-KR")}만`
+                        : "순위 보기 ➔"}
+                    </span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         <StatsRelatedNav currentPath="/directory" />
       </div>

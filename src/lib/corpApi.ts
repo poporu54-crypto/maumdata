@@ -24,6 +24,13 @@ export interface CorpBasicOutline {
   enpKosdaqYn?: string;    // 코스닥여부 (Y/N)
   enpKoseYn?: string;      // 거래소여부 (Y/N)
   enpKonexYn?: string;     // 코넥스여부 (Y/N)
+
+  // 금융위 공시 거버넌스·신용·급여 지표 (Phase 4-A)
+  auditorName?: string | null;  // 외부감사인 (actnAudpnNm)
+  auditOpinion?: string | null; // 감사의견 (audtRptOpnnCtt)
+  mainBank?: string | null;     // 주거래은행 (enpMntrBnkNm)
+  fscAvgSalary?: number | null; // 금융위 공시 1인 평균급여액 (원, enpPn1AvgSlryAmt)
+  fscAvgTenure?: string | null; // 평균 근속연수 (empeAvgCnwkTermCtt)
 }
 
 export interface CorpFinanceDetail {
@@ -40,6 +47,55 @@ const SERVICE_KEY = process.env.DATA_PORTAL_SERVICE_KEY || "";
 const CORP_OUTLINE_TIMEOUT_MS = 5000;
 const CORP_FINANCE_TIMEOUT_MS = 5500;
 const CORP_SEARCH_TIMEOUT_MS = 4500;
+
+export function cleanFscText(raw: unknown): string | null {
+  const s = String(raw ?? "").trim();
+  if (
+    !s ||
+    s === "-" ||
+    s === "N/A" ||
+    s === "NULL" ||
+    s === "null" ||
+    s === "해당없음" ||
+    s === "없음" ||
+    s === "미상"
+  ) {
+    return null;
+  }
+  return s;
+}
+
+export function parseFscPositiveInt(raw: unknown): number | null {
+  if (raw === null || raw === undefined) return null;
+  const cleaned = String(raw).replace(/[^0-9.-]/g, "").trim();
+  if (!cleaned) return null;
+  const num = Math.round(Number(cleaned));
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return num;
+}
+
+export function cleanFscTenure(raw: unknown): string | null {
+  const cleaned = cleanFscText(raw);
+  if (!cleaned) return null;
+  if (/^0+(?:\.0+)?(?:\s*년)?$/.test(cleaned)) return null;
+  return cleaned;
+}
+
+export function extractFscRichFields(item: any): {
+  auditorName: string | null;
+  auditOpinion: string | null;
+  mainBank: string | null;
+  fscAvgSalary: number | null;
+  fscAvgTenure: string | null;
+} {
+  return {
+    auditorName: cleanFscText(item?.actnAudpnNm),
+    auditOpinion: cleanFscText(item?.audtRptOpnnCtt),
+    mainBank: cleanFscText(item?.enpMntrBnkNm),
+    fscAvgSalary: parseFscPositiveInt(item?.enpPn1AvgSlryAmt),
+    fscAvgTenure: cleanFscTenure(item?.empeAvgCnwkTermCtt),
+  };
+}
 
 function extractListingFlags(item: any): {
   enpPbncYn: string;
@@ -87,7 +143,8 @@ export async function getCorpBasicOutline(bizrNo: string, crno?: string): Promis
   if (cleanBNo.length !== 10 && cleanCrno.length !== 13) return null;
 
   // getCorpOutline_V2는 crno 외에 bzno(사업자등록번호) 필터도 지원합니다.
-  let url = `https://apis.data.go.kr/1160100/service/GetCorpBasicInfoService_V2/getCorpOutline_V2?serviceKey=${SERVICE_KEY}&pageNo=1&numOfRows=1&resultType=json`;
+  // 최신 분기/반기 행에 감사인·주거래은행 등이 비어 있는 경우를 보완하기 위해 1회 호출로 최대 5행 조회 후 비어 있는 항목만 보충합니다.
+  let url = `https://apis.data.go.kr/1160100/service/GetCorpBasicInfoService_V2/getCorpOutline_V2?serviceKey=${SERVICE_KEY}&pageNo=1&numOfRows=5&resultType=json`;
   if (cleanCrno.length === 13) {
     url += `&crno=${cleanCrno}`;
   } else if (cleanBNo.length === 10) {
@@ -142,6 +199,15 @@ export async function getCorpBasicOutline(bizrNo: string, crno?: string): Promis
       const fssCorpUnqNo = String(item.fssCorpUnqNo || "").trim();
       const sicCd = String(item.sicCd || "").trim();
       const listingFlags = extractListingFlags(item);
+      const richFields = extractFscRichFields(item);
+      for (const fallbackItem of itemList.slice(1)) {
+        const extra = extractFscRichFields(fallbackItem);
+        if (!richFields.auditorName && extra.auditorName) richFields.auditorName = extra.auditorName;
+        if (!richFields.auditOpinion && extra.auditOpinion) richFields.auditOpinion = extra.auditOpinion;
+        if (!richFields.mainBank && extra.mainBank) richFields.mainBank = extra.mainBank;
+        if (!richFields.fscAvgSalary && extra.fscAvgSalary) richFields.fscAvgSalary = extra.fscAvgSalary;
+        if (!richFields.fscAvgTenure && extra.fscAvgTenure) richFields.fscAvgTenure = extra.fscAvgTenure;
+      }
       return {
         crno: validCrno,
         corpNm: item.enpPbanCmpyNm || item.corpNm || "",
@@ -163,6 +229,7 @@ export async function getCorpBasicOutline(bizrNo: string, crno?: string): Promis
         enpStacNm: item.enpStacMm ? `${item.enpStacMm}월 결산` : "",
         enpMainBizNm: item.enpMainBizNm || "",
         ...listingFlags,
+        ...richFields,
       };
     }
 
@@ -349,6 +416,7 @@ export async function searchCorpOutline(corpNm: string): Promise<CorpBasicOutlin
         const fssCorpUnqNo = String(item.fssCorpUnqNo || "").trim();
         const sicCd = String(item.sicCd || "").trim();
         const listingFlags = extractListingFlags(item);
+        const richFields = extractFscRichFields(item);
         byBzno.set(bzno, {
           crno: item.crno && !/^0+$/.test(String(item.crno).replace(/[^0-9]/g, "")) ? item.crno : "",
           corpNm: corpNmFormatted,
@@ -370,6 +438,7 @@ export async function searchCorpOutline(corpNm: string): Promise<CorpBasicOutlin
           enpStacNm: item.enpStacMm ? `${item.enpStacMm}월 결산` : "",
           enpMainBizNm: item.enpMainBizNm || "",
           ...listingFlags,
+          ...richFields,
         });
       }
       const results = Array.from(byBzno.values());

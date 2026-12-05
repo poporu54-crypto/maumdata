@@ -104,19 +104,21 @@ export default function AdSpace({
 
   return (
     <div
-      className="ad-wrapper no-print"
+      className="ad-wrapper ad-container no-print"
       style={{
         margin: isFilled ? "24px auto" : "0 auto",
         padding: isFilled ? "8px" : "0",
         borderRadius: "12px",
         textAlign: "center",
+        ...style,
         position: "relative",
         zIndex: 1,
-        ...style,
+        isolation: "isolate",
         width: "100%",
         maxWidth: safeMaxWidth,
         overflow: "hidden",
         boxSizing: "border-box",
+        minHeight: 0,
       }}
     >
       {adType === "infeed" ? (

@@ -59,6 +59,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
       tpl.desc ||
       `${tpl.title} 서식의 필수 항목들을 회원가입 없이 실시간으로 작성하고, 최적화된 A4 비율의 PDF로 저장 및 즉시 인쇄해보세요.`,
     path: canonicalPath,
+    skipDefaultImages: true,
     ogTitle: `무료 ${tpl.title} 양식 (즉시 작성/인쇄) | 마음데이타 FORM`,
     ogDescription:
       tpl.desc || `${tpl.title} 서식을 웹에서 타이핑하여 즉시 PDF로 저장하고 A4 인쇄하세요.`,

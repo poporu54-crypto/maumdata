@@ -1,9 +1,20 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { BulkCheckResultItem } from "@/app/api/biz/bulk-status/route";
 import { vibrateDevice } from "@/lib/appBridge";
+import { validateBizrNo } from "@/lib/bizValidation";
+
+const MAX_BULK_COUNT = 100;
+const MAX_UPLOAD_BYTES = 2 * 1024 * 1024; // 2MB
+
+interface UploadNotice {
+  fileName: string;
+  extractedCount: number;
+  totalFound: number;
+  truncated: boolean;
+}
 
 type FilterTab = "all" | "danger" | "caution" | "safe";
 
@@ -50,6 +61,59 @@ function extractBizNumbersFromRawText(raw: string): string[] {
   return out;
 }
 
+function formatBizNo10(digits: string): string {
+  if (digits.length !== 10) return digits;
+  return `${digits.slice(0, 3)}-${digits.slice(3, 5)}-${digits.slice(5)}`;
+}
+
+/**
+ * 업로드된 CSV / TXT / TSV 파일 본문에서 중복 제거된 10자리 사업자등록번호를 순서대로 추출합니다.
+ * - 하이픈 포함 형식(000-00-00000)은 오타 검증을 위해 그대로 포함합니다.
+ * - 하이픈 없는 10자리 숫자는 전화번호·주문번호 혼입을 줄이기 위해 국세청 체크섬 통과 번호를 우선 선별합니다.
+ */
+function extractAllBizNumbersFromFileText(raw: string): string[] {
+  if (!raw) return [];
+  const cleaned = raw.replace(/^\uFEFF/, "");
+  const regex = /(?:^|[^\d])(\d{3}-\d{2}-\d{5}|\d{10})(?=$|[^\d])/g;
+
+  const preferredSeen = new Set<string>();
+  const preferred: string[] = [];
+  const rawSeen = new Set<string>();
+  const allRaw: string[] = [];
+
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(cleaned)) !== null) {
+    const token = match[1];
+    const digits = token.replace(/[^0-9]/g, "");
+    if (digits.length !== 10) continue;
+
+    if (!rawSeen.has(digits)) {
+      rawSeen.add(digits);
+      allRaw.push(digits);
+    }
+
+    const isHyphenated = token.includes("-");
+    if ((isHyphenated || validateBizrNo(digits)) && !preferredSeen.has(digits)) {
+      preferredSeen.add(digits);
+      preferred.push(digits);
+    }
+  }
+
+  if (preferred.length > 0) return preferred;
+  if (allRaw.length > 0) return allRaw;
+
+  const fallbackSeen = new Set<string>();
+  const fallback: string[] = [];
+  for (const line of cleaned.split(/[\r\n,;\t]+/)) {
+    const digits = line.replace(/[^0-9]/g, "");
+    if (digits.length === 10 && !fallbackSeen.has(digits)) {
+      fallbackSeen.add(digits);
+      fallback.push(digits);
+    }
+  }
+  return fallback;
+}
+
 function escapeCsvCell(val: string | number | null | undefined): string {
   const s = String(val ?? "");
   if (/[",\r\n]/.test(s)) {
@@ -73,6 +137,9 @@ export default function BulkCheckClient() {
   } | null>(null);
   const [filterTab, setFilterTab] = useState<FilterTab>("all");
   const [copiedNotice, setCopiedNotice] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [uploadNotice, setUploadNotice] = useState<UploadNotice | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const detectedBNos = useMemo(() => extractBizNumbersFromRawText(rawInput), [rawInput]);
 
@@ -80,6 +147,109 @@ export default function BulkCheckClient() {
     if (filterTab === "all") return results;
     return results.filter((r) => r.statusLevel === filterTab);
   }, [results, filterTab]);
+
+  const riskStats = useMemo(() => {
+    let closedCount = 0;
+    let suspendedCount = 0;
+    let simplifiedTaxCount = 0;
+    let simplifiedCannotIssueCount = 0;
+
+    for (const row of results) {
+      const sttCd = (row.bSttCd || "").trim();
+      const sttText = row.bStt || "";
+      const taxCd = (row.taxTypeCd || "").trim();
+      const taxText = row.taxType || "";
+
+      if (sttCd === "03" || sttText.includes("폐업")) {
+        closedCount++;
+      } else if (sttCd === "02" || sttText.includes("휴업")) {
+        suspendedCount++;
+      } else if (sttCd === "01" && (taxCd === "02" || taxText.includes("간이"))) {
+        simplifiedTaxCount++;
+        if (!taxText.includes("세금계산서 발급사업자")) {
+          simplifiedCannotIssueCount++;
+        }
+      }
+    }
+
+    const closedOrSuspendedCount = closedCount + suspendedCount;
+    return {
+      closedCount,
+      suspendedCount,
+      closedOrSuspendedCount,
+      simplifiedTaxCount,
+      simplifiedCannotIssueCount,
+      hasAnyRisk: closedOrSuspendedCount > 0 || simplifiedTaxCount > 0,
+    };
+  }, [results]);
+
+  const handleFileUpload = async (file: File | null | undefined) => {
+    if (!file) return;
+
+    const validExt = /\.(csv|txt|tsv)$/i.test(file.name);
+    const validMime =
+      file.type === "text/csv" ||
+      file.type === "text/plain" ||
+      file.type === "text/tab-separated-values" ||
+      file.type === "application/vnd.ms-excel";
+
+    if (!validExt && !validMime) {
+      setErrorMsg("CSV, TXT, TSV 파일만 업로드할 수 있습니다. 엑셀 파일은 CSV로 저장한 뒤 올려 주세요.");
+      return;
+    }
+
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setErrorMsg("파일 용량은 최대 2MB까지 지원합니다. 목록을 나누어 업로드해 주세요.");
+      return;
+    }
+
+    try {
+      const buffer = await file.arrayBuffer();
+      let decoded = new TextDecoder("utf-8", { fatal: false }).decode(buffer);
+      if (decoded.includes("\uFFFD")) {
+        try {
+          decoded = new TextDecoder("euc-kr").decode(buffer);
+        } catch {
+          // 일부 환경에서 euc-kr 디코더 미지원 시 UTF-8 결과 유지
+        }
+      }
+
+      const allUnique = extractAllBizNumbersFromFileText(decoded);
+      if (allUnique.length === 0) {
+        setUploadNotice(null);
+        setErrorMsg(`"${file.name}" 파일에서 10자리 사업자등록번호를 찾지 못했습니다. 파일 내용을 확인해 주세요.`);
+        return;
+      }
+
+      const capped = allUnique.slice(0, MAX_BULK_COUNT);
+      setRawInput(capped.map(formatBizNo10).join("\n"));
+      setErrorMsg("");
+      setUploadNotice({
+        fileName: file.name,
+        extractedCount: capped.length,
+        totalFound: allUnique.length,
+        truncated: allUnique.length > MAX_BULK_COUNT,
+      });
+      vibrateDevice(15);
+    } catch {
+      setErrorMsg("파일을 읽는 중 오류가 발생했습니다. CSV 또는 TXT 파일인지 확인해 주세요.");
+    }
+  };
+
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    void handleFileUpload(file);
+    e.target.value = "";
+  };
+
+  const handleDropFile = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+    if (loading) return;
+    const file = e.dataTransfer.files?.[0];
+    void handleFileUpload(file);
+  };
 
   const runCheck = async (targetBNos: string[]) => {
     if (targetBNos.length === 0) {
@@ -113,6 +283,7 @@ export default function BulkCheckClient() {
   };
 
   const handleLoadSample = () => {
+    setUploadNotice(null);
     setRawInput(SAMPLE_PRESET_TEXT);
     const parsed = extractBizNumbersFromRawText(SAMPLE_PRESET_TEXT);
     void runCheck(parsed);
@@ -243,9 +414,139 @@ export default function BulkCheckClient() {
           </button>
         </div>
 
+        {/* CSV / TXT / TSV 파일 드래그앤드롭 + 선택 업로드 */}
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!loading) setIsDragOver(true);
+          }}
+          onDragEnter={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!loading) setIsDragOver(true);
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDragOver(false);
+          }}
+          onDrop={handleDropFile}
+          style={{
+            marginBottom: "12px",
+            padding: "14px 16px",
+            borderRadius: "12px",
+            border: isDragOver
+              ? "2px dashed var(--color-primary)"
+              : "1.5px dashed var(--color-border)",
+            backgroundColor: isDragOver
+              ? "var(--color-primary-light)"
+              : "var(--bg-color-main)",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "10px",
+            transition: "border-color 0.15s ease, background-color 0.15s ease",
+          }}
+        >
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".csv,.txt,.tsv,text/csv,text/plain,text/tab-separated-values"
+            onChange={handleFileInputChange}
+            disabled={loading}
+            aria-label="CSV 또는 TXT 거래처 목록 파일 선택"
+            style={{ display: "none" }}
+          />
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0, flex: "1 1 240px" }}>
+            <span style={{ fontSize: "1.25rem", flexShrink: 0 }}>📂</span>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: "0.84rem", fontWeight: 700, color: "var(--color-text-main)" }}>
+                {isDragOver
+                  ? "여기에 파일을 놓으면 사업자번호를 자동으로 추출합니다"
+                  : "CSV · TXT · TSV 파일을 끌어다 놓거나 불러오세요"}
+              </div>
+              <div style={{ fontSize: "0.75rem", color: "var(--color-text-desc)", marginTop: "2px" }}>
+                한글 엑셀(EUC-KR / UTF-8) CSV 자동 인식 · 최대 2MB · 중복 제외 상위 100건 추출
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => fileInputRef.current?.click()}
+            style={{
+              padding: "8px 14px",
+              borderRadius: "10px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--bg-color-card)",
+              color: "var(--color-text-main)",
+              fontSize: "0.8rem",
+              fontWeight: 700,
+              cursor: loading ? "not-allowed" : "pointer",
+              whiteSpace: "nowrap",
+            }}
+          >
+            📄 CSV / TXT 파일 불러오기
+          </button>
+        </div>
+
+        {uploadNotice && (
+          <div
+            role="status"
+            style={{
+              marginBottom: "12px",
+              padding: "11px 14px",
+              borderRadius: "10px",
+              border: "1px solid rgba(49, 130, 246, 0.28)",
+              backgroundColor: "var(--color-primary-light)",
+              color: "var(--color-text-main)",
+              fontSize: "0.82rem",
+              lineHeight: 1.5,
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "10px",
+              flexWrap: "wrap",
+            }}
+          >
+            <span>
+              📄 <strong>{uploadNotice.fileName}</strong>에서 중복 제외{" "}
+              <strong style={{ color: "var(--color-primary)" }}>{uploadNotice.extractedCount}건</strong>의
+              사업자번호를 추출했습니다.
+              {uploadNotice.truncated && (
+                <span style={{ color: "var(--color-text-sub)" }}>
+                  {" "}
+                  (총 {uploadNotice.totalFound.toLocaleString("ko-KR")}건 중 1회 한도인 상위 100건만 입력됨)
+                </span>
+              )}
+            </span>
+            <button
+              type="button"
+              onClick={() => setUploadNotice(null)}
+              aria-label="업로드 안내 닫기"
+              style={{
+                background: "none",
+                border: "none",
+                color: "var(--color-text-desc)",
+                fontSize: "0.78rem",
+                cursor: "pointer",
+                padding: "2px 4px",
+              }}
+            >
+              닫기
+            </button>
+          </div>
+        )}
+
         <textarea
           value={rawInput}
-          onChange={(e) => setRawInput(e.target.value)}
+          onChange={(e) => {
+            setRawInput(e.target.value);
+            if (uploadNotice) setUploadNotice(null);
+          }}
           rows={7}
           placeholder={
             "예시 (줄바꿈·쉼표·탭·하이픈 유무 모두 자동 인식):\n124-81-00998\n(주)거래처상사\t220-81-62517\n1208147521, 131-86-27632"
@@ -289,6 +590,7 @@ export default function BulkCheckClient() {
                   setResults([]);
                   setSummary(null);
                   setErrorMsg("");
+                  setUploadNotice(null);
                 }}
                 style={{
                   background: "none",
@@ -447,6 +749,203 @@ export default function BulkCheckClient() {
               </div>
             </button>
           </div>
+
+          {/* 위험·주의 거래처 감지 시 맥락형 실무 대응 CTA 배너 */}
+          {riskStats.hasAnyRisk && (
+            <div
+              role="region"
+              aria-label="감지된 거래처 세무·계약 리스크 대응 가이드"
+              className="card"
+              style={{
+                padding: "20px 22px",
+                border:
+                  riskStats.closedOrSuspendedCount > 0
+                    ? "1.5px solid rgba(220, 38, 38, 0.35)"
+                    : "1.5px solid rgba(217, 119, 6, 0.35)",
+                backgroundColor:
+                  riskStats.closedOrSuspendedCount > 0
+                    ? "rgba(239, 68, 68, 0.05)"
+                    : "rgba(245, 158, 11, 0.06)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "12px",
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", flexWrap: "wrap" }}>
+                <div style={{ flex: "1 1 320px" }}>
+                  <div
+                    style={{
+                      fontSize: "0.95rem",
+                      fontWeight: 850,
+                      color: riskStats.closedOrSuspendedCount > 0 ? "#dc2626" : "#b45309",
+                      marginBottom: "6px",
+                      wordBreak: "keep-all",
+                    }}
+                  >
+                    {riskStats.closedOrSuspendedCount > 0
+                      ? `🚨 휴·폐업 거래처 ${riskStats.closedOrSuspendedCount}건 감지 (${[
+                          riskStats.closedCount > 0 ? `폐업 ${riskStats.closedCount}건` : null,
+                          riskStats.suspendedCount > 0 ? `휴업 ${riskStats.suspendedCount}건` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}) — 매입세액 불공제 주의`
+                      : `⚠️ 간이과세자 거래처 ${riskStats.simplifiedTaxCount}건 감지 — 세금계산서 발급 가능 여부 확인`}
+                  </div>
+                  <p
+                    style={{
+                      fontSize: "0.84rem",
+                      color: "var(--color-text-sub)",
+                      lineHeight: 1.6,
+                      margin: 0,
+                      wordBreak: "keep-all",
+                    }}
+                  >
+                    {riskStats.closedOrSuspendedCount > 0 ? (
+                      <>
+                        폐업일 이후 수취한 세금계산서는 부가가치세 <strong>매입세액 공제가 부인</strong>되고 가산세가 부과될 수 있습니다. 대금 송금을 보류하고 미수금 회수나 계약 해지 통지가 필요하다면 공식 문서로 기록을 남겨 두세요.
+                        {riskStats.simplifiedTaxCount > 0 && (
+                          <>
+                            {" "}
+                            함께 확인된 간이과세자 <strong>{riskStats.simplifiedTaxCount}건</strong>도 세금계산서 발급 가능 대상인지 구분해 정산하시기 바랍니다.
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        간이과세자는 매출 규모에 따라 세금계산서 발급 가능 사업자와 발급 불가 사업자로 나뉩니다.{" "}
+                        {riskStats.simplifiedCannotIssueCount > 0
+                          ? `이번 조회에서 발급 제한이 의심되는 간이과세자 ${riskStats.simplifiedCannotIssueCount}건이 확인되었으므로, 정산 전 영수증·거래명세서 또는 카드·현금영수증 적격증빙 처리 가능 여부를 꼭 점검하세요.`
+                          : "표의 과세유형 세부 문구와 전환일자를 확인한 뒤 세금계산서 수취 및 부가세 정산을 진행하세요."}
+                      </>
+                    )}
+                  </p>
+                </div>
+
+                {riskStats.closedOrSuspendedCount > 0 && filterTab !== "danger" && (
+                  <button
+                    type="button"
+                    onClick={() => setFilterTab("danger")}
+                    style={{
+                      padding: "6px 12px",
+                      borderRadius: "8px",
+                      border: "1px solid rgba(220, 38, 38, 0.35)",
+                      backgroundColor: "var(--bg-color-card)",
+                      color: "#dc2626",
+                      fontSize: "0.78rem",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    위험 {summary.dangerCount}건만 필터링
+                  </button>
+                )}
+              </div>
+
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                {riskStats.closedOrSuspendedCount > 0 ? (
+                  <>
+                    <Link
+                      href="/form/generic_certification_of_contents"
+                      prefetch={false}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "9px 14px",
+                        borderRadius: "10px",
+                        backgroundColor: "var(--bg-color-card)",
+                        border: "1px solid rgba(220, 38, 38, 0.3)",
+                        color: "var(--color-text-main)",
+                        fontSize: "0.82rem",
+                        fontWeight: 800,
+                        textDecoration: "none",
+                      }}
+                    >
+                      📄 내용증명(대금청구·계약해지) 무료 작성 ➔
+                    </Link>
+                    <Link
+                      href="/partners?type=closure_alert"
+                      prefetch={false}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "9px 14px",
+                        borderRadius: "10px",
+                        backgroundColor: "var(--color-primary)",
+                        color: "#ffffff",
+                        fontSize: "0.82rem",
+                        fontWeight: 800,
+                        textDecoration: "none",
+                      }}
+                    >
+                      🔔 거래처 휴·폐업 정기 모니터링 · B2B 제휴 문의 ➔
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <Link
+                      href="/form/generic_gov_transaction_statement"
+                      prefetch={false}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "9px 14px",
+                        borderRadius: "10px",
+                        backgroundColor: "var(--bg-color-card)",
+                        border: "1px solid rgba(217, 119, 6, 0.35)",
+                        color: "var(--color-text-main)",
+                        fontSize: "0.82rem",
+                        fontWeight: 800,
+                        textDecoration: "none",
+                      }}
+                    >
+                      🧾 거래명세서 무료 작성 ➔
+                    </Link>
+                    <Link
+                      href="/form/generic_receipt"
+                      prefetch={false}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "9px 14px",
+                        borderRadius: "10px",
+                        backgroundColor: "var(--bg-color-card)",
+                        border: "1px solid var(--color-border)",
+                        color: "var(--color-text-main)",
+                        fontSize: "0.82rem",
+                        fontWeight: 700,
+                        textDecoration: "none",
+                      }}
+                    >
+                      📄 영수증 양식 작성 ➔
+                    </Link>
+                    <Link
+                      href="/partners?type=closure_alert"
+                      prefetch={false}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "9px 14px",
+                        borderRadius: "10px",
+                        backgroundColor: "var(--color-primary)",
+                        color: "#ffffff",
+                        fontSize: "0.82rem",
+                        fontWeight: 800,
+                        textDecoration: "none",
+                      }}
+                    >
+                      🔔 과세전환 · 휴폐업 자동 알림 신청 ➔
+                    </Link>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* 액션 툴바 (엑셀 CSV 다운로드 / 클립보드 복사) */}
           <div

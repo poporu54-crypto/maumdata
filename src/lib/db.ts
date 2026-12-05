@@ -4,6 +4,7 @@ import {
   resolveRegionHubSlug,
   resolveIndustryHubSlug,
   resolveMarketBoard,
+  estimateAnnualSalaryManwon,
 } from "./directoryConfig";
 import {
   getIndustryStatsSnapshot,
@@ -41,8 +42,95 @@ export async function query(text: string, params?: any[]) {
   return res;
 }
 
+export interface BusinessRecord {
+  b_no: string;
+  b_nm: string;
+  p_nm: string;
+  start_dt: string;
+  b_adr: string;
+  b_sector: string;
+  b_type: string;
+  corp_no: string;
+  dart_code: string;
+  description: string;
+  credit_rating: string;
+  industry_rank: string;
+  is_sme: string;
+  listing_status: string;
+  homepage: string;
+  main_biz: string;
+  is_audited: boolean;
+  bStt: string;
+  bSttCd: string;
+  npsSbscrbNmps: number;
+  npsLinked: boolean;
+  npsChrgAmt: number;
+  corpEnm: string;
+  crno: string;
+  enpTlno: string;
+  enpFxno: string;
+  enpPncd: string;
+  enpStacNm: string;
+  enpMainBizNm: string;
+  dataSource: "public" | "local" | "estimated";
+  mailOrderNo: string;
+  declareOrg: string;
+  goodsType: string;
+  sellType: string;
+  closeDate: string;
+  repEmail: string;
+  zipCd: string;
+  newAcqsNmps: number;
+  lossSbscrbNmps: number;
+  telNo: string;
+  brand_name: string;
+  ntsLastSyncAt: any;
+  npsLastSyncAt: any;
+  patentsLastSyncAt: any;
+  bidsLastSyncAt: any;
+  dartLastSyncAt: any;
+  taxType: string;
+  taxTypeCd: string;
+  auditorName?: string | null;
+  auditOpinion?: string | null;
+  mainBank?: string | null;
+  fscAvgSalary?: number | null;
+  fscAvgTenure?: string | null;
+  rbfTaxType?: string | null;
+  taxTypeChangeDt?: string | null;
+  ntsCloseDate?: string | null;
+  historyTimeline: Array<{
+    eventDate: string;
+    eventTitle: string;
+    eventDescription: string;
+  }>;
+  employmentHistory: Array<{
+    recordMonth: string;
+    employees: number;
+    newAcquisitions: number;
+    losses: number;
+    npsChargeAmount: number;
+  }>;
+  history: Array<{
+    year: number;
+    revenue: number;
+    operatingIncome: number;
+    netIncome: number;
+    totalAssets: number;
+    totalLiabilities: number;
+    totalEquity: number;
+    employees: number;
+  }>;
+}
+
+function parseOptionalBigInt(val: unknown): number | null {
+  if (val === null || val === undefined || val === "") return null;
+  const num = Number(val);
+  return Number.isFinite(num) && num > 0 ? Math.round(num) : null;
+}
+
 // 1. 특정 사업자번호로 기업 상세 정보 및 재무이력 조회 (순수 조회 전용 — 조회수 증가 사이드이펙트 분리)
-export async function getBusinessByBNo(bNo: string) {
+export async function getBusinessByBNo(bNo: string): Promise<BusinessRecord | null> {
   const clean = bNo.replace(/[^0-9]/g, "");
   const bizResult = await query("SELECT * FROM businesses WHERE b_no = $1 LIMIT 1", [clean]);
   if (bizResult.rows.length === 0) return null;
@@ -107,7 +195,11 @@ export async function getBusinessByBNo(bNo: string) {
     enpPncd: business.enp_pncd || "",
     enpStacNm: business.enp_stac_nm || "",
     enpMainBizNm: business.enp_main_biz_nm || "",
-    dataSource: business.data_source || "local",
+    dataSource: (
+      business.data_source === "public" || business.data_source === "estimated"
+        ? business.data_source
+        : "local"
+    ) as "public" | "local" | "estimated",
     mailOrderNo: business.mail_order_no || "",
     declareOrg: business.declare_org || "",
     goodsType: business.goods_type || "",
@@ -126,6 +218,14 @@ export async function getBusinessByBNo(bNo: string) {
     dartLastSyncAt: business.dart_last_sync_at,
     taxType: business.tax_type || "부가가치세 일반과세자",
     taxTypeCd: business.tax_type_cd || "01",
+    auditorName: business.auditor_name || null,
+    auditOpinion: business.audit_opinion || null,
+    mainBank: business.main_bank || null,
+    fscAvgSalary: parseOptionalBigInt(business.fsc_avg_salary),
+    fscAvgTenure: business.fsc_avg_tenure || null,
+    rbfTaxType: business.rbf_tax_type || null,
+    taxTypeChangeDt: business.tax_type_change_dt || null,
+    ntsCloseDate: business.nts_close_date || null,
     historyTimeline: timelineResult.rows.map((r: any) => ({
       eventDate: r.eventDate,
       eventTitle: r.eventTitle,
@@ -360,6 +460,30 @@ export async function upsertBusiness(biz: any) {
     }
   }
 
+  const cleanNullableText = (v: unknown): string | null => {
+    const s = String(v ?? "").trim();
+    if (!s || s === "-" || s === "N/A" || s === "NULL" || s === "null" || s === "해당없음" || s === "없음") {
+      return null;
+    }
+    return s;
+  };
+  const cleanPositiveBigInt = (v: unknown): number | null => {
+    if (v === null || v === undefined || v === "") return null;
+    const cleaned = String(v).replace(/[^0-9.-]/g, "").trim();
+    if (!cleaned) return null;
+    const num = Math.round(Number(cleaned));
+    return Number.isFinite(num) && num > 0 ? num : null;
+  };
+
+  const auditorName = cleanNullableText(biz.auditorName ?? biz.auditor_name);
+  const auditOpinion = cleanNullableText(biz.auditOpinion ?? biz.audit_opinion);
+  const mainBank = cleanNullableText(biz.mainBank ?? biz.main_bank);
+  const fscAvgSalary = cleanPositiveBigInt(biz.fscAvgSalary ?? biz.fsc_avg_salary);
+  const fscAvgTenure = cleanNullableText(biz.fscAvgTenure ?? biz.fsc_avg_tenure);
+  const rbfTaxType = cleanNullableText(biz.rbfTaxType ?? biz.rbf_tax_type);
+  const taxTypeChangeDt = cleanNullableText(biz.taxTypeChangeDt ?? biz.tax_type_change_dt);
+  const ntsCloseDate = cleanNullableText(biz.ntsCloseDate ?? biz.nts_close_date);
+
   // 1. Main Business upsert
   await query(`
     INSERT INTO businesses (
@@ -373,12 +497,16 @@ export async function upsertBusiness(biz: any) {
       tax_type, tax_type_cd,
       b_stt, b_stt_cd, nps_chrg_amt,
       region_hub_slug, industry_hub_slug, market_board,
-      latest_fin_year, latest_revenue, latest_operating_income
+      latest_fin_year, latest_revenue, latest_operating_income,
+      auditor_name, audit_opinion, main_bank, fsc_avg_salary, fsc_avg_tenure,
+      rbf_tax_type, tax_type_change_dt, nts_close_date
     ) VALUES (
       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27,
       $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40,
       $41, $42, $43, $44, $45,
-      $46, $47, $48, $49, $50, $51
+      $46, $47, $48, $49, $50, $51,
+      $52, $53, $54, $55, $56,
+      $57, $58, $59
     ) ON CONFLICT (b_no) DO UPDATE SET
       b_nm = CASE
         WHEN COALESCE(TRIM(EXCLUDED.b_nm), '') IN ('', '상호 정보 없음', '상호 미등록 사업자', '불러오는 중...')
@@ -479,7 +607,15 @@ export async function upsertBusiness(biz: any) {
       market_board = COALESCE(EXCLUDED.market_board, businesses.market_board),
       latest_fin_year = COALESCE(EXCLUDED.latest_fin_year, businesses.latest_fin_year),
       latest_revenue = COALESCE(EXCLUDED.latest_revenue, businesses.latest_revenue),
-      latest_operating_income = COALESCE(EXCLUDED.latest_operating_income, businesses.latest_operating_income)
+      latest_operating_income = COALESCE(EXCLUDED.latest_operating_income, businesses.latest_operating_income),
+      auditor_name = COALESCE(NULLIF(EXCLUDED.auditor_name, ''), businesses.auditor_name),
+      audit_opinion = COALESCE(NULLIF(EXCLUDED.audit_opinion, ''), businesses.audit_opinion),
+      main_bank = COALESCE(NULLIF(EXCLUDED.main_bank, ''), businesses.main_bank),
+      fsc_avg_salary = COALESCE(NULLIF(EXCLUDED.fsc_avg_salary, 0), businesses.fsc_avg_salary),
+      fsc_avg_tenure = COALESCE(NULLIF(EXCLUDED.fsc_avg_tenure, ''), businesses.fsc_avg_tenure),
+      rbf_tax_type = COALESCE(NULLIF(EXCLUDED.rbf_tax_type, ''), businesses.rbf_tax_type),
+      tax_type_change_dt = COALESCE(NULLIF(EXCLUDED.tax_type_change_dt, ''), businesses.tax_type_change_dt),
+      nts_close_date = COALESCE(NULLIF(EXCLUDED.nts_close_date, ''), businesses.nts_close_date)
   `, [
     clean, biz.b_nm, biz.p_nm, biz.start_dt, biz.b_adr, biz.b_sector, biz.b_type, biz.corp_no || "", biz.dart_code || "",
     biz.description || "", biz.credit_rating || "", biz.industry_rank || "", biz.is_sme || "", biz.listing_status || "",
@@ -493,7 +629,9 @@ export async function upsertBusiness(biz: any) {
     biz.bStt || biz.b_stt || "계속사업자", biz.bSttCd || biz.b_stt_cd || "01",
     biz.npsChrgAmt || 0,
     regionHubSlug, industryHubSlug, marketBoard,
-    latestFinYear, latestRevenue, latestOperatingIncome
+    latestFinYear, latestRevenue, latestOperatingIncome,
+    auditorName, auditOpinion, mainBank, fscAvgSalary, fscAvgTenure,
+    rbfTaxType, taxTypeChangeDt, ntsCloseDate
   ]);
 
   // 1.1. 신규 설립일 타임라인 자동 갱신 (YYYYMMDD 8자리 유효 날짜일 때만 적재하여 '-' 오염 차단)
@@ -619,15 +757,17 @@ export async function upsertBusiness(biz: any) {
 }
 
 // 1-1. 실제 사용자 상세 페이지 진입 시에만 조회수 및 실시간 로그 1회 기록 (프리패치 및 백그라운드 리프레시 제외)
-export function recordBusinessView(bNo: string) {
+export function recordBusinessView(bNo: string): Promise<void> {
   const clean = bNo.replace(/[^0-9]/g, "");
-  if (clean.length !== 10) return;
-  Promise.all([
+  if (clean.length !== 10) return Promise.resolve();
+  return Promise.all([
     query("UPDATE businesses SET view_count = view_count + 1 WHERE b_no = $1", [clean]),
     query("INSERT INTO business_view_logs (b_no) VALUES ($1)", [clean]),
-  ]).catch((err) => {
-    console.error("Failed to record view metrics:", err);
-  });
+  ])
+    .then(() => undefined)
+    .catch((err) => {
+      console.error("Failed to record view metrics:", err);
+    });
 }
 
 // 5. 미등록/폐업 블랙리스트 제한 조회 (단건 확인은 isInvalidBusiness 사용)
@@ -752,7 +892,7 @@ interface RecommendedCacheEntry {
     b_sector: string;
     is_sme: string;
     listing_status: string;
-    dataSource: string;
+    dataSource: "public" | "local" | "estimated";
   }>;
 }
 
@@ -893,6 +1033,143 @@ export async function getRecommendedBusinesses(
   });
 
   return items.filter((item) => item.b_no !== cleanBNo).slice(0, 4);
+}
+
+export interface PeerCompetitorItem {
+  b_no: string;
+  company_name: string;
+  nps_sbscrb_nmps: number | null;
+  nps_est_avg_salary: number | null;
+  latest_revenue: number | null;
+  industry_name: string | null;
+}
+
+const peerPoolCache = new Map<string, { expiresAt: number; rows: PeerCompetitorItem[] }>();
+const PEER_POOL_CACHE_TTL_MS = 15 * 60 * 1000;
+
+/**
+ * 9-1. 동일 지역·업종 주요 경쟁 기업 1:1 비교 후보군 조회
+ * - 신규 부분 복합 인덱스 `idx_businesses_region_industry_tier1` 전용 스캔 (`Seq Scan` 및 SQL `ORDER BY ABS(...)` 0건)
+ * - 최대 24건을 인덱스 순서로 선조회한 뒤 Node.js 메모리에서 임직원·매출 규모 근접도로 최종 `limit`건 선별
+ */
+export async function getPeerCompetitorsForBiz(params: {
+  bNo: string;
+  regionSlug: string | null;
+  industrySlug: string | null;
+  employees?: number | null;
+  revenue?: number | null;
+  limit?: number;
+}): Promise<PeerCompetitorItem[]> {
+  const cleanBNo = String(params.bNo || "").replace(/[^0-9]/g, "");
+  const regionSlug = params.regionSlug?.trim() || null;
+  const industrySlug = params.industrySlug?.trim() || null;
+  const limit = Math.min(8, Math.max(1, params.limit ?? 4));
+
+  if (!regionSlug || !industrySlug || cleanBNo.length !== 10) {
+    return [];
+  }
+
+  try {
+    const cacheKey = `${regionSlug}|${industrySlug}`;
+    const now = Date.now();
+    let poolRows: PeerCompetitorItem[] | null = null;
+    const cached = peerPoolCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      poolRows = cached.rows;
+    } else {
+      const res = await query(
+        `SELECT b_no, b_nm, nps_sbscrb_nmps, nps_chrg_amt, latest_revenue, b_sector
+         FROM public.businesses
+         WHERE b_stt_cd = '01'
+           AND region_hub_slug = $1
+           AND industry_hub_slug = $2
+           AND b_no <> $3
+         ORDER BY nps_sbscrb_nmps DESC NULLS LAST, latest_revenue DESC NULLS LAST, b_no ASC
+         LIMIT 24`,
+        [regionSlug, industrySlug, cleanBNo]
+      );
+
+      poolRows = res.rows
+        .filter((r: any) => {
+          const nm = String(r.b_nm || "").trim();
+          return Boolean(
+            nm &&
+              nm !== "상호 정보 없음" &&
+              nm !== "상호 미등록 사업자" &&
+              nm !== "불러오는 중..."
+          );
+        })
+        .map((r: any): PeerCompetitorItem => {
+          const emps = r.nps_sbscrb_nmps ? Number(r.nps_sbscrb_nmps) : 0;
+          const chrg = r.nps_chrg_amt ? Number(r.nps_chrg_amt) : 0;
+          const sal = estimateAnnualSalaryManwon(chrg, emps);
+          const rev =
+            r.latest_revenue !== null && r.latest_revenue !== undefined
+              ? Number(r.latest_revenue)
+              : null;
+          const rawSector = String(r.b_sector || "").trim();
+          const industryName =
+            rawSector && rawSector !== "-" && rawSector !== "미등록 업종"
+              ? rawSector
+              : null;
+
+          return {
+            b_no: String(r.b_no),
+            company_name: String(r.b_nm).trim(),
+            nps_sbscrb_nmps: emps > 0 ? emps : null,
+            nps_est_avg_salary: sal ? sal.yearlyManwon : null,
+            latest_revenue: rev !== null && Number.isFinite(rev) && rev > 0 ? Math.round(rev * 10) / 10 : null,
+            industry_name: industryName,
+          };
+        });
+
+      if (peerPoolCache.size > 300) {
+        const oldest = peerPoolCache.keys().next().value;
+        if (oldest) peerPoolCache.delete(oldest);
+      }
+      peerPoolCache.set(cacheKey, {
+        expiresAt: now + PEER_POOL_CACHE_TTL_MS,
+        rows: poolRows,
+      });
+    }
+
+    const candidates = poolRows.filter((item) => item.b_no !== cleanBNo);
+    if (candidates.length === 0) return [];
+
+    const targetEmp = params.employees && params.employees > 0 ? Number(params.employees) : null;
+    const targetRev = params.revenue && params.revenue > 0 ? Number(params.revenue) : null;
+
+    if (targetEmp === null && targetRev === null) {
+      return candidates.slice(0, limit);
+    }
+
+    const scored = candidates.map((item, idx) => {
+      let dist = 0;
+      if (targetEmp !== null) {
+        dist +=
+          item.nps_sbscrb_nmps && item.nps_sbscrb_nmps > 0
+            ? Math.abs(Math.log10(item.nps_sbscrb_nmps + 1) - Math.log10(targetEmp + 1))
+            : 3.0;
+      }
+      if (targetRev !== null) {
+        dist +=
+          item.latest_revenue && item.latest_revenue > 0
+            ? Math.abs(Math.log10(item.latest_revenue + 1) - Math.log10(targetRev + 1))
+            : 3.0;
+      }
+      return { item, dist, idx };
+    });
+
+    scored.sort((a, b) => {
+      if (Math.abs(a.dist - b.dist) > 0.001) return a.dist - b.dist;
+      return a.idx - b.idx;
+    });
+
+    return scored.slice(0, limit).map((s) => s.item);
+  } catch (err) {
+    console.error("[getPeerCompetitorsForBiz] Indexed peer query failed:", err);
+    return [];
+  }
 }
 
 // 10. 수정 요청 등록 (business_edit_requests)

@@ -130,6 +130,7 @@ export default function RootLayout({
                       <li><Link href="/insights" prefetch={false} className="footer-link">데이터 인사이트</Link></li>
                       <li><Link href="/stats/market-area" prefetch={false} className="footer-link">국가 통계 및 상권 분석</Link></li>
                       <li><Link href="/form" prefetch={false} className="footer-link">무료 서식 센터</Link></li>
+                      <li><Link href="/extension" prefetch={false} className="footer-link">크롬 확장프로그램</Link></li>
                     </ul>
                   </div>
                   <div>

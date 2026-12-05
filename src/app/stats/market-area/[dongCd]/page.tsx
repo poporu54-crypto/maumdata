@@ -29,6 +29,34 @@ function formatStdrYm(raw?: string): string | null {
   return trimmed || null;
 }
 
+const VALID_SIDO_PREFIXES = new Set([
+  "11", // 서울
+  "12", // 소진공 구·현행 특수 매핑 (광주/여수)
+  "26", // 부산
+  "27", // 대구
+  "28", // 인천
+  "29", // 광주
+  "30", // 대전
+  "31", // 울산
+  "36", // 세종
+  "41", // 경기
+  "42", // 강원(구)
+  "43", // 충북
+  "44", // 충남
+  "45", // 전북(구)
+  "46", // 전남(구)
+  "47", // 경북
+  "48", // 경남
+  "50", // 제주
+  "51", // 강원특별자치도
+  "52", // 전북특별자치도
+]);
+
+function isValidDongCodeFormat(dongCd: string): boolean {
+  if (!/^\d{8,10}$/.test(dongCd)) return false;
+  return VALID_SIDO_PREFIXES.has(dongCd.slice(0, 2));
+}
+
 interface PageProps {
   params: Promise<{ dongCd: string }>;
 }
@@ -38,23 +66,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const cleanDongCd = (dongCd || "").trim();
   const canonicalPath = `/stats/market-area/${cleanDongCd}`;
 
-  if (!/^\d{8,10}$/.test(cleanDongCd)) {
-    return buildPageMetadata({
-      title: "상권 정보를 찾을 수 없습니다",
-      description: "유효하지 않은 행정동 코드입니다. 전국 상권 분석 메인 허브에서 행정동을 선택해 주세요.",
-      path: canonicalPath,
-      robots: { index: false, follow: false },
-    });
+  if (!isValidDongCodeFormat(cleanDongCd)) {
+    notFound();
   }
 
-  const { totalCount } = await loadDongStoreDataCached(cleanDongCd);
-  if (totalCount === 0) {
-    return buildPageMetadata({
-      title: "상권 정보를 찾을 수 없습니다",
-      description: "요청하신 행정동의 상가 점포 데이터가 존재하지 않습니다.",
-      path: canonicalPath,
-      robots: { index: false, follow: false },
-    });
+  const { stores, totalCount } = await loadDongStoreDataCached(cleanDongCd);
+  if (totalCount <= 0 || stores.length === 0) {
+    notFound();
   }
 
   const dongInfo = getDongName(cleanDongCd);
@@ -70,7 +88,7 @@ export default async function MarketAreaPage({ params }: PageProps) {
   const { dongCd: rawDongCd } = await params;
   const dongCd = (rawDongCd || "").trim();
 
-  if (!/^\d{8,10}$/.test(dongCd)) {
+  if (!isValidDongCodeFormat(dongCd)) {
     notFound();
   }
 
@@ -78,7 +96,7 @@ export default async function MarketAreaPage({ params }: PageProps) {
 
   // 1. 실시간 동별 상가 정보 수집 (React.cache로 generateMetadata와 1회 단일화)
   const { stores: storeList, totalCount, stdrYm } = await loadDongStoreDataCached(dongCd);
-  if (totalCount === 0) {
+  if (totalCount <= 0 || storeList.length === 0) {
     notFound();
   }
 

@@ -2,13 +2,19 @@ import { after } from "next/server";
 import { TEMPLATES } from "@/app/form/templatesData";
 import { query } from "@/lib/db";
 import { matchesTagRule } from "@/lib/tagRules";
-import { getDirectoryOverview } from "@/lib/directoryApi";
+import {
+  getDirectoryOverview,
+  getQualifyingRegionIndustryCombos,
+} from "@/lib/directoryApi";
 import { FEATURED_RIVALRIES } from "@/lib/compareConfig";
 import { CANONICAL_FORM_TAGS } from "@/lib/structuredData";
 
 export const SITE_URL = "https://www.maumdata.com";
 
 function scheduleBackgroundRefresh(task: () => Promise<unknown>) {
+  if (process.env.NEXT_PHASE === "phase-production-build") {
+    return;
+  }
   try {
     after(async () => {
       await task();
@@ -32,8 +38,8 @@ const SEO_MEMORY_TTL_MS = 60 * 60 * 1000; // 프로세스 메모리 1시간
 
 const SEO_SNAP_KEYS = {
   sitemapIndex: "seo_feed_v1:sitemap_index",
-  sitemapCore: "seo_feed_v1:sitemap_core",
-  sitemapDirectory: "seo_feed_v1:sitemap_directory",
+  sitemapCore: "seo_feed_v2:sitemap_core",
+  sitemapDirectory: "seo_feed_v2:sitemap_directory",
   sitemapForms: "seo_feed_v1:sitemap_forms",
   sitemapCompanies: "seo_feed_v1:sitemap_companies",
   rss: "seo_feed_v1:rss",
@@ -298,7 +304,10 @@ async function computeDirectorySitemapEntries(): Promise<SitemapEntry[]> {
     console.error("[seoFeeds] Failed to query directory sitemap timestamp:", err);
   }
 
-  const overview = await getDirectoryOverview();
+  const [overview, combos] = await Promise.all([
+    getDirectoryOverview(),
+    getQualifyingRegionIndustryCombos().catch(() => []),
+  ]);
   const entries: SitemapEntry[] = [
     { loc: `${SITE_URL}/directory`, lastmod: bizLastmod },
   ];
@@ -311,6 +320,12 @@ async function computeDirectorySitemapEntries(): Promise<SitemapEntry[]> {
   }
   for (const h of overview.industryHubs) {
     entries.push({ loc: `${SITE_URL}/directory/industry/${h.slug}`, lastmod: bizLastmod });
+  }
+  for (const c of combos) {
+    entries.push({
+      loc: `${SITE_URL}/directory/combo/${c.regionSlug}/${c.industrySlug}`,
+      lastmod: bizLastmod,
+    });
   }
   for (const rv of FEATURED_RIVALRIES) {
     entries.push({ loc: `${SITE_URL}/compare/${rv.pairSlug}`, lastmod: bizLastmod });
@@ -365,6 +380,7 @@ async function computeCoreSitemapEntries(): Promise<SitemapEntry[]> {
     { loc: `${SITE_URL}/stats/distribution`, lastmod: statsLastmod },
     { loc: `${SITE_URL}/stats/new-biz`, lastmod: statsLastmod },
     { loc: `${SITE_URL}/stats/active-rate`, lastmod: statsLastmod },
+    { loc: `${SITE_URL}/extension` },
     { loc: `${SITE_URL}/partners` },
     { loc: `${SITE_URL}/terms` },
     { loc: `${SITE_URL}/privacy` },

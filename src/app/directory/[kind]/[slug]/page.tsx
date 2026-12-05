@@ -2,7 +2,10 @@ import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getDirectoryHubDetail } from "@/lib/directoryApi";
+import {
+  getDirectoryHubDetail,
+  getQualifyingRegionIndustryCombos,
+} from "@/lib/directoryApi";
 import { RANKING_HUBS, REGION_HUBS, INDUSTRY_HUBS } from "@/lib/directoryConfig";
 import DirectoryTableClient from "../../DirectoryTableClient";
 import AdBanner from "@/components/AdBanner";
@@ -74,11 +77,23 @@ export async function generateMetadata({ params }: HubPageProps): Promise<Metada
 
 export default async function DirectoryHubDetailPage({ params }: HubPageProps) {
   const { kind, slug } = await params;
-  const detail = await getDirectoryHubDetail(kind, slug);
+  const [detail, allCombos] = await Promise.all([
+    getDirectoryHubDetail(kind, slug),
+    kind === "region" || kind === "industry"
+      ? getQualifyingRegionIndustryCombos().catch(() => [])
+      : Promise.resolve([]),
+  ]);
 
   if (!detail || detail.companies.length === 0) {
     notFound();
   }
+
+  const crossCombos =
+    detail.kind === "region"
+      ? allCombos.filter((c) => c.regionSlug === detail.slug)
+      : detail.kind === "industry"
+        ? allCombos.filter((c) => c.industrySlug === detail.slug)
+        : [];
 
   const canonicalPath = `/directory/${detail.kind}/${detail.slug}`;
   const kindLabel = getKindLabel(detail.kind);
@@ -268,6 +283,82 @@ export default async function DirectoryHubDetailPage({ params }: HubPageProps) {
             </div>
           </div>
         </div>
+
+        {/* 지역 × 업종 교차 세부 순위 칩 바 */}
+        {crossCombos.length > 0 && (
+          <section
+            aria-label={
+              detail.kind === "region"
+                ? `${detail.meta.shortTitle} 지역의 주요 업종별 순위`
+                : `${detail.meta.shortTitle} 업종의 주요 지역별 순위`
+            }
+            className="card"
+            style={{
+              padding: "18px 22px",
+              border: "1px solid var(--color-border)",
+              marginBottom: "20px",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                flexWrap: "wrap",
+                gap: "8px",
+                marginBottom: "12px",
+              }}
+            >
+              <h2
+                style={{
+                  fontSize: "0.96rem",
+                  fontWeight: 800,
+                  color: "var(--color-text-main)",
+                  margin: 0,
+                }}
+              >
+                {detail.kind === "region"
+                  ? "🏭 이 지역의 주요 업종별 순위"
+                  : "📍 이 업종의 주요 지역별 순위"}
+              </h2>
+              <span style={{ fontSize: "0.76rem", color: "var(--color-text-desc)", fontWeight: 600 }}>
+                검증 10개사 이상 {crossCombos.length}개 교차 허브
+              </span>
+            </div>
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+              {crossCombos.map((c) => (
+                <Link
+                  key={`${c.regionSlug}-${c.industrySlug}`}
+                  href={`/directory/combo/${c.regionSlug}/${c.industrySlug}`}
+                  prefetch={false}
+                  style={{
+                    padding: "7px 12px",
+                    borderRadius: "999px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-main)",
+                    color: "var(--color-text-sub)",
+                    fontSize: "0.81rem",
+                    fontWeight: 700,
+                    textDecoration: "none",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                  }}
+                >
+                  <span>
+                    {detail.kind === "region"
+                      ? `${c.industryEmoji} ${c.industryName}`
+                      : `${c.regionEmoji} ${c.regionName}`}
+                  </span>
+                  <span style={{ fontSize: "0.72rem", color: "var(--color-primary)", fontWeight: 800 }}>
+                    {c.businessCount.toLocaleString("ko-KR")}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         <AdBanner />
 

@@ -3,6 +3,9 @@ import { after } from "next/server";
 import { query } from "@/lib/db";
 
 function scheduleBackgroundRefresh(task: () => Promise<unknown>) {
+  if (process.env.NEXT_PHASE === "phase-production-build") {
+    return;
+  }
   try {
     after(async () => {
       await task();
@@ -16,9 +19,13 @@ import {
   REGION_HUBS,
   INDUSTRY_HUBS,
   getHubMeta,
+  getRegionHubBySlug,
+  getIndustryHubBySlug,
   estimateAnnualSalaryManwon,
   type DirectoryHubKind,
   type AnyHubMeta,
+  type RegionHubMeta,
+  type IndustryHubMeta,
 } from "@/lib/directoryConfig";
 import { extractShortRegion, sanitizeSectorLabel } from "@/lib/statFormatters";
 
@@ -663,5 +670,448 @@ export const getDirectoryHubDetail = cache(
     }
 
     return rebuildAndSaveHubSnapshot(kind, slug);
+  }
+);
+
+// ============================================================================
+// Region × Industry 교차 디렉토리 허브 (부분 복합 인덱스 idx_businesses_region_industry_tier1 전용)
+// ============================================================================
+
+export const MIN_COMBO_BUSINESS_COUNT = 10;
+
+export interface RegionIndustryComboSummary {
+  regionSlug: string;
+  regionName: string;
+  regionAreaLabel: string;
+  regionEmoji: string;
+  industrySlug: string;
+  industryName: string;
+  industryEmoji: string;
+  businessCount: number;
+  totalEmployees: number;
+  avgSalaryManwon: number | null;
+}
+
+export interface RegionIndustryComboStats extends DirectoryHubSummaryStats {
+  listedCount: number;
+  topRevenueEok: number | null;
+}
+
+interface StoredComboSnapshot {
+  regionSlug: string;
+  industrySlug: string;
+  stats: RegionIndustryComboStats;
+  companies: DirectoryCompanyItem[];
+}
+
+export interface RegionIndustryComboDetailPayload {
+  region: RegionHubMeta;
+  industry: IndustryHubMeta;
+  stats: RegionIndustryComboStats;
+  companies: DirectoryCompanyItem[];
+  siblingIndustriesInRegion: RegionIndustryComboSummary[];
+  siblingRegionsInIndustry: RegionIndustryComboSummary[];
+}
+
+const COMBO_INDEX_SETTINGS_KEY = "directory_combo_index_v1";
+const COMBO_DETAIL_PREFIX = "directory_combo_v1";
+const COMBO_INDEX_STALE_MS = 12 * 60 * 60 * 1000; // 12시간 SWR
+const COMBO_DETAIL_STALE_MS = 6 * 60 * 60 * 1000; // 6시간 SWR
+
+let memComboIndex: { data: RegionIndustryComboSummary[]; expiresAt: number } | null = null;
+let comboIndexRefreshInFlight = false;
+
+const memComboDetailMap = new Map<string, { data: StoredComboSnapshot; expiresAt: number }>();
+const comboDetailRefreshInFlight = new Set<string>();
+
+function enrichComboRows(rows: any[]): RegionIndustryComboSummary[] {
+  const out: RegionIndustryComboSummary[] = [];
+  for (const row of rows) {
+    const regionSlug = String(row.region_hub_slug || "");
+    const industrySlug = String(row.industry_hub_slug || "");
+    const region = getRegionHubBySlug(regionSlug);
+    const industry = getIndustryHubBySlug(industrySlug);
+    if (!region || !industry) continue;
+
+    const avgSalRaw =
+      row.avg_salary_manwon !== null && row.avg_salary_manwon !== undefined
+        ? Math.round(Number(row.avg_salary_manwon))
+        : null;
+
+    out.push({
+      regionSlug: region.slug,
+      regionName: region.shortTitle,
+      regionAreaLabel: region.areaLabel,
+      regionEmoji: region.emoji,
+      industrySlug: industry.slug,
+      industryName: industry.shortTitle,
+      industryEmoji: industry.emoji,
+      businessCount: Number(row.business_count || 0),
+      totalEmployees: Number(row.total_employees || 0),
+      avgSalaryManwon: avgSalRaw && Number.isFinite(avgSalRaw) && avgSalRaw > 0 ? avgSalRaw : null,
+    });
+  }
+  return out;
+}
+
+/**
+ * 고정 18개 권역 × 12개 산업군 조합에 대해 `CROSS JOIN LATERAL`로
+ * 부분 복합 인덱스(`idx_businesses_region_industry_tier1`, Seq Scan = 0건)만 조회하여
+ * 최소 기업 수(`minCount`) 이상 충족하는 교차 허브 목록을 집계합니다.
+ */
+async function computeQualifyingCombosFromIndex(
+  minCount = MIN_COMBO_BUSINESS_COUNT
+): Promise<RegionIndustryComboSummary[]> {
+  const regionSlugs = REGION_HUBS.map((r) => r.slug);
+  const industrySlugs = INDUSTRY_HUBS.map((i) => i.slug);
+
+  const res = await query(
+    `SELECT
+       r.region_slug AS region_hub_slug,
+       i.industry_slug AS industry_hub_slug,
+       agg.business_count,
+       agg.total_employees,
+       agg.avg_salary_manwon
+     FROM unnest($1::varchar[]) AS r(region_slug)
+     CROSS JOIN unnest($2::varchar[]) AS i(industry_slug)
+     CROSS JOIN LATERAL (
+       SELECT
+         COUNT(*)::int AS business_count,
+         COALESCE(SUM(COALESCE(nps_sbscrb_nmps, 0)), 0)::bigint AS total_employees,
+         ROUND(
+           AVG(
+             LEAST(6170000, GREATEST(370000, (nps_chrg_amt::numeric / nps_sbscrb_nmps) / 0.09)) * 12 / 10000
+           ) FILTER (WHERE nps_sbscrb_nmps >= 5 AND nps_chrg_amt > 0)
+         )::int AS avg_salary_manwon
+       FROM public.businesses
+       WHERE b_stt_cd = '01'
+         AND region_hub_slug = r.region_slug
+         AND industry_hub_slug = i.industry_slug
+         AND region_hub_slug IS NOT NULL
+         AND industry_hub_slug IS NOT NULL
+         AND b_nm IS NOT NULL
+         AND b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
+     ) agg
+     WHERE agg.business_count >= $3
+     ORDER BY agg.business_count DESC, r.region_slug ASC, i.industry_slug ASC`,
+    [regionSlugs, industrySlugs, minCount]
+  );
+
+  return enrichComboRows(res.rows);
+}
+
+async function rebuildAndSaveComboIndexSnapshot(): Promise<RegionIndustryComboSummary[]> {
+  const combos = await computeQualifyingCombosFromIndex(MIN_COMBO_BUSINESS_COUNT);
+  try {
+    await query(
+      `INSERT INTO public.system_settings (key, value, updated_at)
+       VALUES ($1, $2::jsonb, NOW())
+       ON CONFLICT (key) DO UPDATE SET
+         value = EXCLUDED.value,
+         updated_at = NOW()`,
+      [COMBO_INDEX_SETTINGS_KEY, JSON.stringify(combos)]
+    );
+  } catch (err) {
+    console.warn("[directoryApi] Failed to save combo index snapshot:", err);
+  }
+
+  memComboIndex = { data: combos, expiresAt: Date.now() + MEMORY_TTL_MS };
+  return combos;
+}
+
+function hydrateComboIndex(raw: unknown): RegionIndustryComboSummary[] {
+  if (!Array.isArray(raw)) return [];
+  const out: RegionIndustryComboSummary[] = [];
+  for (const item of raw as any[]) {
+    const region = getRegionHubBySlug(item?.regionSlug);
+    const industry = getIndustryHubBySlug(item?.industrySlug);
+    if (!region || !industry) continue;
+    const count = Number(item?.businessCount || 0);
+    if (count < MIN_COMBO_BUSINESS_COUNT) continue;
+    const avgSal =
+      item?.avgSalaryManwon !== null && item?.avgSalaryManwon !== undefined
+        ? Number(item.avgSalaryManwon)
+        : null;
+    out.push({
+      regionSlug: region.slug,
+      regionName: region.shortTitle,
+      regionAreaLabel: region.areaLabel,
+      regionEmoji: region.emoji,
+      industrySlug: industry.slug,
+      industryName: industry.shortTitle,
+      industryEmoji: industry.emoji,
+      businessCount: count,
+      totalEmployees: Number(item?.totalEmployees || 0),
+      avgSalaryManwon: avgSal && Number.isFinite(avgSal) && avgSal > 0 ? avgSal : null,
+    });
+  }
+  return out;
+}
+
+/**
+ * 지역 × 업종 교차 허브 색인 로더 (`system_settings` key: `directory_combo_index_v1`, 12시간 SWR)
+ */
+export const getQualifyingRegionIndustryCombos = cache(
+  async (minCount = MIN_COMBO_BUSINESS_COUNT): Promise<RegionIndustryComboSummary[]> => {
+    if (minCount < MIN_COMBO_BUSINESS_COUNT) {
+      return computeQualifyingCombosFromIndex(Math.max(1, minCount));
+    }
+
+    const now = Date.now();
+    if (memComboIndex && memComboIndex.expiresAt > now) {
+      return minCount === MIN_COMBO_BUSINESS_COUNT
+        ? memComboIndex.data
+        : memComboIndex.data.filter((c) => c.businessCount >= minCount);
+    }
+
+    try {
+      const snapRes = await query(
+        `SELECT value, updated_at FROM public.system_settings WHERE key = $1 LIMIT 1`,
+        [COMBO_INDEX_SETTINGS_KEY]
+      );
+      const row = snapRes.rows[0];
+      if (row && row.value) {
+        const hydrated = hydrateComboIndex(row.value);
+        memComboIndex = { data: hydrated, expiresAt: now + MEMORY_TTL_MS };
+
+        const updatedMs = row.updated_at ? new Date(row.updated_at).getTime() : 0;
+        if (now - updatedMs > COMBO_INDEX_STALE_MS && !comboIndexRefreshInFlight) {
+          comboIndexRefreshInFlight = true;
+          scheduleBackgroundRefresh(async () => {
+            try {
+              await rebuildAndSaveComboIndexSnapshot();
+            } catch (e) {
+              console.warn("[directoryApi] SWR combo index refresh failed:", e);
+            } finally {
+              comboIndexRefreshInFlight = false;
+            }
+          });
+        }
+
+        return minCount === MIN_COMBO_BUSINESS_COUNT
+          ? hydrated
+          : hydrated.filter((c) => c.businessCount >= minCount);
+      }
+    } catch (err) {
+      console.warn("[directoryApi] Combo index snapshot lookup fallback:", err);
+    }
+
+    const fresh = await rebuildAndSaveComboIndexSnapshot();
+    return minCount === MIN_COMBO_BUSINESS_COUNT
+      ? fresh
+      : fresh.filter((c) => c.businessCount >= minCount);
+  }
+);
+
+async function computeComboSnapshotFromIndex(
+  regionSlug: string,
+  industrySlug: string
+): Promise<StoredComboSnapshot | null> {
+  const listSql = `
+    SELECT ${BASE_SELECT_COLS}
+    FROM public.businesses
+    WHERE b_stt_cd = '01'
+      AND region_hub_slug = $1
+      AND industry_hub_slug = $2
+      AND region_hub_slug IS NOT NULL
+      AND industry_hub_slug IS NOT NULL
+      AND b_nm IS NOT NULL
+      AND b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
+    ORDER BY nps_sbscrb_nmps DESC NULLS LAST, latest_revenue DESC NULLS LAST, b_no ASC
+    LIMIT 50
+  `;
+
+  const aggSql = `
+    SELECT
+      COUNT(*)::int AS total_cnt,
+      COALESCE(SUM(COALESCE(nps_sbscrb_nmps, 0)), 0)::int AS total_emp,
+      COALESCE(SUM(COALESCE(new_acqs_nmps, 0)), 0)::int AS total_hires,
+      COALESCE(SUM(COALESCE(latest_revenue, 0)), 0)::numeric AS total_rev,
+      MAX(latest_revenue)::numeric AS top_rev,
+      COUNT(*) FILTER (WHERE market_board = 'KOSPI')::int AS kospi_cnt,
+      COUNT(*) FILTER (WHERE market_board = 'KOSDAQ')::int AS kosdaq_cnt,
+      AVG(
+        LEAST(6170000, GREATEST(370000, (nps_chrg_amt::numeric / nps_sbscrb_nmps) / 0.09)) * 12 / 10000
+      ) FILTER (WHERE nps_sbscrb_nmps >= 5 AND nps_chrg_amt > 0) AS avg_sal
+    FROM public.businesses
+    WHERE b_stt_cd = '01'
+      AND region_hub_slug = $1
+      AND industry_hub_slug = $2
+      AND region_hub_slug IS NOT NULL
+      AND industry_hub_slug IS NOT NULL
+      AND b_nm IS NOT NULL
+      AND b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
+  `;
+
+  const [listRes, aggRes] = await Promise.all([
+    query(listSql, [regionSlug, industrySlug]),
+    query(aggSql, [regionSlug, industrySlug]),
+  ]);
+
+  const agg = aggRes.rows[0] || {};
+  const totalMatchedCount = Number(agg.total_cnt || 0);
+  if (totalMatchedCount < MIN_COMBO_BUSINESS_COUNT) {
+    return null;
+  }
+
+  const companies = listRes.rows.map((r, i) => mapRowToDirectoryCompany(r, i));
+  if (companies.length === 0) {
+    return null;
+  }
+
+  const avgSal = agg.avg_sal ? Math.round(Number(agg.avg_sal)) : null;
+  const kospiCount = Number(agg.kospi_cnt || 0);
+  const kosdaqCount = Number(agg.kosdaq_cnt || 0);
+  const topRevRaw =
+    agg.top_rev !== null && agg.top_rev !== undefined ? Number(agg.top_rev) : null;
+  const topRevenueEok =
+    topRevRaw !== null && Number.isFinite(topRevRaw) && topRevRaw > 0
+      ? Math.round(topRevRaw * 10) / 10
+      : null;
+
+  return {
+    regionSlug,
+    industrySlug,
+    stats: {
+      totalMatchedCount,
+      displayedCount: companies.length,
+      totalEmployees: Number(agg.total_emp || 0),
+      totalNewHires: Number(agg.total_hires || 0),
+      avgSalaryManwon: avgSal && Number.isFinite(avgSal) ? avgSal : null,
+      totalRevenueEok: Math.round(Number(agg.total_rev || 0)),
+      kospiCount,
+      kosdaqCount,
+      listedCount: kospiCount + kosdaqCount,
+      topRevenueEok,
+      updatedAt: new Date().toISOString(),
+    },
+    companies,
+  };
+}
+
+async function rebuildAndSaveComboDetailSnapshot(
+  regionSlug: string,
+  industrySlug: string
+): Promise<StoredComboSnapshot | null> {
+  const settingsKey = `${COMBO_DETAIL_PREFIX}:${regionSlug}:${industrySlug}`;
+  const snapshot = await computeComboSnapshotFromIndex(regionSlug, industrySlug);
+  if (!snapshot) return null;
+
+  try {
+    await query(
+      `INSERT INTO public.system_settings (key, value, updated_at)
+       VALUES ($1, $2::jsonb, NOW())
+       ON CONFLICT (key) DO UPDATE SET
+         value = EXCLUDED.value,
+         updated_at = NOW()`,
+      [settingsKey, JSON.stringify(snapshot)]
+    );
+  } catch (err) {
+    console.warn("[directoryApi] Failed to save combo detail snapshot:", settingsKey, err);
+  }
+
+  memComboDetailMap.set(settingsKey, { data: snapshot, expiresAt: Date.now() + MEMORY_TTL_MS });
+  return snapshot;
+}
+
+/**
+ * `/directory/combo/[regionSlug]/[industrySlug]` 상세 로더:
+ * - `idx_businesses_region_industry_tier1` 부분 복합 인덱스 전용
+ * - `totalMatchedCount < 10` 이거나 유효하지 않은 슬러그는 즉시 `null` 반환 (404 처리)
+ * - `system_settings` key: `directory_combo_v1:${regionSlug}:${industrySlug}` (6시간 SWR)
+ */
+export const getRegionIndustryComboDetail = cache(
+  async (
+    regionSlug: string,
+    industrySlug: string
+  ): Promise<RegionIndustryComboDetailPayload | null> => {
+    const region = getRegionHubBySlug(regionSlug);
+    const industry = getIndustryHubBySlug(industrySlug);
+    if (!region || !industry) {
+      return null;
+    }
+
+    const settingsKey = `${COMBO_DETAIL_PREFIX}:${region.slug}:${industry.slug}`;
+    const now = Date.now();
+    let snapshot: StoredComboSnapshot | null = null;
+
+    const cached = memComboDetailMap.get(settingsKey);
+    if (cached && cached.expiresAt > now) {
+      snapshot = cached.data;
+    } else {
+      try {
+        const snapRes = await query(
+          `SELECT value, updated_at FROM public.system_settings WHERE key = $1 LIMIT 1`,
+          [settingsKey]
+        );
+        const row = snapRes.rows[0];
+        if (row && row.value) {
+          const parsed = row.value as StoredComboSnapshot;
+          if (
+            parsed?.stats &&
+            Number(parsed.stats.totalMatchedCount || 0) >= MIN_COMBO_BUSINESS_COUNT &&
+            Array.isArray(parsed.companies) &&
+            parsed.companies.length > 0
+          ) {
+            snapshot = parsed;
+            memComboDetailMap.set(settingsKey, {
+              data: parsed,
+              expiresAt: now + MEMORY_TTL_MS,
+            });
+
+            const updatedMs = row.updated_at ? new Date(row.updated_at).getTime() : 0;
+            if (now - updatedMs > COMBO_DETAIL_STALE_MS && !comboDetailRefreshInFlight.has(settingsKey)) {
+              comboDetailRefreshInFlight.add(settingsKey);
+              scheduleBackgroundRefresh(async () => {
+                try {
+                  await rebuildAndSaveComboDetailSnapshot(region.slug, industry.slug);
+                } catch (e) {
+                  console.warn("[directoryApi] SWR combo detail refresh failed:", settingsKey, e);
+                } finally {
+                  comboDetailRefreshInFlight.delete(settingsKey);
+                }
+              });
+            }
+          }
+        }
+      } catch (err) {
+        console.warn("[directoryApi] Combo detail snapshot lookup fallback:", settingsKey, err);
+      }
+
+      if (!snapshot) {
+        snapshot = await rebuildAndSaveComboDetailSnapshot(region.slug, industry.slug);
+      }
+    }
+
+    if (
+      !snapshot ||
+      snapshot.stats.totalMatchedCount < MIN_COMBO_BUSINESS_COUNT ||
+      snapshot.companies.length === 0
+    ) {
+      return null;
+    }
+
+    let allCombos: RegionIndustryComboSummary[] = [];
+    try {
+      allCombos = await getQualifyingRegionIndustryCombos();
+    } catch {
+      allCombos = [];
+    }
+
+    const siblingIndustriesInRegion = allCombos.filter(
+      (c) => c.regionSlug === region.slug && c.industrySlug !== industry.slug
+    );
+    const siblingRegionsInIndustry = allCombos.filter(
+      (c) => c.industrySlug === industry.slug && c.regionSlug !== region.slug
+    );
+
+    return {
+      region,
+      industry,
+      stats: snapshot.stats,
+      companies: snapshot.companies,
+      siblingIndustriesInRegion,
+      siblingRegionsInIndustry,
+    };
   }
 );

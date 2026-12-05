@@ -13,6 +13,7 @@ export interface BuildPageMetadataOptions {
   type?: "website" | "article";
   robots?: Metadata["robots"];
   keywords?: string[];
+  skipDefaultImages?: boolean;
 }
 
 function extractPlainTitle(title: PageMetadataTitle): string {
@@ -35,6 +36,7 @@ export function buildPageMetadata({
   type = "website",
   robots,
   keywords,
+  skipDefaultImages = false,
 }: BuildPageMetadataOptions): Metadata {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const resolvedOgTitle = ogTitle || `${extractPlainTitle(title)} | 마음데이타`;
@@ -57,20 +59,24 @@ export function buildPageMetadata({
       siteName: "마음데이타",
       locale: "ko_KR",
       type,
-      images: [
-        {
-          url: "/og-image.png",
-          width: 1200,
-          height: 630,
-          alt: resolvedOgTitle,
-        },
-      ],
+      ...(skipDefaultImages
+        ? {}
+        : {
+            images: [
+              {
+                url: "/og-image.png",
+                width: 1200,
+                height: 630,
+                alt: resolvedOgTitle,
+              },
+            ],
+          }),
     },
     twitter: {
       card: "summary_large_image",
       title: resolvedOgTitle,
       description: resolvedOgDescription,
-      images: ["/og-image.png"],
+      ...(skipDefaultImages ? {} : { images: ["/og-image.png"] }),
     },
   };
 }

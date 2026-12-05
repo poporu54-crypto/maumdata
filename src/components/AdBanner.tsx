@@ -68,7 +68,7 @@ export default function AdBanner() {
 
   return (
     <div
-      className="ad-wrapper no-print"
+      className="ad-wrapper ad-container no-print"
       style={{
         margin: isFilled ? "24px 0" : "0",
         textAlign: "center",
@@ -78,6 +78,8 @@ export default function AdBanner() {
         boxSizing: "border-box",
         position: "relative",
         zIndex: 1,
+        isolation: "isolate",
+        minHeight: 0,
       }}
     >
       <ins
