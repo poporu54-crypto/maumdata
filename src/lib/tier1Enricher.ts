@@ -30,6 +30,7 @@ export interface Tier1EnrichBatchReport {
   closedMarkedCount: number;
   financeEnrichedCount: number;
   npsEnrichedCount: number;
+  fscRichEnrichedCount: number;
   prunedViewLogsCount: number;
   snapshotsRefreshed: boolean;
   timedOutEarly: boolean;
@@ -66,28 +67,78 @@ interface CandidateRow {
 }
 
 /**
- * 2단계 부분 B-Tree 인덱스 선조회 (`ORDER BY CASE WHEN` 및 `Seq Scan` 원천 금지):
- * 1순위: KOSPI/KOSDAQ 상장법인 중 재무 미동기화(또는 90일 경과) 기업
- * 2순위: 유효 법인등록번호(crno) 보유 비상장 계속법인
+ * 3단계 부분 B-Tree 인덱스 선조회 (`ORDER BY CASE WHEN` 및 `Seq Scan` 원천 금지):
+ * 1순위: KOSPI/KOSDAQ 상장법인 (`idx_businesses_cron_listed_enrich`)
+ * 2순위(백필 슬라이스): 상시근로자 50인 이상 유효 법인 중 금융위 5대 지표(auditor_name/fsc_avg_salary) 미적재 기업 (`idx_businesses_dir_emp_top`)
+ * 3순위(폴백): 유효 법인등록번호(crno) 보유 일반 비상장 계속법인 (`idx_businesses_cron_corp_enrich`)
  */
 async function pickEnrichmentCandidates(limit: number): Promise<CandidateRow[]> {
   const safeLimit = Math.min(100, Math.max(1, limit));
+  const fscBackfillQuota = Math.max(1, Math.ceil(safeLimit / 2));
+  const listedQuota = Math.max(0, safeLimit - fscBackfillQuota);
 
-  const listedRes = await query(
-    `SELECT b_no, b_nm, b_adr, b_sector, main_biz, listing_status,
-            crno, corp_no, nps_sbscrb_nmps, nps_last_sync_at, latest_fin_year,
-            auditor_name, audit_opinion, main_bank, fsc_avg_salary, fsc_avg_tenure
-     FROM public.businesses
-     WHERE b_stt_cd = '01'
-       AND market_board IN ('KOSPI', 'KOSDAQ')
-     ORDER BY fin_last_sync_at ASC NULLS FIRST, view_count DESC NULLS LAST, b_no ASC
-     LIMIT $1`,
-    [safeLimit]
-  );
+  const picked: CandidateRow[] = [];
+  const seen = new Set<string>();
 
-  const picked: CandidateRow[] = [...listedRes.rows];
-  const seen = new Set(picked.map((r) => r.b_no));
+  // 1순위: KOSPI/KOSDAQ 상장법인
+  if (listedQuota > 0) {
+    const listedRes = await query(
+      `SELECT b_no, b_nm, b_adr, b_sector, main_biz, listing_status,
+              crno, corp_no, nps_sbscrb_nmps, nps_last_sync_at, latest_fin_year,
+              auditor_name, audit_opinion, main_bank, fsc_avg_salary, fsc_avg_tenure
+       FROM public.businesses
+       WHERE b_stt_cd = '01'
+         AND market_board IN ('KOSPI', 'KOSDAQ')
+       ORDER BY fin_last_sync_at ASC NULLS FIRST, view_count DESC NULLS LAST, b_no ASC
+       LIMIT $1`,
+      [listedQuota]
+    );
 
+    for (const r of listedRes.rows) {
+      if (picked.length >= safeLimit) break;
+      if (!seen.has(r.b_no)) {
+        seen.add(r.b_no);
+        picked.push(r);
+      }
+    }
+  }
+
+  // 2순위(FSC 5대 지표 자동 백필 패스): idx_businesses_dir_emp_top 전용 인덱스 스캔
+  if (picked.length < safeLimit) {
+    const fscSlots = Math.min(safeLimit - picked.length, fscBackfillQuota);
+    if (fscSlots > 0) {
+      const fscBackfillRes = await query(
+        `SELECT b_no, b_nm, b_adr, b_sector, main_biz, listing_status,
+                crno, corp_no, nps_sbscrb_nmps, nps_last_sync_at, latest_fin_year,
+                auditor_name, audit_opinion, main_bank, fsc_avg_salary, fsc_avg_tenure
+         FROM public.businesses
+         WHERE b_stt_cd = '01'
+           AND nps_sbscrb_nmps IS NOT NULL
+           AND nps_sbscrb_nmps >= 50
+           AND b_nm IS NOT NULL
+           AND b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
+           AND crno IS NOT NULL AND crno <> ''
+           AND auditor_name IS NULL
+           AND fsc_avg_salary IS NULL
+           AND (fin_last_sync_at IS NULL OR fin_last_sync_at < NOW() - INTERVAL '30 days')
+         ORDER BY nps_sbscrb_nmps DESC NULLS LAST, b_no ASC
+         LIMIT $1`,
+        [fscSlots + picked.length]
+      );
+
+      let fscPicked = 0;
+      for (const r of fscBackfillRes.rows) {
+        if (fscPicked >= fscSlots || picked.length >= safeLimit) break;
+        if (!seen.has(r.b_no)) {
+          seen.add(r.b_no);
+          picked.push(r);
+          fscPicked++;
+        }
+      }
+    }
+  }
+
+  // 3순위(폴백): 일반 crno 보유 계속법인
   if (picked.length < safeLimit) {
     const remaining = safeLimit - picked.length;
     const corpRes = await query(
@@ -156,6 +207,7 @@ export async function runSafeTier1EnrichmentBatch(
   let closedMarkedCount = 0;
   let financeEnrichedCount = 0;
   let npsEnrichedCount = 0;
+  let fscRichEnrichedCount = 0;
   let timedOutEarly = false;
   const updatedBNosForIndexNow: string[] = [];
   const samples: Tier1EnrichBatchReport["samples"] = [];
@@ -262,12 +314,8 @@ export async function runSafeTier1EnrichmentBatch(
     let fscAvgSalary: number | null = null;
     let fscAvgTenure: string | null = null;
 
-    const needsFscRichFields =
-      !cand.auditor_name &&
-      !cand.audit_opinion &&
-      !cand.main_bank &&
-      !cand.fsc_avg_salary &&
-      !cand.fsc_avg_tenure;
+    const needsFscRichFields = !cand.auditor_name && !cand.fsc_avg_salary;
+    let fscRichNewlyPopulated = false;
 
     const rawCrno = (cand.crno || cand.corp_no || "").replace(/[^0-9]/g, "");
     if (rawCrno.length === 13 && !/^0+$/.test(rawCrno) && !isOverBudget()) {
@@ -281,6 +329,17 @@ export async function runSafeTier1EnrichmentBatch(
         fscMainBank = corpOutline.mainBank ?? null;
         fscAvgSalary = corpOutline.fscAvgSalary ?? null;
         fscAvgTenure = corpOutline.fscAvgTenure ?? null;
+
+        fscRichNewlyPopulated = Boolean(
+          (!cand.auditor_name && fscAuditorName) ||
+            (!cand.audit_opinion && fscAuditOpinion) ||
+            (!cand.main_bank && fscMainBank) ||
+            (!cand.fsc_avg_salary && fscAvgSalary !== null && fscAvgSalary > 0) ||
+            (!cand.fsc_avg_tenure && fscAvgTenure)
+        );
+        if (fscRichNewlyPopulated) {
+          fscRichEnrichedCount++;
+        }
       }
       if (finHistory.length > 0) {
         const client = await pool.connect();
@@ -462,7 +521,7 @@ export async function runSafeTier1EnrichmentBatch(
       ]
     );
 
-    if (finAdded || npsAdded) {
+    if (finAdded || npsAdded || fscRichNewlyPopulated) {
       updatedBNosForIndexNow.push(cand.b_no);
     }
 
@@ -521,6 +580,7 @@ export async function runSafeTier1EnrichmentBatch(
     closedMarkedCount,
     financeEnrichedCount,
     npsEnrichedCount,
+    fscRichEnrichedCount,
     prunedViewLogsCount,
     snapshotsRefreshed,
     timedOutEarly,

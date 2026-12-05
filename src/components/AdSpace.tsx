@@ -83,7 +83,7 @@ export default function AdSpace({
       } else if (currentStatus === "filled" || hasIframe) {
         setIsFilled(true);
       }
-    }, 4500);
+    }, 3000);
 
     return () => {
       window.clearTimeout(fallbackTimer);
@@ -102,15 +102,48 @@ export default function AdSpace({
         ? `min(100%, ${style.maxWidth}px)`
         : "100%";
 
+  const {
+    margin: styleMargin,
+    marginTop: styleMarginTop,
+    marginBottom: styleMarginBottom,
+    marginLeft: styleMarginLeft,
+    marginRight: styleMarginRight,
+    padding: stylePadding,
+    ...restStyle
+  } = style;
+
+  const filledSpacingStyle: React.CSSProperties = isFilled
+    ? {
+        ...(styleMargin !== undefined
+          ? { margin: styleMargin }
+          : {
+              marginTop: styleMarginTop ?? "24px",
+              marginBottom: styleMarginBottom ?? "24px",
+              marginLeft: styleMarginLeft ?? "auto",
+              marginRight: styleMarginRight ?? "auto",
+            }),
+        padding: stylePadding ?? "8px",
+      }
+    : {
+        marginTop: 0,
+        marginBottom: 0,
+        marginLeft: "auto",
+        marginRight: "auto",
+        padding: 0,
+      };
+
   return (
     <div
       className="ad-wrapper ad-container no-print"
       style={{
-        margin: isFilled ? "24px auto" : "0 auto",
-        padding: isFilled ? "8px" : "0",
         borderRadius: "12px",
         textAlign: "center",
-        ...style,
+        ...restStyle,
+        ...filledSpacingStyle,
+        backgroundColor: "transparent",
+        maxHeight: isFilled ? "none" : "0px",
+        opacity: isFilled ? 1 : 0,
+        pointerEvents: isFilled ? "auto" : "none",
         position: "relative",
         zIndex: 1,
         isolation: "isolate",
@@ -119,13 +152,20 @@ export default function AdSpace({
         overflow: "hidden",
         boxSizing: "border-box",
         minHeight: 0,
+        transition: "opacity 0.2s ease",
       }}
     >
       {adType === "infeed" ? (
         <ins
           ref={insRef}
           className="adsbygoogle"
-          style={{ display: "block", width: "100%", maxWidth: "100%", overflow: "hidden" }}
+          style={{
+            display: "block",
+            width: "100%",
+            maxWidth: "100%",
+            backgroundColor: "transparent",
+            overflow: "hidden",
+          }}
           data-ad-format="fluid"
           data-ad-layout-key={ADSENSE_SLOTS.infeedLayout}
           data-ad-client={targetClient}
@@ -135,7 +175,13 @@ export default function AdSpace({
         <ins
           ref={insRef}
           className="adsbygoogle"
-          style={{ display: "block", width: "100%", maxWidth: "100%", overflow: "hidden" }}
+          style={{
+            display: "block",
+            width: "100%",
+            maxWidth: "100%",
+            backgroundColor: "transparent",
+            overflow: "hidden",
+          }}
           data-ad-client={targetClient}
           data-ad-slot={targetSlot}
           data-ad-format={format}

@@ -1123,11 +1123,96 @@ input::placeholder {
 }
 
 /* 4. Print Styling Media Query */
+.biz-print-report-header {
+  display: none;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.biz-quick-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background-color: var(--bg-color-main);
+  color: var(--color-text-main);
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.25;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease, transform 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.biz-quick-action-btn:hover {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
+  transform: translateY(-1px);
+}
+
+.biz-quick-action-btn:active {
+  transform: translateY(0);
+}
+
+.biz-quick-action-btn.is-done {
+  border-color: var(--color-success);
+  background-color: rgba(45, 202, 115, 0.12);
+  color: var(--color-success);
+}
+
+.biz-quick-action-btn.biz-quick-action-primary {
+  border-color: rgba(49, 130, 246, 0.35);
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
+}
+
+.biz-quick-action-btn.biz-quick-action-primary:hover {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary);
+  color: #ffffff;
+}
+
 @media print {
+  /* 다크모드에서도 인쇄/PDF 시 깔끔한 라이트모드 토큰으로 자동 전환 */
+  :root,
+  [data-theme='dark'] {
+    --bg-color-main: #f8fafc !important;
+    --bg-color-card: #ffffff !important;
+    --color-card: #ffffff !important;
+    --color-text-main: #111827 !important;
+    --color-text-sub: #374151 !important;
+    --color-text-desc: #6b7280 !important;
+    --color-border: #d1d5db !important;
+    --color-primary: #1d4ed8 !important;
+    --color-primary-light: #eff6ff !important;
+    --color-success: #059669 !important;
+    --color-warning: #d97706 !important;
+    --color-danger: #dc2626 !important;
+    --shadow-sm: none !important;
+    --shadow-md: none !important;
+    --shadow-lg: none !important;
+  }
+
   /* 브라우저 화면의 모든 레이아웃 제거 및 다중 페이지 인쇄 허용 */
   html, body {
     background: #ffffff !important;
-    color: #000000 !important;
+    color: #111111 !important;
     margin: 0 !important;
     padding: 0 !important;
     -webkit-print-color-adjust: exact;
@@ -1137,18 +1222,52 @@ input::placeholder {
     overflow: visible !important;
   }
   
+  header,
+  footer,
   .header, 
   .footer, 
   .mobile-bottom-nav,
   .feedback-floating-btn,
+  [data-feedback-trigger],
   .sign-floating-cta,
   .editor-form-panel, 
   .docs-header,
   .back-link,
   .a4-actions-bar,
+  .biz-sticky-nav,
   .ad-wrapper,
+  .ad-container,
+  .app-install-banner,
   .no-print {
     display: none !important; /* 인쇄 시 제외 */
+  }
+
+  .biz-print-report-header {
+    display: flex !important;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+    border-bottom: 2px solid #111827;
+    color: #111111 !important;
+  }
+
+  .container {
+    max-width: 100% !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .card {
+    background: #ffffff !important;
+    color: #111111 !important;
+    border: 1px solid #d1d5db !important;
+    box-shadow: none !important;
+    transform: none !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 
   /* 부모 컨테이너들의 불필요한 테두리, 그림자, 패딩 및 높이 잠금 완전히 제거 */
@@ -1171,6 +1290,7 @@ input::placeholder {
 
   /* 인쇄 시 Flex 버그 예방 및 2페이지 이상 문서 잘림 방지를 위한 가변 블록 레이아웃 */
   .a4-paper {
+    page: a4-form;
     width: 100% !important;
     max-width: 210mm !important;
     min-height: 275mm !important;
@@ -1354,8 +1474,13 @@ input::placeholder {
 }
 
 @page {
+  size: A4;
+  margin: 14mm;
+}
+
+@page a4-form {
   size: A4 portrait;
-  margin: 0 !important; /* 브라우저 기본 마진 강제 제거 (최상위 레벨에 위치해야 크롬 등에서 작동함) */
+  margin: 0;
 }
 
 /* ==========================================================================
@@ -1597,7 +1722,7 @@ input::placeholder {
   }
 }
 
-/* AdSense 레이어 격리 및 미충전(unfilled) 슬롯 완전 접기 — 모바일 하단 네비게이션 충돌 방지 */
+/* AdSense 레이어 격리 및 미충전(unfilled) 슬롯 완전 접기 — 모바일 하단 네비게이션 충돌 방지 및 다크 박스 플래시 차단 */
 .ad-wrapper,
 .ad-container {
   position: relative;
@@ -1605,12 +1730,33 @@ input::placeholder {
   isolation: isolate;
   overflow: hidden;
   max-width: 100%;
+  background: transparent !important;
+  min-height: 0;
+}
+
+.ad-wrapper:empty,
+.ad-container:empty,
+.ad-wrapper:has(ins.adsbygoogle[data-ad-status="unfilled"]),
+.ad-container:has(ins.adsbygoogle[data-ad-status="unfilled"]) {
+  display: none !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
 }
 
 ins.adsbygoogle {
   position: relative;
   z-index: 1;
   max-width: 100%;
+  background: transparent !important;
+}
+
+ins.adsbygoogle:empty {
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
 }
 
 ins.adsbygoogle[data-ad-status="unfilled"] {

@@ -54,7 +54,7 @@ export default function AdBanner() {
       } else if (currentStatus === "filled" || hasIframe) {
         setIsFilled(true);
       }
-    }, 4500);
+    }, 3000);
 
     return () => {
       window.clearTimeout(fallbackTimer);
@@ -71,15 +71,21 @@ export default function AdBanner() {
       className="ad-wrapper ad-container no-print"
       style={{
         margin: isFilled ? "24px 0" : "0",
+        padding: 0,
         textAlign: "center",
         width: "100%",
         maxWidth: "100%",
+        maxHeight: isFilled ? "none" : "0px",
+        opacity: isFilled ? 1 : 0,
+        pointerEvents: isFilled ? "auto" : "none",
+        backgroundColor: "transparent",
         overflow: "hidden",
         boxSizing: "border-box",
         position: "relative",
         zIndex: 1,
         isolation: "isolate",
         minHeight: 0,
+        transition: "opacity 0.2s ease",
       }}
     >
       <ins
@@ -89,6 +95,7 @@ export default function AdBanner() {
           display: "block",
           width: "100%",
           maxWidth: "100%",
+          backgroundColor: "transparent",
           overflow: "hidden",
         }}
         data-ad-client="ca-pub-3713361723411048"

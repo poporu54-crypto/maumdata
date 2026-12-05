@@ -60,6 +60,7 @@ export async function generateMetadata({ params }: ComboPageProps): Promise<Meta
     path: canonicalPath,
     ogTitle: `${title} | 마음데이타`,
     ogDescription: description,
+    skipDefaultImages: true,
     keywords: [
       `${detail.region.shortTitle} ${detail.industry.shortTitle}`,
       `${detail.region.shortTitle} 기업 순위`,

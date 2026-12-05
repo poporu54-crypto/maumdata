@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
 import type { LayoutElement } from "../templatesData";
+import type { BizAutofillResponse } from "@/app/api/biz/[b_no]/autofill/route";
 import AdSpace from "@/components/AdSpace";
 import {
   shareTextOrUrl,
@@ -266,6 +267,281 @@ function applyCompanyToTemplateData(
   }
 
   return next;
+}
+
+type AutofillTargetRole = "auto" | "partyA" | "partyB";
+type AutofillFieldSide = "partyA" | "partyB" | "single";
+type AutofillFieldKind =
+  | "companyName"
+  | "companyAndCeo"
+  | "bNo"
+  | "crno"
+  | "representative"
+  | "address"
+  | "sector"
+  | "bizType"
+  | "tel"
+  | "email"
+  | "contact";
+
+interface ClassifiedAutofillField {
+  key: string;
+  label: string;
+  side: AutofillFieldSide;
+  kind: AutofillFieldKind;
+}
+
+const BUSINESS_FIELD_TRIGGER_LABEL_RE =
+  /상호|회사|법인|사업자|대표|주소|소재지|공급자|수신자|수신처|갑|을|발주처|발주사|발주인|거래처|임대인|임차인|채권자|채무자|제안사|양도인|양수인|매도인|매수인|제휴|업체|고용주|사업주/;
+const BUSINESS_FIELD_TRIGGER_KEY_RE =
+  /(company|corp|biz|bno|ceo|owner|rep|supplier|provider|client|customer|buyer|employer|creditor|debtor|landlord|tenant|party|firstParty|secondParty|sender|receiver|seller|proposer|transferor|transferee|lessee|lender|borrower)/i;
+
+const AUTOFILL_SKIP_KEY_RE =
+  /^(employee|parent|birth|oldAddr|newAddr|oldOwner|newOwner|realEstate|rentAddr|property|workPlace|deliveryAddr|carType|houseType|monthlyRent|contractType|incomeType|closeType|leaveType|salaryType|applicantType|relation|agentRelation|delegatorNationality|delegatorIdType|delegateTask|petitioner|complainant|targetOwner|labCeo|projectName|bizModel|workType|reporter|worker|principal|agent|accused|dept|rank|name|nameKo|nameEn|drafter|title|purpose|content|reason|date|leaveDate|leavePeriod|estDate|orderDate|deliveryDate|total|totalPrice|amount|itemDetails|emergencyContact|firstInvest|secondInvest|org|recipient)/i;
+
+function classifyAutofillFields(tplFields: any[] | undefined): {
+  hasBusinessFields: boolean;
+  hasTwoParties: boolean;
+  fields: ClassifiedAutofillField[];
+} {
+  if (!Array.isArray(tplFields) || tplFields.length === 0) {
+    return { hasBusinessFields: false, hasTwoParties: false, fields: [] };
+  }
+
+  const keySet = new Set(tplFields.map((f) => String(f?.key || "")));
+  const hasPersonalEmployeeFields =
+    keySet.has("birth") ||
+    keySet.has("rank") ||
+    keySet.has("dept") ||
+    keySet.has("nameKo") ||
+    keySet.has("employeeName") ||
+    keySet.has("employeeAddr");
+
+  let hasBusinessTrigger = false;
+  const classified: ClassifiedAutofillField[] = [];
+
+  for (const field of tplFields) {
+    const key = String(field?.key || "").trim();
+    const label = String(field?.label || "").trim();
+    const type = String(field?.type || "text");
+    if (!key || type === "list" || type === "select") continue;
+
+    if (
+      BUSINESS_FIELD_TRIGGER_LABEL_RE.test(label) ||
+      BUSINESS_FIELD_TRIGGER_KEY_RE.test(key)
+    ) {
+      hasBusinessTrigger = true;
+    }
+
+    if (AUTOFILL_SKIP_KEY_RE.test(key)) continue;
+
+    // 개인 주민등록번호·생년월일 필드는 제외 (사업자등록번호/법인등록번호만 허용)
+    if (
+      /(RegNo|Birth)$/i.test(key) &&
+      key !== "employerRegNo" &&
+      key !== "supplierRegNo" &&
+      key !== "corpRegNo" &&
+      !/사업자|법인/.test(label)
+    ) {
+      continue;
+    }
+
+    // 개인 서식(사직서·휴가신청서·이력서 등)의 개인 주소·연락처·이메일 보호
+    if (
+      hasPersonalEmployeeFields &&
+      (key === "address" || key === "addr" || key === "phone" || key === "tel" || key === "email") &&
+      !/사업장|회사|법인|소재지|본점|대표/.test(label)
+    ) {
+      continue;
+    }
+
+    // 1) 필드 종류 판별
+    let kind: AutofillFieldKind | null = null;
+    if (
+      /^(bizNo|b_no|bizNum|business_number|registration_number|employerRegNo|employerBizNum|employerBno|supplierRegNo|supplierNo|supplierBizNum|buyerNo|buyerBizNum|providerBizNum|client_bno|clientBizNum|customerBizNum|creditorBizNum|partyA_bno|partyB_bno|partyABizNum|partyBBizNum)$/i.test(
+        key
+      ) ||
+      (/사업자등록번호|사업자번호|공급자 등록번호|공급받는자 등록번호/.test(label) && !/주민/.test(label)) ||
+      (key === "delegatorRegNo" && /사업자/.test(label))
+    ) {
+      kind = "bNo";
+    } else if (/^(crno|corpRegNo)$/i.test(key) || (/법인등록번호/.test(label) && !/사업자/.test(label))) {
+      kind = "crno";
+    } else if (/상호/.test(label) && /대표/.test(label)) {
+      kind = "companyAndCeo";
+    } else if (
+      /(ceo|owner|ownerName|repName|representative|president|employerRep|client_rep|partyA_owner|partyB_owner)$/i.test(
+        key
+      ) ||
+      /대표자|대표이사/.test(label)
+    ) {
+      kind = "representative";
+    } else if (/(addr|address|location)$/i.test(key) || /주소|소재지/.test(label)) {
+      kind = "address";
+    } else if (key === "bizType" || /업\s*태/.test(label)) {
+      kind = "sector";
+    } else if (key === "bizItem" || /종\s*목/.test(label)) {
+      kind = "bizType";
+    } else if (key === "contact" || (/연락처/.test(label) && /메일|이메일/.test(label))) {
+      kind = "contact";
+    } else if (/(phone|tel)$/i.test(key) || /전화|연락처/.test(label)) {
+      kind = "tel";
+    } else if (/email/i.test(key) || /이메일|메일/.test(label)) {
+      kind = "email";
+    } else if (
+      /^(company|companyName|corpName|bizName|orgName|shopName|employerName|employer|provider|providerCompany|supplier|supplierName|supplierCompany|customer|customerName|client|clientName|client_name|buyer|buyerName|receiver|receiverName|sender|senderName|firstParty|secondParty|partyA|partyB|partyAName|partyBName|partyA_name|partyB_name|partyACompany|partyBCompany|partyA_company|partyB_company|companyA|companyB|proposer|landlord|landlordName|tenant|tenantName|creditor|creditorName|creditorCompany|debtor|debtorName|lender|borrower|seller|transferor|transferee|lesseeOld|lesseeNew|payer|target_company)$/i.test(
+        key
+      ) ||
+      /상호|회사명|법인명|단체명/.test(label)
+    ) {
+      kind = "companyName";
+    }
+
+    if (!kind) continue;
+
+    // 2) 당사자(갑/을/단일) 소속 판별
+    let side: AutofillFieldSide = "single";
+    if (/\(을\)|^을\s|공급받는|수신인|수신처|임차인|채무자|매수인|양수인|제휴 기업 B|Party B|용역수행사/.test(label)) {
+      side = "partyB";
+    } else if (
+      /\(갑\)|^갑\s|공급자|발신인|임대인|채권자|매도인|양도인|제휴 기업 A|Party A|사업주|고용주|발주사|발주인|제안사/.test(
+        label
+      )
+    ) {
+      side = "partyA";
+    } else if (
+      /^(second|partyB|buyer|customer|receiver|tenant|debtor|borrower|transferee|lesseeNew|companyB|client|payer)/i.test(
+        key
+      )
+    ) {
+      side = "partyB";
+    } else if (
+      /^(first|partyA|supplier|employer|sender|landlord|creditor|lender|seller|transferor|lesseeOld|companyA|proposer|provider)/i.test(
+        key
+      )
+    ) {
+      side = "partyA";
+    }
+
+    classified.push({ key, label, side, kind });
+  }
+
+  const hasPartyA = classified.some((f) => f.side === "partyA");
+  const hasPartyB = classified.some((f) => f.side === "partyB");
+
+  return {
+    hasBusinessFields: hasBusinessTrigger && classified.length > 0,
+    hasTwoParties: hasPartyA && hasPartyB,
+    fields: classified,
+  };
+}
+
+function getAutofillValueForKind(
+  info: BizAutofillResponse,
+  kind: AutofillFieldKind
+): string {
+  const company = (info.companyName || "").trim();
+  const rep = (info.representative || "").trim();
+  const bNo = (info.formattedBNo || "").trim();
+  const crno = (info.crno || "").trim();
+  const addr = (info.address || "").trim();
+  const sector = (info.sector || "").trim();
+  const bizType = (info.bizType || "").trim();
+  const tel = (info.tel || "").trim();
+  const email = (info.email || "").trim();
+
+  switch (kind) {
+    case "companyName":
+      return company;
+    case "companyAndCeo":
+      if (company && rep) return `${company} (대표 ${rep})`;
+      return company || rep;
+    case "bNo":
+      return bNo;
+    case "crno":
+      return crno;
+    case "representative":
+      return rep;
+    case "address":
+      return addr;
+    case "sector":
+      return sector;
+    case "bizType":
+      return bizType;
+    case "tel":
+      return tel;
+    case "email":
+      return email;
+    case "contact":
+      return [tel, email].filter(Boolean).join(" / ");
+    default:
+      return "";
+  }
+}
+
+function applyAutofillResultToFormData(
+  prevData: Record<string, any>,
+  initialDefaults: Record<string, any>,
+  classifiedInfo: {
+    hasTwoParties: boolean;
+    fields: ClassifiedAutofillField[];
+  },
+  autofill: BizAutofillResponse,
+  targetRole: AutofillTargetRole
+): { nextData: Record<string, any>; filledCount: number; appliedSideLabel: string } {
+  const nextData: Record<string, any> = { ...prevData };
+  const isUneditedOrEmpty = (k: string) => {
+    const cur = String(prevData?.[k] ?? "").trim();
+    const def = String(initialDefaults?.[k] ?? "").trim();
+    return cur === "" || cur === def;
+  };
+
+  let targetFields: ClassifiedAutofillField[] = classifiedInfo.fields;
+  let appliedSideLabel = "";
+
+  if (classifiedInfo.hasTwoParties) {
+    const partyAFields = classifiedInfo.fields.filter(
+      (f) => f.side === "partyA" || f.side === "single"
+    );
+    const partyBFields = classifiedInfo.fields.filter((f) => f.side === "partyB");
+
+    if (targetRole === "partyA") {
+      targetFields = partyAFields;
+      appliedSideLabel = "갑·공급자·회사";
+    } else if (targetRole === "partyB") {
+      targetFields = partyBFields;
+      appliedSideLabel = "을·상대방·거래처";
+    } else {
+      // 자동(전체 빈칸): 아직 채우지 않은(빈칸 또는 기본 예시값) 갑 측 먼저 채우고, 이미 갑 측을 채웠으면 을 측으로 자동 전환
+      const partyAUnedited = partyAFields.some(
+        (f) => Boolean(getAutofillValueForKind(autofill, f.kind)) && isUneditedOrEmpty(f.key)
+      );
+      const partyBUnedited = partyBFields.some(
+        (f) => Boolean(getAutofillValueForKind(autofill, f.kind)) && isUneditedOrEmpty(f.key)
+      );
+
+      if (partyAUnedited) {
+        targetFields = partyAFields;
+        appliedSideLabel = "갑·공급자·회사";
+      } else if (partyBUnedited) {
+        targetFields = partyBFields;
+        appliedSideLabel = "을·상대방·거래처";
+      } else {
+        targetFields = partyAFields;
+        appliedSideLabel = "갑·공급자·회사";
+      }
+    }
+  }
+
+  let filledCount = 0;
+  for (const field of targetFields) {
+    const val = getAutofillValueForKind(autofill, field.kind);
+    if (!val) continue;
+    nextData[field.key] = val;
+    filledCount++;
+  }
+
+  return { nextData, filledCount, appliedSideLabel };
 }
 
 interface DynamicDocumentRendererProps {
@@ -944,6 +1220,83 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
   const [prefilledBanner, setPrefilledBanner] = useState<{ name: string; bno: string } | null>(null);
   const initialBlankSnapshotRef = useRef<string>("");
   const initialLoadedSnapshotRef = useRef<string>("");
+
+  // 사업자번호 실시간 자동 채우기 상태
+  const [autofillOpen, setAutofillOpen] = useState(true);
+  const [autofillBNoInput, setAutofillBNoInput] = useState("");
+  const [autofillTargetRole, setAutofillTargetRole] = useState<AutofillTargetRole>("auto");
+  const [autofillLoading, setAutofillLoading] = useState(false);
+  const [autofillError, setAutofillError] = useState("");
+  const [autofillResult, setAutofillResult] = useState<{
+    info: BizAutofillResponse;
+    filledCount: number;
+    appliedSideLabel: string;
+  } | null>(null);
+
+  const autofillFieldMeta = useMemo(
+    () => classifyAutofillFields(template?.fields),
+    [template]
+  );
+
+  const handleRunBizAutofill = async () => {
+    const digits = autofillBNoInput.replace(/[^0-9]/g, "");
+    if (digits.length !== 10) {
+      setAutofillError("사업자등록번호 10자리 숫자를 입력해 주세요. (예: 124-81-00998)");
+      setAutofillResult(null);
+      return;
+    }
+
+    setAutofillLoading(true);
+    setAutofillError("");
+    vibrateDevice(20);
+
+    try {
+      const res = await fetch(`/api/biz/${encodeURIComponent(digits)}/autofill`, {
+        method: "GET",
+        headers: { Accept: "application/json" },
+      });
+      const json = (await res.json()) as BizAutofillResponse;
+      if (!res.ok || !json.found) {
+        setAutofillResult(null);
+        setAutofillError(json.error || "국세청에 등록된 사업자 정보를 찾을 수 없습니다.");
+        return;
+      }
+
+      const initialDefaults = buildInitialFormData(template) || {};
+      const applied = applyAutofillResultToFormData(
+        data || {},
+        initialDefaults,
+        autofillFieldMeta,
+        json,
+        autofillTargetRole
+      );
+
+      setData(applied.nextData);
+      setAutofillResult({
+        info: json,
+        filledCount: applied.filledCount,
+        appliedSideLabel: applied.appliedSideLabel,
+      });
+
+      if (json.formattedBNo) {
+        setAutofillBNoInput(json.formattedBNo);
+      }
+
+      const displayName = json.companyName || json.formattedBNo || digits;
+      if (json.bSttCd === "02" || json.bSttCd === "03") {
+        showAppToast(`주의: ${displayName}은(는) 현재 국세청 '${json.bStt || "휴·폐업"}' 상태입니다.`, 4200);
+      } else if (applied.filledCount > 0) {
+        showAppToast(`${displayName} 정보 ${applied.filledCount}개 항목이 자동 입력되었습니다.`);
+      } else {
+        showAppToast(`${displayName} 상태를 확인했습니다.`);
+      }
+    } catch {
+      setAutofillResult(null);
+      setAutofillError("네트워크 오류로 사업자 정보를 불러오지 못했습니다. 다시 시도해 주세요.");
+    } finally {
+      setAutofillLoading(false);
+    }
+  };
 
   const hasUnsavedEdits = (): boolean => {
     if (signatureImage || logoImage) return true;
@@ -1698,6 +2051,210 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
           )}
 
           <hr style={{ border: "none", borderTop: "1px solid var(--color-border)" }} />
+
+          {/* 사업자번호 실시간 회사·거래처 자동 채우기 바 (사업자·당사자 필드가 있는 서식에만 노출) */}
+          {autofillFieldMeta.hasBusinessFields && (
+            <div
+              className="no-print"
+              style={{
+                borderRadius: "12px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--bg-color-main)",
+                overflow: "hidden",
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setAutofillOpen((prev) => !prev)}
+                aria-expanded={autofillOpen}
+                style={{
+                  width: "100%",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "8px",
+                  padding: "11px 14px",
+                  background: "none",
+                  border: "none",
+                  cursor: "pointer",
+                  color: "var(--color-text-main)",
+                  fontSize: "0.84rem",
+                  fontWeight: 800,
+                  textAlign: "left",
+                }}
+              >
+                <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                  <span>🔍 사업자번호로 회사·거래처 정보 자동 채우기</span>
+                </span>
+                <span style={{ fontSize: "0.75rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
+                  {autofillOpen ? "접기 ▲" : "열기 ▼"}
+                </span>
+              </button>
+
+              {autofillOpen && (
+                <div
+                  style={{
+                    padding: "0 14px 13px 14px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "8px",
+                    borderTop: "1px solid var(--color-border)",
+                    paddingTop: "10px",
+                  }}
+                >
+                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={autofillBNoInput}
+                      onChange={(e) => {
+                        setAutofillBNoInput(e.target.value);
+                        if (autofillError) setAutofillError("");
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void handleRunBizAutofill();
+                        }
+                      }}
+                      placeholder="사업자번호 10자리 (예: 124-81-00998)"
+                      aria-label="자동 채우기용 사업자등록번호 10자리"
+                      style={{
+                        flex: "1 1 170px",
+                        minWidth: 0,
+                        padding: "8px 11px",
+                        borderRadius: "8px",
+                        border: "1px solid var(--color-border)",
+                        backgroundColor: "var(--bg-color-card)",
+                        color: "var(--color-text-main)",
+                        fontSize: "0.82rem",
+                        fontWeight: 600,
+                      }}
+                    />
+
+                    {autofillFieldMeta.hasTwoParties && (
+                      <select
+                        value={autofillTargetRole}
+                        onChange={(e) => setAutofillTargetRole(e.target.value as AutofillTargetRole)}
+                        aria-label="입력 대상 당사자 선택"
+                        style={{
+                          flex: "0 1 auto",
+                          padding: "8px 10px",
+                          borderRadius: "8px",
+                          border: "1px solid var(--color-border)",
+                          backgroundColor: "var(--bg-color-card)",
+                          color: "var(--color-text-main)",
+                          fontSize: "0.79rem",
+                          fontWeight: 700,
+                          cursor: "pointer",
+                        }}
+                      >
+                        <option value="auto">자동(전체 빈칸)</option>
+                        <option value="partyA">갑·공급자·회사</option>
+                        <option value="partyB">을·상대방·거래처</option>
+                      </select>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => void handleRunBizAutofill()}
+                      disabled={autofillLoading}
+                      style={{
+                        padding: "8px 14px",
+                        borderRadius: "8px",
+                        border: "none",
+                        backgroundColor: "var(--color-primary)",
+                        color: "#ffffff",
+                        fontSize: "0.81rem",
+                        fontWeight: 800,
+                        cursor: autofillLoading ? "wait" : "pointer",
+                        whiteSpace: "nowrap",
+                        opacity: autofillLoading ? 0.72 : 1,
+                      }}
+                    >
+                      {autofillLoading ? "조회 중..." : "불러오기"}
+                    </button>
+                  </div>
+
+                  {autofillError && (
+                    <div
+                      role="alert"
+                      style={{
+                        padding: "8px 11px",
+                        borderRadius: "8px",
+                        backgroundColor: "rgba(239, 68, 68, 0.08)",
+                        border: "1px solid rgba(239, 68, 68, 0.28)",
+                        color: "#dc2626",
+                        fontSize: "0.77rem",
+                        fontWeight: 700,
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      ⚠️ {autofillError}
+                    </div>
+                  )}
+
+                  {autofillResult && (() => {
+                    const { info, filledCount, appliedSideLabel } = autofillResult;
+                    const isClosedOrSuspended =
+                      info.bSttCd === "02" ||
+                      info.bSttCd === "03" ||
+                      Boolean(info.bStt && (info.bStt.includes("폐업") || info.bStt.includes("휴업")));
+                    const displayName = info.companyName || info.formattedBNo || info.bNo || "";
+                    const statusMeta = [info.bStt, info.taxType].filter(Boolean).join(" · ");
+
+                    return (
+                      <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                        {isClosedOrSuspended ? (
+                          <div
+                            role="alert"
+                            style={{
+                              padding: "10px 12px",
+                              borderRadius: "9px",
+                              backgroundColor: "rgba(220, 38, 38, 0.1)",
+                              border: "1.5px solid rgba(220, 38, 38, 0.45)",
+                              color: "#b91c1c",
+                              fontSize: "0.79rem",
+                              fontWeight: 800,
+                              lineHeight: 1.5,
+                              wordBreak: "keep-all",
+                            }}
+                          >
+                            ⚠️ 주의: {displayName}은(는) 현재 국세청 &apos;{info.bStt || "휴·폐업"}&apos; 상태입니다! 계약·세금계산서 거래 전 반드시 확인하세요.
+                            {filledCount > 0 && (
+                              <div style={{ fontSize: "0.74rem", fontWeight: 600, marginTop: "3px", opacity: 0.9 }}>
+                                참고용으로 {filledCount}개 항목
+                                {appliedSideLabel ? ` (${appliedSideLabel})` : ""}이 입력되었습니다.
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div
+                            role="status"
+                            style={{
+                              padding: "8px 11px",
+                              borderRadius: "9px",
+                              backgroundColor: "rgba(16, 185, 129, 0.1)",
+                              border: "1px solid rgba(16, 185, 129, 0.32)",
+                              color: "#059669",
+                              fontSize: "0.78rem",
+                              fontWeight: 700,
+                              lineHeight: 1.45,
+                              wordBreak: "keep-all",
+                            }}
+                          >
+                            ✅ {displayName}
+                            {statusMeta ? ` (${statusMeta})` : ""} — {filledCount}개 항목 자동 입력됨
+                            {appliedSideLabel ? ` [${appliedSideLabel}]` : ""}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* 결재란 유무 토글 */}
           {Boolean(template.initialValues && Object.prototype.hasOwnProperty.call(template.initialValues, "useApproval")) && (

@@ -1,0 +1,527 @@
+import React from "react";
+import { formatMoney } from "../utils/helpers";
+import { estimateAnnualSalaryManwon } from "@/lib/directoryConfig";
+
+export type CheckStatus = "pass" | "warn" | "danger" | "info";
+
+export interface B2BDueDiligenceFinance {
+  year: number;
+  revenue: number;
+  operatingIncome: number;
+  netIncome?: number;
+  totalAssets?: number;
+  totalLiabilities?: number;
+  totalEquity?: number;
+}
+
+export interface B2BDueDiligenceCardProps {
+  companyName: string;
+  bStt?: string | null;
+  bSttCd?: string | null;
+  ntsCloseDate?: string | null;
+  taxType?: string | null;
+  rbfTaxType?: string | null;
+  taxTypeChangeDt?: string | null;
+  auditOpinion?: string | null;
+  auditorName?: string | null;
+  dataSource?: "public" | "local" | "estimated";
+  latestFinance?: B2BDueDiligenceFinance | null;
+  npsLinked?: boolean;
+  npsSbscrbNmps?: number | null;
+  newAcqsNmps?: number | null;
+  lossSbscrbNmps?: number | null;
+  npsChrgAmt?: number | null;
+  fscAvgSalaryLabel?: string | null;
+  bidsCount?: number;
+  patentsCount?: number;
+}
+
+interface ChecklistItem {
+  id: string;
+  dimension: string;
+  status: CheckStatus;
+  badgeLabel: string;
+  headline: string;
+  detail: string;
+}
+
+const STATUS_STYLE: Record<
+  CheckStatus,
+  { icon: string; color: string; bg: string; border: string }
+> = {
+  pass: {
+    icon: "✓",
+    color: "var(--color-success)",
+    bg: "rgba(45, 202, 115, 0.12)",
+    border: "rgba(45, 202, 115, 0.28)",
+  },
+  warn: {
+    icon: "!",
+    color: "var(--color-warning)",
+    bg: "rgba(245, 158, 11, 0.12)",
+    border: "rgba(245, 158, 11, 0.32)",
+  },
+  danger: {
+    icon: "✕",
+    color: "var(--color-danger)",
+    bg: "rgba(240, 68, 56, 0.12)",
+    border: "rgba(240, 68, 56, 0.32)",
+  },
+  info: {
+    icon: "i",
+    color: "var(--color-primary)",
+    bg: "var(--color-primary-light)",
+    border: "rgba(49, 130, 246, 0.25)",
+  },
+};
+
+function formatDotDate(raw?: string | null): string | null {
+  if (!raw) return null;
+  const digits = raw.replace(/[^0-9]/g, "");
+  if (digits.length === 8) {
+    return `${digits.slice(0, 4)}.${digits.slice(4, 6)}.${digits.slice(6, 8)}`;
+  }
+  return null;
+}
+
+function isMeaningful(val?: string | null): val is string {
+  if (!val) return false;
+  const t = val.trim();
+  return Boolean(
+    t &&
+      t !== "-" &&
+      t !== "해당없음" &&
+      t !== "없음" &&
+      t !== "확인 불가" &&
+      t !== "불러오는 중..." &&
+      t !== "정보 조회 중..." &&
+      !t.includes("등록되지 않은")
+  );
+}
+
+export default function B2BDueDiligenceCard({
+  companyName,
+  bStt,
+  bSttCd,
+  ntsCloseDate,
+  taxType,
+  rbfTaxType,
+  taxTypeChangeDt,
+  auditOpinion,
+  auditorName,
+  dataSource,
+  latestFinance,
+  npsLinked,
+  npsSbscrbNmps,
+  newAcqsNmps,
+  lossSbscrbNmps,
+  npsChrgAmt,
+  fscAvgSalaryLabel,
+  bidsCount = 0,
+  patentsCount = 0,
+}: B2BDueDiligenceCardProps) {
+  const items: ChecklistItem[] = [];
+
+  // 1. 국세청 사업자 상태
+  const cleanStt = isMeaningful(bStt) ? bStt.trim() : null;
+  const cleanSttCd = (bSttCd || "").trim();
+  const formattedCloseDt = formatDotDate(ntsCloseDate);
+  if (cleanStt || cleanSttCd) {
+    const isClosed = cleanSttCd === "03" || Boolean(cleanStt?.includes("폐업"));
+    const isSuspended = cleanSttCd === "02" || Boolean(cleanStt?.includes("휴업"));
+    const isActive = cleanSttCd === "01" || Boolean(cleanStt?.includes("계속"));
+
+    if (isClosed) {
+      items.push({
+        id: "nts-status",
+        dimension: "국세청 사업자 상태",
+        status: "danger",
+        badgeLabel: "폐업 위험",
+        headline: `${cleanStt || "폐업자"}${formattedCloseDt ? ` (${formattedCloseDt} 폐업)` : ""}`,
+        detail: "폐업 처리된 사업자입니다. 세금계산서 수취 및 거래 진행 전 반드시 확인하세요.",
+      });
+    } else if (isSuspended) {
+      items.push({
+        id: "nts-status",
+        dimension: "국세청 사업자 상태",
+        status: "danger",
+        badgeLabel: "휴업 주의",
+        headline: cleanStt || "휴업자",
+        detail: "현재 휴업 상태입니다. 영업 재개 여부와 거래 적격성을 사전 확인하세요.",
+      });
+    } else if (isActive) {
+      items.push({
+        id: "nts-status",
+        dimension: "국세청 사업자 상태",
+        status: "pass",
+        badgeLabel: "정상 영업",
+        headline: cleanStt || "계속사업자",
+        detail: "국세청 조회 기준 정상 영업 중인 계속사업자로 확인됩니다.",
+      });
+    } else if (cleanStt) {
+      items.push({
+        id: "nts-status",
+        dimension: "국세청 사업자 상태",
+        status: "info",
+        badgeLabel: "상태 확인",
+        headline: cleanStt,
+        detail: "국세청 실시간 사업자등록 상태 기준입니다.",
+      });
+    }
+  }
+
+  // 2. 과세유형 · 세금계산서
+  const cleanTax = isMeaningful(taxType) ? taxType.trim() : null;
+  const cleanRbfTax = isMeaningful(rbfTaxType) ? rbfTaxType.trim() : null;
+  const formattedTaxChangeDt = formatDotDate(taxTypeChangeDt);
+  const taxHistoryNote = cleanRbfTax
+    ? ` (직전 과세유형: ${cleanRbfTax}${formattedTaxChangeDt ? `, ${formattedTaxChangeDt} 전환` : ""})`
+    : formattedTaxChangeDt
+      ? ` (과세유형 전환일: ${formattedTaxChangeDt})`
+      : "";
+
+  if (cleanTax) {
+    if (cleanTax.includes("일반과세자")) {
+      items.push({
+        id: "tax-type",
+        dimension: "과세유형 · 세금계산서",
+        status: "pass",
+        badgeLabel: "세금계산서 가능",
+        headline: cleanTax,
+        detail: `세금계산서 정상 발행 및 매입세액공제 가능 대상입니다.${taxHistoryNote}`,
+      });
+    } else if (cleanTax.includes("간이과세자") || cleanTax.includes("면세")) {
+      items.push({
+        id: "tax-type",
+        dimension: "과세유형 · 세금계산서",
+        status: "warn",
+        badgeLabel: "증빙 확인 필요",
+        headline: cleanTax,
+        detail: `세금계산서 발급 가능 여부 및 직전 과세유형 전환일을 거래 전 확인하세요.${taxHistoryNote}`,
+      });
+    } else {
+      items.push({
+        id: "tax-type",
+        dimension: "과세유형 · 세금계산서",
+        status: "info",
+        badgeLabel: "유형 확인",
+        headline: cleanTax,
+        detail: `적격증빙(세금계산서·계산서) 발급 요건을 거래 전 확인하세요.${taxHistoryNote}`,
+      });
+    }
+  }
+
+  // 3. 금융위 외부감사 의견 (실제 공시 데이터 존재 시에만)
+  const cleanOpinion = isMeaningful(auditOpinion) ? auditOpinion.trim() : null;
+  const cleanAuditor = isMeaningful(auditorName) ? auditorName.trim() : null;
+  if (cleanOpinion || cleanAuditor) {
+    if (cleanOpinion) {
+      const isAdverse =
+        cleanOpinion.includes("부적정") ||
+        cleanOpinion.includes("한정") ||
+        cleanOpinion.includes("거절");
+      const isUnqualified = !isAdverse && cleanOpinion.includes("적정");
+
+      items.push({
+        id: "fsc-audit",
+        dimension: "금융위 외부감사 의견",
+        status: isAdverse ? "danger" : isUnqualified ? "pass" : "info",
+        badgeLabel: isAdverse ? "비적정 주의" : isUnqualified ? "적정 확인" : "공시 확인",
+        headline: `감사의견 '${cleanOpinion}'`,
+        detail: cleanAuditor
+          ? `외부감사인: ${cleanAuditor}${isAdverse ? " · 비적정 감사의견으로 재무 리스크 정밀 검토가 필요합니다." : isUnqualified ? " · 재무제표 적정 의견 공시 확인" : ""}`
+          : isAdverse
+            ? "금융위 공시 기준 비적정 감사의견으로 재무·계약 리스크 정밀 검토가 필요합니다."
+            : "금융위원회 기업기본정보 공식 공시 기준입니다.",
+      });
+    } else if (cleanAuditor) {
+      items.push({
+        id: "fsc-audit",
+        dimension: "금융위 외부감사 의견",
+        status: "info",
+        badgeLabel: "외감 법인",
+        headline: `외부감사인 ${cleanAuditor}`,
+        detail: "금융위원회 기업기본정보 공시 기준 외부감사 대상 법인으로 등록되어 있습니다.",
+      });
+    }
+  }
+
+  // 4. 재무 수익성·안정성 (추정치 제외, 실제 결산 재무제표 존재 시에만)
+  const hasRealFinance =
+    dataSource !== "estimated" &&
+    latestFinance &&
+    (Number(latestFinance.revenue || 0) > 0 || Number(latestFinance.totalEquity || 0) !== 0);
+
+  if (hasRealFinance && latestFinance) {
+    const rev = Number(latestFinance.revenue || 0);
+    const op = Number(latestFinance.operatingIncome || 0);
+    const assets = Number(latestFinance.totalAssets || 0);
+    const liab = Number(latestFinance.totalLiabilities || 0);
+    const equity = Number(latestFinance.totalEquity || 0);
+
+    const hasBalanceSheet = assets > 0 || liab > 0 || equity !== 0;
+    const isCapitalImpaired = hasBalanceSheet && equity <= 0;
+    const debtRatio =
+      hasBalanceSheet && equity > 0 ? Math.round((liab / equity) * 100) : null;
+
+    let finStatus: CheckStatus = "info";
+    let finBadge = "결산 공시";
+    if (isCapitalImpaired) {
+      finStatus = "danger";
+      finBadge = "완전자본잠식";
+    } else if (debtRatio !== null && debtRatio > 200) {
+      finStatus = "warn";
+      finBadge = "부채비율 유의";
+    } else if (op < 0) {
+      finStatus = "warn";
+      finBadge = "영업적자 유의";
+    } else if (op > 0) {
+      finStatus = "pass";
+      finBadge = debtRatio !== null ? "흑자 · 재무양호" : "영업흑자";
+    } else if (debtRatio !== null && debtRatio <= 200) {
+      finStatus = "pass";
+      finBadge = "부채비율 안정";
+    }
+
+    const headline =
+      rev > 0
+        ? `${latestFinance.year}년 매출 ${formatMoney(rev)}`
+        : `${latestFinance.year}년 자본총계 ${formatMoney(equity)}`;
+
+    const detailParts: string[] = [];
+    if (rev > 0 || op !== 0) {
+      detailParts.push(
+        `영업이익 ${formatMoney(op)}${op > 0 ? " (흑자)" : op < 0 ? " (적자)" : ""}`
+      );
+    }
+    if (isCapitalImpaired) {
+      detailParts.push(`자본총계 ${formatMoney(equity)} · 완전자본잠식 주의`);
+    } else if (debtRatio !== null) {
+      detailParts.push(
+        `부채비율 ${debtRatio.toLocaleString("ko-KR")}%${debtRatio > 200 ? " (200% 초과)" : ""}`
+      );
+    }
+
+    items.push({
+      id: "financial-health",
+      dimension: "재무 수익성 · 안정성",
+      status: finStatus,
+      badgeLabel: finBadge,
+      headline,
+      detail: detailParts.join(" · "),
+    });
+  }
+
+  // 5. 국민연금 고용·급여 시그널 (실제 국민연금 연동 시에만)
+  const emps = Number(npsSbscrbNmps || 0);
+  if (npsLinked && emps > 0) {
+    const hires = Number(newAcqsNmps || 0);
+    const exits = Number(lossSbscrbNmps || 0);
+    const hasMonthlyFlow = newAcqsNmps != null || lossSbscrbNmps != null;
+    const netChange = hires - exits;
+    const isSharpDrop =
+      hasMonthlyFlow && netChange < 0 && Math.abs(netChange) >= Math.max(5, Math.ceil(emps * 0.1));
+
+    const npsSalaryInfo = estimateAnnualSalaryManwon(npsChrgAmt, emps);
+    const detailParts: string[] = [];
+    if (hasMonthlyFlow) {
+      const netLabel = netChange > 0 ? `+${netChange}` : `${netChange}`;
+      detailParts.push(
+        `당월 순증감 ${netLabel}명 (취득 +${hires.toLocaleString("ko-KR")} / 상실 -${exits.toLocaleString("ko-KR")})`
+      );
+    }
+    if (fscAvgSalaryLabel) {
+      detailParts.push(`공시 연봉 ${fscAvgSalaryLabel}`);
+    } else if (npsSalaryInfo) {
+      detailParts.push(`추정 연봉 ${npsSalaryInfo.label}`);
+    }
+
+    items.push({
+      id: "nps-employment",
+      dimension: "국민연금 고용 · 급여 시그널",
+      status: isSharpDrop ? "warn" : "pass",
+      badgeLabel: isSharpDrop ? "인원 감소 유의" : "고용 확인",
+      headline: `상시근로자 ${emps.toLocaleString("ko-KR")}명`,
+      detail:
+        detailParts.length > 0
+          ? detailParts.join(" · ")
+          : "국민연금 사업장 가입 기준 정상 고용이 확인됩니다.",
+    });
+  }
+
+  // 6. 공공조달 · 지식재산 신뢰 시그널 (실제 실적 존재 시에만)
+  if (bidsCount > 0 || patentsCount > 0) {
+    const signalParts: string[] = [];
+    if (bidsCount > 0) signalParts.push(`조달청 낙찰 실적 ${bidsCount.toLocaleString("ko-KR")}건`);
+    if (patentsCount > 0) signalParts.push(`특허 출원·등록 ${patentsCount.toLocaleString("ko-KR")}건`);
+
+    const sourceLabel =
+      bidsCount > 0 && patentsCount > 0
+        ? "조달청 나라장터 및 특허청 KIPRIS 공식 기록"
+        : bidsCount > 0
+          ? "조달청 나라장터 공식 낙찰 기록"
+          : "특허청 KIPRIS 공식 지식재산권 기록";
+
+    items.push({
+      id: "public-ip-signals",
+      dimension: "공공조달 · 지식재산 신뢰 시그널",
+      status: "pass",
+      badgeLabel: "실적 검증",
+      headline: signalParts.join(" · "),
+      detail: `${sourceLabel}에서 확인된 대외 수행·기술 보유 이력입니다.`,
+    });
+  }
+
+  if (items.length === 0) return null;
+
+  return (
+    <section
+      id="section-due-diligence"
+      aria-label={`${companyName} B2B 거래처 실사 체크리스트`}
+      className="card"
+      style={{
+        padding: "28px",
+        display: "flex",
+        flexDirection: "column",
+        gap: "18px",
+        scrollMarginTop: "136px",
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "8px",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <span style={{ fontSize: "1.2rem" }}>🛡️</span>
+          <h3
+            style={{
+              fontSize: "1.15rem",
+              fontWeight: 800,
+              color: "var(--color-text-main)",
+              margin: 0,
+            }}
+          >
+            B2B 거래처 실사 (Due Diligence) 체크리스트
+          </h3>
+        </div>
+        <span
+          style={{
+            fontSize: "0.75rem",
+            fontWeight: 700,
+            color: "var(--color-text-sub)",
+            backgroundColor: "var(--bg-color-main)",
+            border: "1px solid var(--color-border)",
+            padding: "4px 10px",
+            borderRadius: "999px",
+          }}
+        >
+          공공기관 확인 항목 {items.length}건
+        </span>
+      </div>
+
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+          gap: "12px",
+        }}
+      >
+        {items.map((item) => {
+          const tone = STATUS_STYLE[item.status];
+          return (
+            <div
+              key={item.id}
+              style={{
+                padding: "16px",
+                borderRadius: "12px",
+                backgroundColor: "var(--bg-color-main)",
+                border: `1px solid ${tone.border}`,
+                display: "flex",
+                flexDirection: "column",
+                gap: "8px",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "8px",
+                }}
+              >
+                <span
+                  style={{
+                    fontSize: "0.78rem",
+                    fontWeight: 700,
+                    color: "var(--color-text-desc)",
+                  }}
+                >
+                  {item.dimension}
+                </span>
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "4px",
+                    padding: "2px 8px",
+                    borderRadius: "999px",
+                    fontSize: "0.72rem",
+                    fontWeight: 800,
+                    color: tone.color,
+                    backgroundColor: tone.bg,
+                    whiteSpace: "nowrap",
+                    flexShrink: 0,
+                  }}
+                >
+                  <span aria-hidden="true">{tone.icon}</span>
+                  <span>{item.badgeLabel}</span>
+                </span>
+              </div>
+
+              <div
+                style={{
+                  fontSize: "0.98rem",
+                  fontWeight: 800,
+                  color: "var(--color-text-main)",
+                  lineHeight: 1.35,
+                  wordBreak: "keep-all",
+                }}
+              >
+                {item.headline}
+              </div>
+
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: "0.82rem",
+                  color: "var(--color-text-sub)",
+                  lineHeight: 1.5,
+                  wordBreak: "keep-all",
+                }}
+              >
+                {item.detail}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+
+      <p
+        style={{
+          margin: 0,
+          fontSize: "0.76rem",
+          color: "var(--color-text-desc)",
+          lineHeight: 1.5,
+          wordBreak: "keep-all",
+        }}
+      >
+        ※ 공공기관(국세청·금융위·국민연금·DART·조달청·특허청) 공식 조회 팩트 기준 요약이며, 거래 최종 판단은 최신 증빙을 함께 확인하세요.
+      </p>
+    </section>
+  );
+}

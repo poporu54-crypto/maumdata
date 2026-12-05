@@ -114,6 +114,14 @@ function extractAllBizNumbersFromFileText(raw: string): string[] {
   return fallback;
 }
 
+function formatYmd8(raw: string | null | undefined): string {
+  const digits = String(raw || "").replace(/[^0-9]/g, "");
+  if (digits.length === 8) {
+    return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`;
+  }
+  return raw ? String(raw) : "-";
+}
+
 function escapeCsvCell(val: string | number | null | undefined): string {
   const s = String(val ?? "");
   if (/[",\r\n]/.test(s)) {
@@ -137,6 +145,7 @@ export default function BulkCheckClient() {
   } | null>(null);
   const [filterTab, setFilterTab] = useState<FilterTab>("all");
   const [copiedNotice, setCopiedNotice] = useState(false);
+  const [copiedRiskSummary, setCopiedRiskSummary] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [uploadNotice, setUploadNotice] = useState<UploadNotice | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -289,32 +298,37 @@ export default function BulkCheckClient() {
     void runCheck(parsed);
   };
 
-  const handleDownloadCsv = () => {
-    if (results.length === 0) return;
+  const riskyResults = useMemo(
+    () => results.filter((r) => r.statusLevel === "danger" || r.statusLevel === "caution"),
+    [results]
+  );
+
+  const exportCsvRows = (targetRows: BulkCheckResultItem[], filenameSuffix: string) => {
+    if (targetRows.length === 0) return;
     const headers = [
-      "순번",
-      "사업자등록번호",
-      "상호명(DB매칭)",
+      "사업자번호",
+      "상호",
       "대표자",
-      "판정등급",
-      "국세청납세상태",
+      "업종",
+      "상태분류",
+      "납세자상태",
       "과세유형",
-      "폐업일자",
+      "폐업일",
+      "직전과세유형",
       "과세유형전환일",
-      "세무체크메모",
+      "실무검토의견",
     ];
-    const rows = results.map((r) => [
-      r.inputOrder,
+    const rows = targetRows.map((r) => [
       r.formattedBNo,
       r.companyName || "-",
       r.representative || "-",
+      r.sector || "-",
       r.statusBadge,
-      r.bStt,
-      r.taxType,
-      r.endDt ? `${r.endDt.slice(0, 4)}-${r.endDt.slice(4, 6)}-${r.endDt.slice(6, 8)}` : "-",
-      r.taxTypeChangeDt
-        ? `${r.taxTypeChangeDt.slice(0, 4)}-${r.taxTypeChangeDt.slice(4, 6)}-${r.taxTypeChangeDt.slice(6, 8)}`
-        : "-",
+      r.bStt || "-",
+      r.taxType || "-",
+      formatYmd8(r.endDt),
+      r.rbfTaxType || "-",
+      formatYmd8(r.taxTypeChangeDt),
       r.advisoryNote,
     ]);
 
@@ -328,11 +342,62 @@ export default function BulkCheckClient() {
     const a = document.createElement("a");
     const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, "");
     a.href = url;
-    a.download = `마음데이타_거래처휴폐업검증_${ymd}.csv`;
+    a.download = `마음데이타_거래처휴폐업검증_${filenameSuffix}_${ymd}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadCsv = () => {
+    exportCsvRows(results, "전체");
+  };
+
+  const handleDownloadRiskCsv = () => {
+    exportCsvRows(riskyResults, "위험주의");
+  };
+
+  const handleCopyRiskSummary = async () => {
+    if (!summary || riskyResults.length === 0) return;
+
+    const checkedLabel = checkedAt
+      ? new Date(checkedAt).toLocaleString("ko-KR")
+      : new Date().toLocaleString("ko-KR");
+
+    const detailParts = [
+      riskStats.closedCount > 0 ? `폐업 ${riskStats.closedCount}건` : null,
+      riskStats.suspendedCount > 0 ? `휴업 ${riskStats.suspendedCount}건` : null,
+      riskStats.simplifiedTaxCount > 0 ? `간이과세 ${riskStats.simplifiedTaxCount}건` : null,
+      summary.invalidChecksumCount > 0 ? `번호오류 ${summary.invalidChecksumCount}건` : null,
+    ].filter(Boolean);
+
+    const bullets = riskyResults.map((r) => {
+      const namePart = r.companyName || "상호 미등록";
+      const closePart = r.endDt ? ` · 폐업일 ${formatYmd8(r.endDt)}` : "";
+      const taxPart = r.taxType && r.statusLevel === "caution" ? ` (${r.taxType})` : "";
+      return `• [${r.statusBadge}] ${r.formattedBNo} | ${namePart} | ${r.bStt || "-"}${taxPart}${closePart} — ${r.advisoryNote}`;
+    });
+
+    const summaryText = [
+      `[마음데이타 거래처 휴·폐업 검증 위험 요약]`,
+      `검증시각: ${checkedLabel}`,
+      `조회결과: 총 ${summary.total}건 중 위험 ${summary.dangerCount}건 · 주의 ${summary.cautionCount}건 (정상 ${summary.safeCount}건)`,
+      detailParts.length > 0 ? `세부현황: ${detailParts.join(" / ")}` : null,
+      "",
+      "확인 필요 거래처 목록:",
+      ...bullets,
+    ]
+      .filter((line) => line !== null)
+      .join("\n");
+
+    try {
+      await navigator.clipboard.writeText(summaryText);
+      setCopiedRiskSummary(true);
+      vibrateDevice(15);
+      setTimeout(() => setCopiedRiskSummary(false), 2500);
+    } catch {
+      setErrorMsg("클립보드 복사에 실패했습니다. 위험·주의만 CSV 다운로드를 이용해 주세요.");
+    }
   };
 
   const handleCopyTsvForExcel = async () => {
@@ -969,6 +1034,44 @@ export default function BulkCheckClient() {
             </div>
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+              {summary.dangerCount + summary.cautionCount > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleCopyRiskSummary}
+                    style={{
+                      padding: "8px 14px",
+                      borderRadius: "10px",
+                      border: "1px solid rgba(217, 119, 6, 0.4)",
+                      backgroundColor: "rgba(245, 158, 11, 0.12)",
+                      color: "#b45309",
+                      fontSize: "0.82rem",
+                      fontWeight: 800,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {copiedRiskSummary ? "✅ 위험 요약 복사 완료 (슬랙·메일 붙여넣기)" : "📋 위험 요약 복사"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleDownloadRiskCsv}
+                    style={{
+                      padding: "8px 14px",
+                      borderRadius: "10px",
+                      border: "1px solid rgba(220, 38, 38, 0.4)",
+                      backgroundColor: "rgba(239, 68, 68, 0.1)",
+                      color: "#dc2626",
+                      fontSize: "0.82rem",
+                      fontWeight: 800,
+                      cursor: "pointer",
+                    }}
+                  >
+                    🚨 위험·주의만 CSV ({summary.dangerCount + summary.cautionCount}건)
+                  </button>
+                </>
+              )}
+
               <button
                 type="button"
                 onClick={handleCopyTsvForExcel}
@@ -1000,7 +1103,7 @@ export default function BulkCheckClient() {
                   cursor: "pointer",
                 }}
               >
-                📥 엑셀(CSV) 파일 다운로드
+                📥 전체 결과 CSV
               </button>
             </div>
           </div>

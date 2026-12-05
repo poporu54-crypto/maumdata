@@ -48,6 +48,8 @@ import BizViewBeacon from "./components/BizViewBeacon";
 import EmploymentHealthSection from "./components/EmploymentHealthSection";
 import BizStickyNav from "./components/BizStickyNav";
 import QuickContractModal from "./components/QuickContractModal";
+import BizQuickActions from "./components/BizQuickActions";
+import B2BDueDiligenceCard from "./components/B2BDueDiligenceCard";
 import NearbyDiningMapSection from "@/components/NearbyDiningMapSection";
 import JsonLd from "@/components/JsonLd";
 import { buildBusinessDetailJsonLd, type FaqItem } from "@/lib/structuredData";
@@ -431,9 +433,9 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
     ? resolveIndustryHubSlug(business.b_sector, business.main_biz, business.b_nm)
     : null;
   const isActiveBiz = (apiStatus?.b_stt_cd || business?.bSttCd || "01") === "01";
-  const peerCompetitors =
+  const [peerCompetitors, cachedBids, cachedPatents] = await Promise.all([
     !isInvalid && !isNew && business && isActiveBiz && regionSlug && industrySlug
-      ? await getPeerCompetitorsForBiz({
+      ? getPeerCompetitorsForBiz({
           bNo: cleanBNo,
           regionSlug,
           industrySlug,
@@ -441,7 +443,14 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
           revenue: latestFinance && latestFinance.revenue > 0 ? latestFinance.revenue : null,
           limit: 4,
         })
-      : [];
+      : Promise.resolve([]),
+    !isInvalid && !isNew && business
+      ? getCachedBidsByCompany(business.b_nm || "", cleanBNo)
+      : Promise.resolve([]),
+    !isInvalid && !isNew && business
+      ? getCachedPatentsByCompany(business.b_nm || "", business.p_nm || "", cleanBNo)
+      : Promise.resolve([]),
+  ]);
 
   // 실제 DB 검증 데이터만으로 구성한 FAQ (화면 노출 텍스트와 FAQPage JSON-LD 1:1 일치)
   const bizFaqs: FaqItem[] = [];
@@ -561,6 +570,29 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
       <JsonLd data={jsonLd} />
 
       <div className="container" style={{ maxWidth: "800px" }}>
+        {/* 인쇄·PDF 전용 A4 기업 실사 리포트 헤더 (화면에서는 숨김) */}
+        {!isInvalid && !isNew && business && (
+          <div className="biz-print-report-header">
+            <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+              <span style={{ fontSize: "0.75rem", fontWeight: 800, letterSpacing: "0.04em", color: "#1d4ed8" }}>
+                마음데이타 B2B 기업 실사 리포트
+              </span>
+              <strong style={{ fontSize: "1.35rem", fontWeight: 900, color: "#111827", lineHeight: 1.25 }}>
+                {business.b_nm || formattedBNo}
+              </strong>
+              <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "#374151" }}>
+                사업자등록번호 {formattedBNo} · 상태: {apiStatus?.b_stt || business.bStt || "계속사업자"}
+              </span>
+            </div>
+            <div style={{ textAlign: "right", fontSize: "0.75rem", color: "#4b5563", lineHeight: 1.5 }}>
+              <div>공식 조회 URL</div>
+              <div style={{ fontWeight: 700, color: "#111827" }}>
+                https://www.maumdata.com/biz/{cleanBNo}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* 1시간 ISR 호환 클라이언트 조회수·유지보수 비콘 */}
         <BizViewBeacon bNo={cleanBNo} enabled={!isInvalid && !isNew && !!business} />
         {/* 비동기 동기화 트리거 컴포넌트 장착 */}
@@ -695,6 +727,19 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                 {formatJosa(business?.description)}
               </p>
 
+              {!isInvalid && !isNew && business && (
+                <BizQuickActions
+                  bNo={cleanBNo}
+                  formattedBNo={formattedBNo}
+                  companyName={business.b_nm || ""}
+                  representative={business.p_nm}
+                  bStt={apiStatus?.b_stt || business.bStt}
+                  taxType={apiStatus?.tax_type || business.taxType}
+                  address={business.b_adr}
+                  sector={business.b_sector}
+                />
+              )}
+
               {!isNew && business?.b_nm === "상호 정보 없음" && (
                 <div style={{ borderTop: "1px solid var(--color-border)", paddingTop: "12px", marginTop: "12px" }}>
                   <EditRequestTrigger
@@ -721,15 +766,17 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
 
             {/* 기업 맞춤 서식 1초 생성 모달 */}
             {!isNew && business && (
-              <QuickContractModal
-                business={{
-                  b_no: cleanBNo,
-                  b_nm: business.b_nm || "",
-                  b_owner: business.p_nm || "",
-                  b_adr: business.b_adr || "",
-                  b_sector: business.b_sector || ""
-                }}
-              />
+              <div className="no-print">
+                <QuickContractModal
+                  business={{
+                    b_no: cleanBNo,
+                    b_nm: business.b_nm || "",
+                    b_owner: business.p_nm || "",
+                    b_adr: business.b_adr || "",
+                    b_sector: business.b_sector || ""
+                  }}
+                />
+              </div>
             )}
 
             {/* 기본 정보 그리드 */}
@@ -1091,7 +1138,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
 
                 <div style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
                   gap: "12px",
                 }}>
                   {resolvedAuditOpinion && (
@@ -1107,10 +1154,10 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                       <div style={{
                         fontSize: "1.02rem",
                         fontWeight: 800,
-                        color: resolvedAuditOpinion.includes("적정")
-                          ? "var(--color-success)"
-                          : resolvedAuditOpinion.includes("한정") || resolvedAuditOpinion.includes("부적정") || resolvedAuditOpinion.includes("거절")
-                            ? "var(--color-danger)"
+                        color: resolvedAuditOpinion.includes("부적정") || resolvedAuditOpinion.includes("한정") || resolvedAuditOpinion.includes("거절")
+                          ? "var(--color-danger)"
+                          : resolvedAuditOpinion.includes("적정")
+                            ? "var(--color-success)"
                             : "var(--color-text-main)",
                       }}>
                         {resolvedAuditOpinion}
@@ -1183,6 +1230,35 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                   )}
                 </div>
               </section>
+            )}
+
+            {/* B2B 거래처 실사 (Due Diligence) 실데이터 체크리스트 */}
+            {!isInvalid && !isNew && business && (
+              <B2BDueDiligenceCard
+                companyName={business.b_nm || formattedBNo}
+                bStt={apiStatus?.b_stt || business.bStt}
+                bSttCd={apiStatus?.b_stt_cd || business.bSttCd}
+                ntsCloseDate={
+                  business.ntsCloseDate ||
+                  apiStatus?.end_dt ||
+                  (isClosedBusiness ? business.closeDate : null)
+                }
+                taxType={apiStatus?.tax_type || business.taxType}
+                rbfTaxType={resolvedRbfTaxType}
+                taxTypeChangeDt={business.taxTypeChangeDt || apiStatus?.tax_type_change_dt}
+                auditOpinion={resolvedAuditOpinion}
+                auditorName={resolvedAuditorName}
+                dataSource={business.dataSource}
+                latestFinance={latestFinance}
+                npsLinked={business.npsLinked}
+                npsSbscrbNmps={business.npsSbscrbNmps}
+                newAcqsNmps={business.newAcqsNmps}
+                lossSbscrbNmps={business.lossSbscrbNmps}
+                npsChrgAmt={business.npsChrgAmt}
+                fscAvgSalaryLabel={resolvedFscAvgSalaryLabel}
+                bidsCount={cachedBids.length}
+                patentsCount={cachedPatents.length}
+              />
             )}
 
             <AdBanner />

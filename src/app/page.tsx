@@ -5,6 +5,7 @@ import { getRealPortalStats } from "@/lib/statApi";
 import SearchForm from "@/components/SearchForm";
 import StatsDashboard from "@/components/StatsDashboard";
 import { getPopularQuickLinks } from "@/lib/db";
+import { getQualifyingRegionIndustryCombos } from "@/lib/directoryApi";
 import DragScrollContainer from "@/components/DragScrollContainer";
 import AdBanner from "@/components/AdBanner";
 import InteractiveDemoShowcase from "@/components/InteractiveDemoShowcase";
@@ -49,11 +50,13 @@ export const metadata: Metadata = {
 };
 
 export default async function MainPage() {
-  // 서버 사이드에서 마음데이타 실제 검증 기업 DB 통계 및 인기 기업 병렬 조회
-  const [stats, quickLinks] = await Promise.all([
+  // 서버 사이드에서 마음데이타 실제 검증 기업 DB 통계, 인기 기업, 지역×업종 교차 허브 병렬 조회
+  const [stats, quickLinks, qualifyingCombos] = await Promise.all([
     getRealPortalStats(),
     getPopularQuickLinks(6),
+    getQualifyingRegionIndustryCombos(10).catch(() => []),
   ]);
+  const topCombos = qualifyingCombos.slice(0, 6);
 
   const homeJsonLd = buildHomePageJsonLd({
     quickLinks,
@@ -298,6 +301,192 @@ export default async function MainPage() {
               </Link>
             ))}
           </div>
+
+          {/* 인기 지역 × 업종 교차 기업 허브 (실DB 스냅샷 기반 Top 6) */}
+          {topCombos.length > 0 && (
+            <div
+              style={{
+                marginTop: "20px",
+                paddingTop: "18px",
+                borderTop: "1px solid var(--color-border)",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "6px",
+                  marginBottom: "12px",
+                }}
+              >
+                <h3
+                  style={{
+                    fontSize: "0.94rem",
+                    fontWeight: 850,
+                    color: "var(--color-text-main)",
+                    margin: 0,
+                  }}
+                >
+                  🗺️ 인기 지역 × 업종 교차 기업 허브
+                </h3>
+                <span style={{ fontSize: "0.75rem", color: "var(--color-text-desc)", fontWeight: 600 }}>
+                  계속사업자 10개사 이상 실검증 권역
+                </span>
+              </div>
+
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(195px, 1fr))",
+                  gap: "10px",
+                }}
+              >
+                {topCombos.map((combo) => (
+                  <Link
+                    key={`${combo.regionSlug}-${combo.industrySlug}`}
+                    href={`/directory/combo/${combo.regionSlug}/${combo.industrySlug}`}
+                    prefetch={false}
+                    className="related-card"
+                    style={{
+                      padding: "13px 14px",
+                      borderRadius: "14px",
+                      border: "1px solid var(--color-border)",
+                      backgroundColor: "var(--bg-color-main)",
+                      textDecoration: "none",
+                      color: "inherit",
+                      display: "flex",
+                      flexDirection: "column",
+                      justifyContent: "space-between",
+                      gap: "8px",
+                    }}
+                  >
+                    <div>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "6px",
+                          marginBottom: "6px",
+                        }}
+                      >
+                        <span style={{ fontSize: "0.95rem", lineHeight: 1 }}>
+                          {combo.regionEmoji} {combo.industryEmoji}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: "0.71rem",
+                            fontWeight: 700,
+                            padding: "2px 7px",
+                            borderRadius: "999px",
+                            backgroundColor: "var(--bg-color-card)",
+                            border: "1px solid var(--color-border)",
+                            color: "var(--color-text-sub)",
+                          }}
+                        >
+                          {combo.businessCount.toLocaleString("ko-KR")}개사
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          fontSize: "0.86rem",
+                          fontWeight: 800,
+                          color: "var(--color-text-main)",
+                          lineHeight: 1.3,
+                          wordBreak: "keep-all",
+                        }}
+                      >
+                        {combo.regionName}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: "0.77rem",
+                          fontWeight: 700,
+                          color: "var(--color-primary)",
+                          marginTop: "2px",
+                          wordBreak: "keep-all",
+                        }}
+                      >
+                        {combo.industryName}
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        paddingTop: "6px",
+                        borderTop: "1px solid var(--color-border)",
+                        fontSize: "0.73rem",
+                        color: "var(--color-text-desc)",
+                        fontWeight: 600,
+                      }}
+                    >
+                      <span>
+                        {combo.avgSalaryManwon
+                          ? `추정 평균 ${combo.avgSalaryManwon.toLocaleString("ko-KR")}만원`
+                          : "추정 연봉 집계 중"}
+                      </span>
+                      <span style={{ color: "var(--color-primary)", fontWeight: 700 }}>➔</span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 크롬 확장프로그램 v1.1.0 컴팩트 안내 배너 */}
+          <Link
+            href="/extension"
+            prefetch={false}
+            className="related-card"
+            style={{
+              marginTop: "16px",
+              padding: "13px 16px",
+              borderRadius: "14px",
+              border: "1px solid rgba(49, 130, 246, 0.28)",
+              backgroundColor: "var(--color-primary-light)",
+              textDecoration: "none",
+              color: "inherit",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: "10px",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0, flex: "1 1 260px" }}>
+              <span style={{ fontSize: "1.35rem", flexShrink: 0 }}>🧩</span>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                  <strong style={{ fontSize: "0.86rem", fontWeight: 850, color: "var(--color-text-main)" }}>
+                    크롬 확장프로그램 v1.1.0
+                  </strong>
+                  <span
+                    style={{
+                      fontSize: "0.68rem",
+                      fontWeight: 800,
+                      padding: "1px 7px",
+                      borderRadius: "999px",
+                      backgroundColor: "var(--color-primary)",
+                      color: "#ffffff",
+                    }}
+                  >
+                    무료 설치
+                  </span>
+                </div>
+                <div style={{ fontSize: "0.76rem", color: "var(--color-text-sub)", marginTop: "2px", wordBreak: "keep-all" }}>
+                  웹페이지에서 사업자번호 드래그 1초 조회 · 휴·폐업 검증 &amp; 부가세 계산기
+                </div>
+              </div>
+            </div>
+            <span style={{ fontSize: "0.8rem", fontWeight: 800, color: "var(--color-primary)", whiteSpace: "nowrap" }}>
+              자세히 보기 ➔
+            </span>
+          </Link>
         </section>
 
         {/* 포털 요약 지표 카드 & 실시간 상세 대시보드 */}

@@ -3,12 +3,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FEATURED_RIVALRIES, parseComparePairSlug } from "@/lib/compareConfig";
-import { getCompareMatchup } from "@/lib/compareApi";
+import { getCompareMatchup, type CompanyCompareProfile } from "@/lib/compareApi";
 import CompareSelectorClient from "../CompareSelectorClient";
+import CompareShareButton from "./CompareShareButton";
 import AdBanner from "@/components/AdBanner";
 import StatsRelatedNav from "@/components/StatsRelatedNav";
 import JsonLd from "@/components/JsonLd";
-import { ORG_ID, SITE_URL, WEBSITE_ID, buildBreadcrumbNode } from "@/lib/structuredData";
+import {
+  ORG_ID,
+  SITE_URL,
+  WEBSITE_ID,
+  buildBreadcrumbNode,
+  buildFaqPageNode,
+  type FaqItem,
+} from "@/lib/structuredData";
 import { buildPageMetadata } from "@/lib/seoMetadata";
 import { formatBizNo, formatEokToKorean } from "@/lib/statFormatters";
 
@@ -65,13 +73,17 @@ export async function generateMetadata({ params }: ComparePairPageProps): Promis
   const canonicalPath = `/compare/${canonicalSlug}`;
 
   const hasRichDataA =
-    a.employees > 0 || Boolean(a.latestFinance && a.latestFinance.revenueEok > 0);
+    a.employees > 0 ||
+    Boolean(a.fscAvgSalaryManwon) ||
+    Boolean(a.latestFinance && a.latestFinance.revenueEok > 0);
   const hasRichDataB =
-    b.employees > 0 || Boolean(b.latestFinance && b.latestFinance.revenueEok > 0);
+    b.employees > 0 ||
+    Boolean(b.fscAvgSalaryManwon) ||
+    Boolean(b.latestFinance && b.latestFinance.revenueEok > 0);
   const shouldNoIndex = !isFeatured && !hasRichDataA && !hasRichDataB;
 
   const title = `${a.name} vs ${b.name} 연봉·임직원·매출·입퇴사율 1:1 비교`;
-  const description = `${a.name}와(과) ${b.name}의 국민연금 추정 평균연봉, 상시 임직원 규모, 당월 입퇴사율, 최근 결산 매출액·영업이익률·부채비율 실데이터 정밀 비교 리포트입니다.`;
+  const description = `${a.name}와(과) ${b.name}의 금융위 공시 평균급여·근속연수, 국민연금 추정 평균연봉, 상시 임직원 규모, 당월 입퇴사율, 최근 결산 매출액·영업이익률·부채비율 및 외부감사·공공신뢰 실데이터 정밀 비교 리포트입니다.`;
 
   return buildPageMetadata({
     title,
@@ -202,6 +214,257 @@ function DualBarRow({
   );
 }
 
+function pickJosa(word: string, type: "은는" | "이가" | "과와"): string {
+  const trimmed = word.trim();
+  if (!trimmed) return "";
+  const lastChar = trimmed.charAt(trimmed.length - 1);
+  const code = lastChar.charCodeAt(0);
+  let hasBatchim = false;
+  if (code >= 0xac00 && code <= 0xd7a3) {
+    hasBatchim = (code - 0xac00) % 28 > 0;
+  } else if (/[0-9]/.test(lastChar)) {
+    hasBatchim = /[136780]/.test(lastChar);
+  } else if (/[a-zA-Z]/.test(lastChar)) {
+    hasBatchim = /[lmnrx]/i.test(lastChar);
+  }
+  if (type === "은는") return hasBatchim ? "은" : "는";
+  if (type === "이가") return hasBatchim ? "이" : "가";
+  return hasBatchim ? "과" : "와";
+}
+
+function buildCompareFaqs(a: CompanyCompareProfile, b: CompanyCompareProfile): FaqItem[] {
+  const faqs: FaqItem[] = [];
+
+  // Q1. 평균연봉 비교 (금융위 공시 급여 및/또는 국민연금 추정 연봉)
+  const salaryParts: string[] = [];
+  if (a.fscAvgSalaryManwon && b.fscAvgSalaryManwon && a.fscAvgSalaryLabel && b.fscAvgSalaryLabel) {
+    const diff = a.fscAvgSalaryManwon - b.fscAvgSalaryManwon;
+    if (diff === 0) {
+      salaryParts.push(
+        `금융위원회 공시 1인 평균급여 기준 ${a.name}(${a.fscAvgSalaryLabel})${pickJosa(a.name, "과와")} ${b.name}(${b.fscAvgSalaryLabel}) 모두 동일한 수준입니다.`
+      );
+    } else {
+      const hi = diff > 0 ? a : b;
+      const lo = diff > 0 ? b : a;
+      salaryParts.push(
+        `금융위원회 공시 1인 평균급여 기준 ${hi.name}(${hi.fscAvgSalaryLabel})${pickJosa(hi.name, "이가")} ${lo.name}(${lo.fscAvgSalaryLabel})보다 약 ${Math.abs(diff).toLocaleString("ko-KR")}만원 높습니다.`
+      );
+    }
+  } else if (a.fscAvgSalaryLabel) {
+    salaryParts.push(
+      `금융위원회 공시 1인 평균급여는 ${a.name} ${a.fscAvgSalaryLabel}으로 확인되며, ${b.name}${pickJosa(b.name, "은는")} 금융위 공시 급여가 미공시 상태입니다.`
+    );
+  } else if (b.fscAvgSalaryLabel) {
+    salaryParts.push(
+      `금융위원회 공시 1인 평균급여는 ${b.name} ${b.fscAvgSalaryLabel}으로 확인되며, ${a.name}${pickJosa(a.name, "은는")} 금융위 공시 급여가 미공시 상태입니다.`
+    );
+  }
+
+  if (
+    a.estimatedSalaryManwon &&
+    b.estimatedSalaryManwon &&
+    a.estimatedSalaryLabel &&
+    b.estimatedSalaryLabel
+  ) {
+    const diff = a.estimatedSalaryManwon - b.estimatedSalaryManwon;
+    if (diff === 0) {
+      salaryParts.push(
+        `국민연금 고지금액(9% 요율) 역산 추정 평균연봉 기준으로는 두 기업 모두 ${a.estimatedSalaryLabel}으로 동일합니다.`
+      );
+    } else {
+      const hi = diff > 0 ? a : b;
+      const lo = diff > 0 ? b : a;
+      salaryParts.push(
+        `국민연금 고지금액(9% 요율) 역산 추정 평균연봉 기준으로는 ${hi.name}(${hi.estimatedSalaryLabel})${pickJosa(hi.name, "이가")} ${lo.name}(${lo.estimatedSalaryLabel})보다 약 ${Math.abs(diff).toLocaleString("ko-KR")}만원 높습니다.`
+      );
+    }
+  } else if (a.estimatedSalaryLabel) {
+    salaryParts.push(
+      `국민연금 추정 평균연봉은 ${a.name} ${a.estimatedSalaryLabel}이며, ${b.name}의 국민연금 추정 연봉은 미제공 상태입니다.`
+    );
+  } else if (b.estimatedSalaryLabel) {
+    salaryParts.push(
+      `국민연금 추정 평균연봉은 ${b.name} ${b.estimatedSalaryLabel}이며, ${a.name}의 국민연금 추정 연봉은 미제공 상태입니다.`
+    );
+  }
+
+  if (salaryParts.length > 0) {
+    faqs.push({
+      q: `${a.name}와(과) ${b.name} 중 평균연봉이 더 높은 곳은 어디인가요?`,
+      a: salaryParts.join(" "),
+    });
+  }
+
+  // Q2. 임직원 수 및 매출 규모 비교
+  const scaleParts: string[] = [];
+  if (a.employees > 0 && b.employees > 0) {
+    const diff = a.employees - b.employees;
+    if (diff === 0) {
+      scaleParts.push(
+        `국민연금 사업장 가입 상시 임직원 수는 두 기업 모두 ${a.employees.toLocaleString("ko-KR")}명으로 같습니다.`
+      );
+    } else {
+      const hi = diff > 0 ? a : b;
+      const lo = diff > 0 ? b : a;
+      scaleParts.push(
+        `국민연금 가입 상시 임직원 수는 ${hi.name} ${hi.employees.toLocaleString("ko-KR")}명, ${lo.name} ${lo.employees.toLocaleString("ko-KR")}명으로 ${hi.name}${pickJosa(hi.name, "이가")} ${Math.abs(diff).toLocaleString("ko-KR")}명 더 많습니다.`
+      );
+    }
+  } else if (a.employees > 0) {
+    scaleParts.push(
+      `국민연금 가입 상시 임직원 수는 ${a.name} ${a.employees.toLocaleString("ko-KR")}명이며, ${b.name}의 국민연금 가입자 정보는 미연동 상태입니다.`
+    );
+  } else if (b.employees > 0) {
+    scaleParts.push(
+      `국민연금 가입 상시 임직원 수는 ${b.name} ${b.employees.toLocaleString("ko-KR")}명이며, ${a.name}의 국민연금 가입자 정보는 미연동 상태입니다.`
+    );
+  }
+
+  const hasRevA = Boolean(a.latestFinance && a.latestFinance.revenueEok > 0);
+  const hasRevB = Boolean(b.latestFinance && b.latestFinance.revenueEok > 0);
+  if (hasRevA && hasRevB && a.latestFinance && b.latestFinance) {
+    const revA = a.latestFinance.revenueEok;
+    const revB = b.latestFinance.revenueEok;
+    const leaderText =
+      revA === revB
+        ? "두 기업의 매출 규모가 동일합니다."
+        : `${revA > revB ? a.name : b.name}의 매출 규모가 더 큽니다.`;
+    scaleParts.push(
+      `최근 공식 결산 매출액은 ${a.name} ${formatEokToKorean(revA)}(${a.latestFinance.year}년), ${b.name} ${formatEokToKorean(revB)}(${b.latestFinance.year}년)으로 ${leaderText}`
+    );
+  } else if (hasRevA && a.latestFinance) {
+    scaleParts.push(
+      `최근 공식 결산 매출액은 ${a.name} ${formatEokToKorean(a.latestFinance.revenueEok)}(${a.latestFinance.year}년)이며, ${b.name}${pickJosa(b.name, "은는")} 결산 매출 미공시 상태입니다.`
+    );
+  } else if (hasRevB && b.latestFinance) {
+    scaleParts.push(
+      `최근 공식 결산 매출액은 ${b.name} ${formatEokToKorean(b.latestFinance.revenueEok)}(${b.latestFinance.year}년)이며, ${a.name}${pickJosa(a.name, "은는")} 결산 매출 미공시 상태입니다.`
+    );
+  }
+
+  if (scaleParts.length > 0) {
+    faqs.push({
+      q: `${a.name}와(과) ${b.name}의 임직원 수와 매출 규모 차이는 어떻게 되나요?`,
+      a: scaleParts.join(" "),
+    });
+  }
+
+  // Q3. 외부감사인 · 상장 구분 · 공공신뢰 지표 비교
+  const hasTrustSignal = Boolean(
+    a.marketBoard ||
+      b.marketBoard ||
+      a.auditorName ||
+      b.auditorName ||
+      a.auditOpinion ||
+      b.auditOpinion ||
+      a.mainBank ||
+      b.mainBank ||
+      a.disclosureCount > 0 ||
+      b.disclosureCount > 0 ||
+      a.bidCount > 0 ||
+      b.bidCount > 0 ||
+      a.patentCount > 0 ||
+      b.patentCount > 0
+  );
+  if (hasTrustSignal) {
+    const trustParts: string[] = [];
+    trustParts.push(
+      `상장 구분은 ${a.name} ${a.marketBoard || a.listingStatus}, ${b.name} ${b.marketBoard || b.listingStatus}입니다.`
+    );
+
+    if (a.auditorName || b.auditorName || a.auditOpinion || b.auditOpinion) {
+      const segs: string[] = [];
+      if (a.auditorName || a.auditOpinion) {
+        const detail = [
+          a.auditorName ? `외부감사인 ${a.auditorName}` : null,
+          a.auditOpinion ? `감사의견 '${a.auditOpinion}'` : null,
+        ]
+          .filter(Boolean)
+          .join(", ");
+        segs.push(`${a.name}(${detail})`);
+      }
+      if (b.auditorName || b.auditOpinion) {
+        const detail = [
+          b.auditorName ? `외부감사인 ${b.auditorName}` : null,
+          b.auditOpinion ? `감사의견 '${b.auditOpinion}'` : null,
+        ]
+          .filter(Boolean)
+          .join(", ");
+        segs.push(`${b.name}(${detail})`);
+      }
+      if (segs.length > 0) {
+        trustParts.push(`금융위 공시 감사 정보는 ${segs.join(" · ")}으로 확인됩니다.`);
+      }
+    }
+
+    if (a.mainBank || b.mainBank) {
+      const bankSegs: string[] = [];
+      if (a.mainBank) bankSegs.push(`${a.name} ${a.mainBank}`);
+      if (b.mainBank) bankSegs.push(`${b.name} ${b.mainBank}`);
+      trustParts.push(`주거래은행은 ${bankSegs.join(", ")}입니다.`);
+    }
+
+    const activitySegs: string[] = [];
+    if (a.disclosureCount > 0 || b.disclosureCount > 0) {
+      activitySegs.push(
+        `DART 전자공시 ${a.name} ${a.disclosureCount.toLocaleString("ko-KR")}건 vs ${b.name} ${b.disclosureCount.toLocaleString("ko-KR")}건`
+      );
+    }
+    if (a.bidCount > 0 || b.bidCount > 0) {
+      activitySegs.push(
+        `나라장터 입찰 ${a.name} ${a.bidCount.toLocaleString("ko-KR")}건 vs ${b.name} ${b.bidCount.toLocaleString("ko-KR")}건`
+      );
+    }
+    if (a.patentCount > 0 || b.patentCount > 0) {
+      activitySegs.push(
+        `특허 ${a.name} ${a.patentCount.toLocaleString("ko-KR")}건 vs ${b.name} ${b.patentCount.toLocaleString("ko-KR")}건`
+      );
+    }
+    if (activitySegs.length > 0) {
+      trustParts.push(`공공·지식재산 기록은 ${activitySegs.join(", ")}으로 집계됩니다.`);
+    }
+
+    faqs.push({
+      q: `${a.name}와(과) ${b.name}의 외부감사인·상장 구분 등 기업 신뢰 지표 차이는?`,
+      a: trustParts.join(" "),
+    });
+  }
+
+  // Q4. 평균 근속연수 및 입퇴사 흐름 비교 (양사 근속연수 또는 양사 퇴사율 실데이터가 있을 때)
+  const retentionParts: string[] = [];
+  if (a.fscAvgTenureLabel && b.fscAvgTenureLabel) {
+    let cmpText = "";
+    if (a.fscAvgTenureYears !== null && b.fscAvgTenureYears !== null) {
+      const diff = a.fscAvgTenureYears - b.fscAvgTenureYears;
+      const absRounded = Math.round(Math.abs(diff) * 10) / 10;
+      if (absRounded > 0) {
+        const longer = diff > 0 ? a : b;
+        cmpText = `으로 ${longer.name}${pickJosa(longer.name, "이가")} 약 ${absRounded}년 더 깁니다.`;
+      } else {
+        cmpText = "으로 비슷한 수준입니다.";
+      }
+    } else {
+      cmpText = "입니다.";
+    }
+    retentionParts.push(
+      `금융위 공시 평균 근속연수는 ${a.name} ${a.fscAvgTenureLabel}, ${b.name} ${b.fscAvgTenureLabel}${cmpText}`
+    );
+  }
+  if (a.employees > 0 && b.employees > 0 && a.exitRatePct !== null && b.exitRatePct !== null) {
+    retentionParts.push(
+      `국민연금 당월 퇴사율은 ${a.name} ${a.exitRatePct}%(-${a.losses.toLocaleString("ko-KR")}명), ${b.name} ${b.exitRatePct}%(-${b.losses.toLocaleString("ko-KR")}명)입니다.`
+    );
+  }
+  if (retentionParts.length > 0) {
+    faqs.push({
+      q: `${a.name}와(과) ${b.name}의 평균 근속연수와 인력 유지율 차이는 어떤가요?`,
+      a: retentionParts.join(" "),
+    });
+  }
+
+  return faqs;
+}
+
 export default async function ComparePairPage({ params }: ComparePairPageProps) {
   const { pair } = await params;
   const parsed = parseComparePairSlug(pair);
@@ -217,14 +480,72 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
   const { companyA: a, companyB: b, highlights } = matchup;
   const { slug: canonicalSlug } = resolveCanonicalPairSlug(a.bNo, b.bNo);
   const canonicalPath = `/compare/${canonicalSlug}`;
+  const canonicalUrl = `${SITE_URL}${canonicalPath}`;
+
+  const hasFscSalary = a.fscAvgSalaryLabel !== null || b.fscAvgSalaryLabel !== null;
+  const hasFscTenure = a.fscAvgTenureLabel !== null || b.fscAvgTenureLabel !== null;
+
+  const governanceRows: Array<{
+    key: string;
+    va: string;
+    vb: string;
+    isAuditOpinion?: boolean;
+  }> = [];
+  if (a.auditOpinion || b.auditOpinion) {
+    governanceRows.push({
+      key: "감사의견",
+      va: a.auditOpinion || "-",
+      vb: b.auditOpinion || "-",
+      isAuditOpinion: true,
+    });
+  }
+  if (a.auditorName || b.auditorName) {
+    governanceRows.push({
+      key: "외부감사인",
+      va: a.auditorName || "-",
+      vb: b.auditorName || "-",
+    });
+  }
+  if (a.mainBank || b.mainBank) {
+    governanceRows.push({
+      key: "주거래은행",
+      va: a.mainBank || "-",
+      vb: b.mainBank || "-",
+    });
+  }
+  if (a.disclosureCount > 0 || b.disclosureCount > 0) {
+    governanceRows.push({
+      key: "DART 전자공시",
+      va: a.disclosureCount > 0 ? `${a.disclosureCount.toLocaleString("ko-KR")}건` : "-",
+      vb: b.disclosureCount > 0 ? `${b.disclosureCount.toLocaleString("ko-KR")}건` : "-",
+    });
+  }
+  if (a.bidCount > 0 || b.bidCount > 0) {
+    governanceRows.push({
+      key: "나라장터 공공입찰",
+      va: a.bidCount > 0 ? `${a.bidCount.toLocaleString("ko-KR")}건` : "-",
+      vb: b.bidCount > 0 ? `${b.bidCount.toLocaleString("ko-KR")}건` : "-",
+    });
+  }
+  if (a.patentCount > 0 || b.patentCount > 0) {
+    governanceRows.push({
+      key: "특허 보유·출원",
+      va: a.patentCount > 0 ? `${a.patentCount.toLocaleString("ko-KR")}건` : "-",
+      vb: b.patentCount > 0 ? `${b.patentCount.toLocaleString("ko-KR")}건` : "-",
+    });
+  }
+
+  const rawFaqs = buildCompareFaqs(a, b);
+  const publishedFaqs = rawFaqs.length >= 2 ? rawFaqs : [];
+  const faqNode = buildFaqPageNode(canonicalUrl, publishedFaqs);
 
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
       {
         "@type": "WebPage",
-        "@id": `${SITE_URL}${canonicalPath}#webpage`,
-        url: `${SITE_URL}${canonicalPath}`,
+        "@id": `${canonicalUrl}#webpage`,
+        url: canonicalUrl,
         name: `${a.name} vs ${b.name} 연봉·임직원·매출 1:1 비교 리포트`,
         description: `${a.name}와 ${b.name}의 공공데이터 기반 연봉·고용·재무 비교 분석`,
         isPartOf: { "@id": WEBSITE_ID },
@@ -235,6 +556,7 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
           { "@type": "Organization", name: b.name, url: `${SITE_URL}/biz/${b.bNo}` },
         ],
       },
+      ...(faqNode ? [faqNode] : []),
       buildBreadcrumbNode(
         [
           { name: "홈", path: "/" },
@@ -280,23 +602,58 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
           </strong>
         </nav>
 
-        {/* 상단 타이틀 */}
-        <div style={{ marginBottom: "20px" }}>
-          <h1
-            style={{
-              fontSize: "1.9rem",
-              fontWeight: 850,
-              color: "var(--color-text-main)",
-              letterSpacing: "-0.025em",
-              margin: "0 0 8px 0",
-              wordBreak: "keep-all",
-            }}
-          >
-            ⚖️ {a.name} <span style={{ color: "var(--color-text-desc)", fontWeight: 700 }}>vs</span> {b.name}
-          </h1>
-          <p style={{ fontSize: "0.92rem", color: "var(--color-text-sub)", margin: 0 }}>
-            국세청 · 국민연금 · 금융감독원 DART 공식 실데이터로 분석한 두 기업의 연봉·고용·재무 1:1 맞대결 리포트입니다.
-          </p>
+        {/* 상단 타이틀 + 공유/요약 복사 툴바 */}
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "flex-end",
+            justifyContent: "space-between",
+            gap: "12px",
+            marginBottom: "20px",
+          }}
+        >
+          <div style={{ minWidth: 0, flex: "1 1 320px" }}>
+            <h1
+              style={{
+                fontSize: "1.9rem",
+                fontWeight: 850,
+                color: "var(--color-text-main)",
+                letterSpacing: "-0.025em",
+                margin: "0 0 8px 0",
+                wordBreak: "keep-all",
+              }}
+            >
+              ⚖️ {a.name} <span style={{ color: "var(--color-text-desc)", fontWeight: 700 }}>vs</span> {b.name}
+            </h1>
+            <p style={{ fontSize: "0.92rem", color: "var(--color-text-sub)", margin: 0 }}>
+              국세청 · 금융위 · 국민연금 · 금융감독원 DART 공식 실데이터로 분석한 두 기업의 연봉·고용·재무 1:1 맞대결 리포트입니다.
+            </p>
+          </div>
+
+          <CompareShareButton
+            canonicalPath={canonicalPath}
+            nameA={a.name}
+            nameB={b.name}
+            fscSalaryA={a.fscAvgSalaryLabel}
+            fscSalaryB={b.fscAvgSalaryLabel}
+            npsSalaryA={a.estimatedSalaryLabel}
+            npsSalaryB={b.estimatedSalaryLabel}
+            tenureA={a.fscAvgTenureLabel}
+            tenureB={b.fscAvgTenureLabel}
+            employeesA={a.employees}
+            employeesB={b.employees}
+            revenueA={
+              a.latestFinance
+                ? `${formatEokToKorean(a.latestFinance.revenueEok)} (${a.latestFinance.year})`
+                : null
+            }
+            revenueB={
+              b.latestFinance
+                ? `${formatEokToKorean(b.latestFinance.revenueEok)} (${b.latestFinance.year})`
+                : null
+            }
+          />
         </div>
 
         {/* 기업 변경 & 공유 링크 바 */}
@@ -432,11 +789,31 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
               margin: "22px 0 6px 0",
             }}
           >
-            💳 1. 추정 평균연봉 &amp; 국민연금 고용 흐름 비교
+            💳 1. 평균연봉 · 근속연수 &amp; 국민연금 고용 흐름 비교
           </h2>
 
+          {hasFscSalary && (
+            <DualBarRow
+              label="금융위 공시 1인 평균급여"
+              valAText={a.fscAvgSalaryLabel || "미공시"}
+              valBText={b.fscAvgSalaryLabel || "미공시"}
+              numA={a.fscAvgSalaryManwon}
+              numB={b.fscAvgSalaryManwon}
+              higherIsBetter={true}
+            />
+          )}
+          {hasFscTenure && (
+            <DualBarRow
+              label="평균 근속연수"
+              valAText={a.fscAvgTenureLabel || "미공시"}
+              valBText={b.fscAvgTenureLabel || "미공시"}
+              numA={a.fscAvgTenureYears}
+              numB={b.fscAvgTenureYears}
+              higherIsBetter={true}
+            />
+          )}
           <DualBarRow
-            label="추정 평균연봉"
+            label="추정 평균연봉 (국민연금)"
             valAText={a.estimatedSalaryLabel || "미제공"}
             valBText={b.estimatedSalaryLabel || "미제공"}
             numA={a.estimatedSalaryManwon}
@@ -615,7 +992,7 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
             higherIsBetter={false}
           />
 
-          {/* 3. 기업 기본정보 및 공시 건수 */}
+          {/* 3. 기업 기본정보 비교 */}
           <h2
             style={{
               fontSize: "1.05rem",
@@ -624,19 +1001,10 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
               margin: "28px 0 6px 0",
             }}
           >
-            🏛️ 3. 기업 기본 정보 &amp; 공시 활동 비교
+            🏢 3. 기업 기본 정보 비교
           </h2>
 
-          <DualBarRow
-            label="DART 전자공시 누적"
-            valAText={a.disclosureCount > 0 ? `${a.disclosureCount.toLocaleString("ko-KR")}건` : "-"}
-            valBText={b.disclosureCount > 0 ? `${b.disclosureCount.toLocaleString("ko-KR")}건` : "-"}
-            numA={a.disclosureCount > 0 ? a.disclosureCount : null}
-            numB={b.disclosureCount > 0 ? b.disclosureCount : null}
-            higherIsBetter={true}
-          />
-
-          <div style={{ overflowX: "auto", marginTop: "14px" }}>
+          <div style={{ overflowX: "auto", marginTop: "10px" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
               <tbody>
                 {[
@@ -726,12 +1094,195 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
           </div>
         </div>
 
+        {/* 거버넌스 · 공공신뢰 시그널 비교 카드 (실데이터 보유 항목만 노출) */}
+        {governanceRows.length > 0 && (
+          <section
+            aria-label="거버넌스 및 공공신뢰 시그널 비교"
+            className="card"
+            style={{
+              marginTop: "24px",
+              padding: "24px",
+              border: "1px solid var(--color-border)",
+            }}
+          >
+            <div style={{ marginBottom: "14px" }}>
+              <h2
+                style={{
+                  fontSize: "1.05rem",
+                  fontWeight: 850,
+                  color: "var(--color-text-main)",
+                  margin: "0 0 4px 0",
+                }}
+              >
+                🏛️ 거버넌스 · 공공신뢰 시그널 비교
+              </h2>
+              <p style={{ fontSize: "0.82rem", color: "var(--color-text-desc)", margin: 0 }}>
+                금융위원회 공시 감사 정보 · DART 전자공시 · 조달청 나라장터 · 특허청 실데이터 기준
+              </p>
+            </div>
+
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.86rem" }}>
+                <thead>
+                  <tr style={{ borderBottom: "2px solid var(--color-border)" }}>
+                    <th
+                      style={{
+                        padding: "10px 8px",
+                        width: "38%",
+                        textAlign: "left",
+                        fontWeight: 800,
+                        color: "#2563eb",
+                        fontSize: "0.82rem",
+                      }}
+                    >
+                      {a.name}
+                    </th>
+                    <th
+                      style={{
+                        padding: "10px 8px",
+                        width: "24%",
+                        textAlign: "center",
+                        fontWeight: 800,
+                        color: "var(--color-text-desc)",
+                        fontSize: "0.78rem",
+                      }}
+                    >
+                      신뢰 지표
+                    </th>
+                    <th
+                      style={{
+                        padding: "10px 8px",
+                        width: "38%",
+                        textAlign: "right",
+                        fontWeight: 800,
+                        color: "#0d9488",
+                        fontSize: "0.82rem",
+                      }}
+                    >
+                      {b.name}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {governanceRows.map((row) => (
+                    <tr key={row.key} style={{ borderBottom: "1px solid var(--color-border)" }}>
+                      <td
+                        style={{
+                          padding: "12px 8px",
+                          fontWeight: 700,
+                          color:
+                            row.isAuditOpinion && row.va.includes("적정")
+                              ? "#059669"
+                              : row.va === "-"
+                                ? "var(--color-text-desc)"
+                                : "var(--color-text-main)",
+                        }}
+                      >
+                        {row.va}
+                      </td>
+                      <td
+                        style={{
+                          padding: "12px 8px",
+                          textAlign: "center",
+                          fontWeight: 800,
+                          color: "var(--color-text-desc)",
+                          fontSize: "0.79rem",
+                        }}
+                      >
+                        {row.key}
+                      </td>
+                      <td
+                        style={{
+                          padding: "12px 8px",
+                          textAlign: "right",
+                          fontWeight: 700,
+                          color:
+                            row.isAuditOpinion && row.vb.includes("적정")
+                              ? "#059669"
+                              : row.vb === "-"
+                                ? "var(--color-text-desc)"
+                                : "var(--color-text-main)",
+                        }}
+                      >
+                        {row.vb}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {/* 실데이터 기반 비교 FAQ 섹션 (FAQPage JSON-LD 1:1 일치) */}
+        {publishedFaqs.length >= 2 && (
+          <section
+            aria-label={`${a.name} vs ${b.name} 비교 자주 묻는 질문`}
+            className="card"
+            style={{
+              marginTop: "24px",
+              padding: "24px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--bg-color-card)",
+            }}
+          >
+            <h2
+              style={{
+                fontSize: "1.05rem",
+                fontWeight: 850,
+                color: "var(--color-text-main)",
+                margin: "0 0 14px 0",
+              }}
+            >
+              ❓ {a.name} vs {b.name} 핵심 비교 FAQ
+            </h2>
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+              {publishedFaqs.map((faq, idx) => (
+                <details
+                  key={faq.q}
+                  open={idx < 2}
+                  style={{
+                    borderRadius: "12px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-main)",
+                    padding: "14px 16px",
+                  }}
+                >
+                  <summary
+                    style={{
+                      cursor: "pointer",
+                      fontSize: "0.93rem",
+                      fontWeight: 800,
+                      color: "var(--color-text-main)",
+                      lineHeight: 1.45,
+                      listStylePosition: "outside",
+                    }}
+                  >
+                    {faq.q}
+                  </summary>
+                  <p
+                    style={{
+                      margin: "10px 0 0 0",
+                      fontSize: "0.87rem",
+                      color: "var(--color-text-sub)",
+                      lineHeight: 1.6,
+                      wordBreak: "keep-all",
+                    }}
+                  >
+                    {faq.a}
+                  </p>
+                </details>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* 다른 라이벌 매치 추천 */}
         <section
           aria-label="다른 인기 기업 빅매치"
           className="card"
           style={{
-            marginTop: "28px",
+            marginTop: "24px",
             padding: "24px",
             border: "1px solid var(--color-border)",
           }}
@@ -759,6 +1310,102 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
                 {rv.nameA} vs {rv.nameB}
               </Link>
             ))}
+          </div>
+        </section>
+
+        {/* 무료 서식 바로가기 브릿지 */}
+        <section
+          aria-label="이직 및 입사 필수 무료 서식 바로가기"
+          className="card"
+          style={{
+            marginTop: "20px",
+            padding: "22px 24px",
+            border: "1px solid var(--color-border)",
+            backgroundColor: "var(--bg-color-card)",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "8px",
+              marginBottom: "12px",
+            }}
+          >
+            <h2
+              style={{
+                fontSize: "1rem",
+                fontWeight: 800,
+                color: "var(--color-text-main)",
+                margin: 0,
+              }}
+            >
+              📝 이직 · 연봉협상 · 입사 필수 무료 서식 바로가기
+            </h2>
+            <Link
+              href="/form"
+              prefetch={false}
+              style={{
+                fontSize: "0.82rem",
+                fontWeight: 700,
+                color: "var(--color-primary)",
+                textDecoration: "none",
+              }}
+            >
+              전체 무료 서식 센터 ➔
+            </Link>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+            <Link
+              href="/form/contract"
+              prefetch={false}
+              style={{
+                padding: "8px 14px",
+                borderRadius: "10px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--bg-color-main)",
+                color: "var(--color-text-main)",
+                fontSize: "0.83rem",
+                fontWeight: 700,
+                textDecoration: "none",
+              }}
+            >
+              📄 표준근로계약서 무료 작성
+            </Link>
+            <Link
+              href="/form/generic_gov_salary_contract"
+              prefetch={false}
+              style={{
+                padding: "8px 14px",
+                borderRadius: "10px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--bg-color-main)",
+                color: "var(--color-text-main)",
+                fontSize: "0.83rem",
+                fontWeight: 700,
+                textDecoration: "none",
+              }}
+            >
+              💼 연봉계약서 무료 작성
+            </Link>
+            <Link
+              href="/form/resignation"
+              prefetch={false}
+              style={{
+                padding: "8px 14px",
+                borderRadius: "10px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--bg-color-main)",
+                color: "var(--color-text-main)",
+                fontSize: "0.83rem",
+                fontWeight: 700,
+                textDecoration: "none",
+              }}
+            >
+              ✉️ 사직서 양식 바로 작성
+            </Link>
           </div>
         </section>
 

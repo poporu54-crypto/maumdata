@@ -43,6 +43,15 @@ export interface CompanyCompareProfile {
   disclosureCount: number;
   patentCount: number;
   bidCount: number;
+  auditorName: string | null;
+  auditOpinion: string | null;
+  mainBank: string | null;
+  fscAvgSalaryWon: number | null;
+  fscAvgSalaryManwon: number | null;
+  fscAvgSalaryLabel: string | null;
+  fscAvgTenureRaw: string | null;
+  fscAvgTenureYears: number | null;
+  fscAvgTenureLabel: string | null;
 }
 
 export interface CompareMatchupPayload {
@@ -63,6 +72,113 @@ function parseFoundedYear(startDt: string | null | undefined): number | null {
     if (yr >= 1900 && yr <= 2100) return yr;
   }
   return null;
+}
+
+const INVALID_FSC_TOKENS = new Set([
+  "-",
+  "N/A",
+  "NULL",
+  "null",
+  "해당없음",
+  "없음",
+  "미상",
+  "미공시",
+  "비공개",
+]);
+
+function cleanFscTextValue(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null;
+  const s = String(raw).trim();
+  if (!s || INVALID_FSC_TOKENS.has(s)) return null;
+  return s;
+}
+
+function parseFscAvgSalary(raw: unknown): {
+  won: number | null;
+  manwon: number | null;
+  label: string | null;
+} {
+  if (raw === null || raw === undefined) {
+    return { won: null, manwon: null, label: null };
+  }
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num <= 0) {
+    return { won: null, manwon: null, label: null };
+  }
+  const won = Math.round(num);
+  if (won < 10_000) {
+    return {
+      won,
+      manwon: null,
+      label: `${won.toLocaleString("ko-KR")}원`,
+    };
+  }
+  const manwon = Math.round(won / 10_000);
+  if (manwon >= 10_000) {
+    const eok = Math.floor(manwon / 10_000);
+    const rem = manwon % 10_000;
+    return {
+      won,
+      manwon,
+      label: rem > 0 ? `${eok}억 ${rem.toLocaleString("ko-KR")}만원` : `${eok}억원`,
+    };
+  }
+  return {
+    won,
+    manwon,
+    label: `${manwon.toLocaleString("ko-KR")}만원`,
+  };
+}
+
+function parseFscAvgTenure(raw: unknown): {
+  raw: string | null;
+  years: number | null;
+  label: string | null;
+} {
+  const cleaned = cleanFscTextValue(raw);
+  if (!cleaned) {
+    return { raw: null, years: null, label: null };
+  }
+  if (/^0+(?:\.0+)?(?:\s*년(?:\s*0+(?:\.0+)?\s*(?:개월|월))?)?$/.test(cleaned)) {
+    return { raw: null, years: null, label: null };
+  }
+
+  let years: number | null = null;
+  let label = cleaned;
+
+  if (/^\d+(?:\.\d+)?$/.test(cleaned)) {
+    const n = Number(cleaned);
+    if (Number.isFinite(n) && n > 0 && n <= 100) {
+      years = Math.round(n * 100) / 100;
+      label = `${cleaned}년`;
+    }
+  } else {
+    const ymMatch = cleaned.match(/(\d+(?:\.\d+)?)\s*년(?:\s*(\d+(?:\.\d+)?)\s*(?:개월|월))?/);
+    if (ymMatch) {
+      const y = Number(ymMatch[1]);
+      const m = ymMatch[2] ? Number(ymMatch[2]) : 0;
+      if (Number.isFinite(y) && Number.isFinite(m)) {
+        const total = y + m / 12;
+        if (total > 0 && total <= 100) {
+          years = Math.round(total * 100) / 100;
+        }
+      }
+    } else {
+      const mOnly = cleaned.match(/(\d+(?:\.\d+)?)\s*개월/);
+      if (mOnly) {
+        const m = Number(mOnly[1]);
+        if (Number.isFinite(m) && m > 0 && m <= 1200) {
+          years = Math.round((m / 12) * 100) / 100;
+        }
+      }
+    }
+  }
+
+  return {
+    raw: cleaned,
+    years,
+    label,
+  };
 }
 
 function buildFinanceRow(r: any): CompareYearlyFinance {
@@ -120,7 +236,8 @@ export const getCompareMatchup = cache(
         `SELECT
            b_no, b_nm, p_nm, start_dt, b_adr, b_sector, b_stt, tax_type,
            listing_status, market_board, homepage,
-           nps_sbscrb_nmps, new_acqs_nmps, loss_sbscrb_nmps, nps_chrg_amt
+           nps_sbscrb_nmps, new_acqs_nmps, loss_sbscrb_nmps, nps_chrg_amt,
+           auditor_name, audit_opinion, main_bank, fsc_avg_salary, fsc_avg_tenure
          FROM public.businesses
          WHERE b_no = ANY($1::varchar[])`,
         [pair]
@@ -189,6 +306,8 @@ export const getCompareMatchup = cache(
       const losses = Number(row.loss_sbscrb_nmps || 0);
       const chrg = Number(row.nps_chrg_amt || 0);
       const sal = estimateAnnualSalaryManwon(chrg, employees);
+      const fscSalary = parseFscAvgSalary(row.fsc_avg_salary);
+      const fscTenure = parseFscAvgTenure(row.fsc_avg_tenure);
       const finList = histMap.get(bNo) || [];
 
       const joinRatePct =
@@ -226,6 +345,15 @@ export const getCompareMatchup = cache(
         disclosureCount: discMap.get(bNo) || 0,
         patentCount: patMap.get(bNo) || 0,
         bidCount: bidMap.get(bNo) || 0,
+        auditorName: cleanFscTextValue(row.auditor_name),
+        auditOpinion: cleanFscTextValue(row.audit_opinion),
+        mainBank: cleanFscTextValue(row.main_bank),
+        fscAvgSalaryWon: fscSalary.won,
+        fscAvgSalaryManwon: fscSalary.manwon,
+        fscAvgSalaryLabel: fscSalary.label,
+        fscAvgTenureRaw: fscTenure.raw,
+        fscAvgTenureYears: fscTenure.years,
+        fscAvgTenureLabel: fscTenure.label,
       };
     };
 
@@ -233,6 +361,18 @@ export const getCompareMatchup = cache(
     const companyB = buildProfile(bNoB, rowB);
 
     const highlights: CompareMatchupPayload["highlights"] = [];
+
+    if (companyA.fscAvgSalaryManwon && companyB.fscAvgSalaryManwon) {
+      const diff = companyA.fscAvgSalaryManwon - companyB.fscAvgSalaryManwon;
+      highlights.push({
+        metric: "금융위 공시 평균급여",
+        winner: diff > 0 ? "A" : diff < 0 ? "B" : "TIE",
+        summaryText:
+          diff === 0
+            ? "금융위 공시 1인 평균급여 동일"
+            : `${diff > 0 ? companyA.name : companyB.name} +${Math.abs(diff).toLocaleString("ko-KR")}만원 우위`,
+      });
+    }
 
     if (companyA.estimatedSalaryManwon && companyB.estimatedSalaryManwon) {
       const diff = companyA.estimatedSalaryManwon - companyB.estimatedSalaryManwon;
@@ -243,6 +383,19 @@ export const getCompareMatchup = cache(
           diff === 0
             ? "국민연금 상한 기준 동일 수준"
             : `${diff > 0 ? companyA.name : companyB.name} +${Math.abs(diff).toLocaleString("ko-KR")}만원 우위`,
+      });
+    }
+
+    if (companyA.fscAvgTenureYears !== null && companyB.fscAvgTenureYears !== null) {
+      const rawDiff = companyA.fscAvgTenureYears - companyB.fscAvgTenureYears;
+      const roundedDiff = Math.round(Math.abs(rawDiff) * 10) / 10;
+      const isTie = Math.abs(rawDiff) < 0.05 || roundedDiff === 0;
+      highlights.push({
+        metric: "평균 근속연수",
+        winner: isTie ? "TIE" : rawDiff > 0 ? "A" : "B",
+        summaryText: isTie
+          ? "평균 근속연수 동일 수준"
+          : `${rawDiff > 0 ? companyA.name : companyB.name} +${roundedDiff}년 더 김`,
       });
     }
 
