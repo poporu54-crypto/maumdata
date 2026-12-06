@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminRequest } from "@/lib/sessionAuth";
 import { runSafeTier1EnrichmentBatch } from "@/lib/tier1Enricher";
+import { syncAllListedStocksAndMarketCaps, type StockSyncReport } from "@/lib/stockApi";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -23,23 +24,43 @@ export async function GET(req: NextRequest) {
 
   try {
     const { searchParams } = new URL(req.url);
-    const requestedLimit = Number(searchParams.get("limit") || "3");
+    const requestedLimit = Number(searchParams.get("limit") || "12");
     const safeLimit = Number.isFinite(requestedLimit)
-      ? Math.min(10, Math.max(1, Math.floor(requestedLimit)))
-      : 3;
+      ? Math.min(25, Math.max(1, Math.floor(requestedLimit)))
+      : 12;
     // HTTP 크론은 60초 타임아웃 보호를 위해 기본 스냅샷 전체 재빌드를 생략(개별 허브 6시간 SWR이 자동 갱신)
     const refreshSnapshots = searchParams.get("snapshots") === "1";
+    const skipStock = searchParams.get("skipStock") === "1";
+    const cronStartedMs = Date.now();
 
     const report = await runSafeTier1EnrichmentBatch({
       limit: safeLimit,
-      delayMs: 300,
+      delayMs: 250,
+      timeBudgetMs: skipStock ? 45_000 : 38_000,
       refreshSnapshots,
       pruneViewLogs: true,
       pruneBatchSize: 5000,
     });
 
+    let stockSync: StockSyncReport | { skipped: true; reason: string } | { error: string } = {
+      skipped: true,
+      reason: "skipStock=1",
+    };
+
+    if (!skipStock) {
+      const remainingMs = 55_000 - (Date.now() - cronStartedMs);
+      if (remainingMs >= 6_000) {
+        stockSync = await syncAllListedStocksAndMarketCaps().catch((err) => {
+          console.error("[/api/cron/enrich-tier1] Stock sync failed:", err);
+          return { error: "Stock sync failed" };
+        });
+      } else {
+        stockSync = { skipped: true, reason: "insufficient remaining time budget" };
+      }
+    }
+
     return NextResponse.json(
-      { success: true, report },
+      { success: true, report, stockSync },
       { headers: { "Cache-Control": "private, no-store" } }
     );
   } catch (err) {

@@ -2,6 +2,7 @@
 :root {
   /* Light Theme Colors */
   --bg-color-main: #f2f4f6;
+  --bg-color-app: var(--bg-color-main);
   --bg-color-card: #ffffff;
   --color-card: #ffffff;
   --bg-color-header: rgba(255, 255, 255, 0.8);
@@ -23,11 +24,13 @@
   --radius-lg: 26px;
   --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   --font-family-sans: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', Roboto, 'Helvetica Neue', system-ui, sans-serif;
+  --font-pretendard: var(--font-sans, "Pretendard", -apple-system, BlinkMacSystemFont, sans-serif);
 }
 
 [data-theme='dark'] {
   /* Dark Theme Colors */
   --bg-color-main: #0b0f19;
+  --bg-color-app: var(--bg-color-main);
   --bg-color-card: #172033;
   --color-card: #172033;
   --bg-color-header: rgba(11, 15, 25, 0.85);
@@ -62,6 +65,8 @@ html, body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: 100%;
+  max-width: 100%;
+  overflow-x: clip;
   transition: background-color 0.3s ease;
 }
 
@@ -1724,13 +1729,20 @@ input::placeholder {
 
 /* AdSense 레이어 격리 및 미충전(unfilled) 슬롯 완전 접기 — 모바일 하단 네비게이션 충돌 방지 및 다크 박스 플래시 차단 */
 .ad-wrapper,
+.ad-container,
+ins.adsbygoogle {
+  max-width: 100% !important;
+  width: 100%;
+  overflow: hidden !important;
+  background: transparent !important;
+  box-sizing: border-box;
+}
+
+.ad-wrapper,
 .ad-container {
   position: relative;
   z-index: 1;
   isolation: isolate;
-  overflow: hidden;
-  max-width: 100%;
-  background: transparent !important;
   min-height: 0;
 }
 
@@ -1748,8 +1760,52 @@ input::placeholder {
 ins.adsbygoogle {
   position: relative;
   z-index: 1;
-  max-width: 100%;
-  background: transparent !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+
+ins.adsbygoogle iframe,
+ins.adsbygoogle > div {
+  max-width: 100% !important;
+}
+
+/* 디렉토리 라이트/다크 고대비 배지 토큰 */
+.badge-kospi {
+  background-color: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+}
+
+[data-theme='dark'] .badge-kospi {
+  background-color: rgba(59, 130, 246, 0.22);
+  color: #93c5fd;
+}
+
+.badge-kosdaq {
+  background-color: rgba(16, 185, 129, 0.12);
+  color: #047857;
+}
+
+[data-theme='dark'] .badge-kosdaq {
+  background-color: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+}
+
+.badge-hiring {
+  background-color: rgba(234, 88, 12, 0.12);
+  color: #c2410c;
+}
+
+[data-theme='dark'] .badge-hiring {
+  background-color: rgba(249, 115, 22, 0.2);
+  color: #fdba74;
+}
+
+.text-positive-metric {
+  color: #047857;
+}
+
+[data-theme='dark'] .text-positive-metric {
+  color: #34d399;
 }
 
 ins.adsbygoogle:empty {

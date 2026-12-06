@@ -99,6 +99,20 @@ export interface BusinessRecord {
   rbfTaxType?: string | null;
   taxTypeChangeDt?: string | null;
   ntsCloseDate?: string | null;
+  fscEmployees?: number | null;
+  listingDate?: string | null;
+  stockCode?: string | null;
+  isinCode?: string | null;
+  marketCap?: number | null;
+  stockPrice?: number | null;
+  stockPriceChange?: number | null;
+  stockPriceChangeRate?: number | null;
+  stockTradeVolume?: number | null;
+  stockListedShares?: number | null;
+  stockPriceDate?: string | null;
+  totalPatentCount?: number | null;
+  ftcChangeHistory?: string | null;
+  ftcModifiedDate?: string | null;
   historyTimeline: Array<{
     eventDate: string;
     eventTitle: string;
@@ -127,6 +141,24 @@ function parseOptionalBigInt(val: unknown): number | null {
   if (val === null || val === undefined || val === "") return null;
   const num = Number(val);
   return Number.isFinite(num) && num > 0 ? Math.round(num) : null;
+}
+
+function parseOptionalNonNegBigInt(val: unknown): number | null {
+  if (val === null || val === undefined || val === "") return null;
+  const num = Number(val);
+  return Number.isFinite(num) && num >= 0 ? Math.round(num) : null;
+}
+
+function parseOptionalSignedInt(val: unknown): number | null {
+  if (val === null || val === undefined || val === "") return null;
+  const num = Number(val);
+  return Number.isFinite(num) ? Math.round(num) : null;
+}
+
+function parseOptionalNumber(val: unknown): number | null {
+  if (val === null || val === undefined || val === "") return null;
+  const num = Number(val);
+  return Number.isFinite(num) ? num : null;
 }
 
 // 1. 특정 사업자번호로 기업 상세 정보 및 재무이력 조회 (순수 조회 전용 — 조회수 증가 사이드이펙트 분리)
@@ -226,6 +258,20 @@ export async function getBusinessByBNo(bNo: string): Promise<BusinessRecord | nu
     rbfTaxType: business.rbf_tax_type || null,
     taxTypeChangeDt: business.tax_type_change_dt || null,
     ntsCloseDate: business.nts_close_date || null,
+    fscEmployees: parseOptionalBigInt(business.fsc_employees),
+    listingDate: business.listing_date || null,
+    stockCode: business.stock_code || null,
+    isinCode: business.isin_code || null,
+    marketCap: parseOptionalBigInt(business.market_cap),
+    stockPrice: parseOptionalBigInt(business.stock_price),
+    stockPriceChange: parseOptionalSignedInt(business.stock_price_change),
+    stockPriceChangeRate: parseOptionalNumber(business.stock_price_change_rate),
+    stockTradeVolume: parseOptionalNonNegBigInt(business.stock_trade_volume),
+    stockListedShares: parseOptionalBigInt(business.stock_listed_shares),
+    stockPriceDate: business.stock_price_date || null,
+    totalPatentCount: parseOptionalBigInt(business.total_patent_count),
+    ftcChangeHistory: business.ftc_change_history || null,
+    ftcModifiedDate: business.ftc_modified_date || null,
     historyTimeline: timelineResult.rows.map((r: any) => ({
       eventDate: r.eventDate,
       eventTitle: r.eventTitle,
@@ -475,6 +521,12 @@ export async function upsertBusiness(biz: any) {
     return Number.isFinite(num) && num > 0 ? num : null;
   };
 
+  const cleanPositiveInt = (v: unknown): number | null => {
+    const num = cleanPositiveBigInt(v);
+    if (num === null || num > 2147483647) return null;
+    return num;
+  };
+
   const auditorName = cleanNullableText(biz.auditorName ?? biz.auditor_name);
   const auditOpinion = cleanNullableText(biz.auditOpinion ?? biz.audit_opinion);
   const mainBank = cleanNullableText(biz.mainBank ?? biz.main_bank);
@@ -483,6 +535,15 @@ export async function upsertBusiness(biz: any) {
   const rbfTaxType = cleanNullableText(biz.rbfTaxType ?? biz.rbf_tax_type);
   const taxTypeChangeDt = cleanNullableText(biz.taxTypeChangeDt ?? biz.tax_type_change_dt);
   const ntsCloseDate = cleanNullableText(biz.ntsCloseDate ?? biz.nts_close_date);
+  const fscEmployees = cleanPositiveInt(biz.fscEmployees ?? biz.fsc_employees);
+  const rawListingDate = cleanNullableText(biz.listingDate ?? biz.listing_date);
+  const listingDate = rawListingDate ? rawListingDate.slice(0, 20) : null;
+  const rawStockCode = cleanNullableText(biz.stockCode ?? biz.stock_code);
+  const stockCode = rawStockCode ? rawStockCode.slice(0, 12) : null;
+  const totalPatentCount = cleanPositiveInt(biz.totalPatentCount ?? biz.total_patent_count);
+  const ftcChangeHistory = cleanNullableText(biz.ftcChangeHistory ?? biz.ftc_change_history);
+  const rawFtcModifiedDate = cleanNullableText(biz.ftcModifiedDate ?? biz.ftc_modified_date);
+  const ftcModifiedDate = rawFtcModifiedDate ? rawFtcModifiedDate.slice(0, 20) : null;
 
   // 1. Main Business upsert
   await query(`
@@ -499,14 +560,16 @@ export async function upsertBusiness(biz: any) {
       region_hub_slug, industry_hub_slug, market_board,
       latest_fin_year, latest_revenue, latest_operating_income,
       auditor_name, audit_opinion, main_bank, fsc_avg_salary, fsc_avg_tenure,
-      rbf_tax_type, tax_type_change_dt, nts_close_date
+      rbf_tax_type, tax_type_change_dt, nts_close_date,
+      fsc_employees, listing_date, stock_code, total_patent_count, ftc_change_history, ftc_modified_date
     ) VALUES (
       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27,
       $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40,
       $41, $42, $43, $44, $45,
       $46, $47, $48, $49, $50, $51,
       $52, $53, $54, $55, $56,
-      $57, $58, $59
+      $57, $58, $59,
+      $60, $61, $62, $63, $64, $65
     ) ON CONFLICT (b_no) DO UPDATE SET
       b_nm = CASE
         WHEN COALESCE(TRIM(EXCLUDED.b_nm), '') IN ('', '상호 정보 없음', '상호 미등록 사업자', '불러오는 중...')
@@ -615,7 +678,13 @@ export async function upsertBusiness(biz: any) {
       fsc_avg_tenure = COALESCE(NULLIF(EXCLUDED.fsc_avg_tenure, ''), businesses.fsc_avg_tenure),
       rbf_tax_type = COALESCE(NULLIF(EXCLUDED.rbf_tax_type, ''), businesses.rbf_tax_type),
       tax_type_change_dt = COALESCE(NULLIF(EXCLUDED.tax_type_change_dt, ''), businesses.tax_type_change_dt),
-      nts_close_date = COALESCE(NULLIF(EXCLUDED.nts_close_date, ''), businesses.nts_close_date)
+      nts_close_date = COALESCE(NULLIF(EXCLUDED.nts_close_date, ''), businesses.nts_close_date),
+      fsc_employees = COALESCE(NULLIF(EXCLUDED.fsc_employees, 0), businesses.fsc_employees),
+      listing_date = COALESCE(NULLIF(EXCLUDED.listing_date, ''), businesses.listing_date),
+      stock_code = COALESCE(NULLIF(EXCLUDED.stock_code, ''), businesses.stock_code),
+      total_patent_count = COALESCE(NULLIF(EXCLUDED.total_patent_count, 0), businesses.total_patent_count),
+      ftc_change_history = COALESCE(NULLIF(EXCLUDED.ftc_change_history, ''), businesses.ftc_change_history),
+      ftc_modified_date = COALESCE(NULLIF(EXCLUDED.ftc_modified_date, ''), businesses.ftc_modified_date)
   `, [
     clean, biz.b_nm, biz.p_nm, biz.start_dt, biz.b_adr, biz.b_sector, biz.b_type, biz.corp_no || "", biz.dart_code || "",
     biz.description || "", biz.credit_rating || "", biz.industry_rank || "", biz.is_sme || "", biz.listing_status || "",
@@ -631,7 +700,8 @@ export async function upsertBusiness(biz: any) {
     regionHubSlug, industryHubSlug, marketBoard,
     latestFinYear, latestRevenue, latestOperatingIncome,
     auditorName, auditOpinion, mainBank, fscAvgSalary, fscAvgTenure,
-    rbfTaxType, taxTypeChangeDt, ntsCloseDate
+    rbfTaxType, taxTypeChangeDt, ntsCloseDate,
+    fscEmployees, listingDate, stockCode, totalPatentCount, ftcChangeHistory, ftcModifiedDate
   ]);
 
   // 1.1. 신규 설립일 타임라인 자동 갱신 (YYYYMMDD 8자리 유효 날짜일 때만 적재하여 '-' 오염 차단)
@@ -1269,12 +1339,24 @@ export async function updateEditRequestStatus(id: number, status: string) {
   );
 }
 
-// 14. 관리자용 종합 통계 조회
+// 14. 관리자용 종합 통계 조회 (대용량 테이블 전체 Seq Scan 차단 -> pg_class.reltuples 카탈로그 추정치 + 인덱스 필터 병렬 조회)
 export async function getAdminStats() {
-  const totalCountResult = await query("SELECT COUNT(*) as count FROM businesses");
-  const noNameCountResult = await query("SELECT COUNT(*) as count FROM businesses WHERE b_nm = '상호 정보 없음'");
-  const pendingRequestsResult = await query("SELECT COUNT(*) as count FROM business_edit_requests WHERE status = 'pending'");
-  const totalViewsResult = await query("SELECT SUM(view_count) as count FROM businesses");
+  const [totalCountResult, noNameCountResult, pendingRequestsResult, totalViewsResult] = await Promise.all([
+    query(
+      `SELECT GREATEST(0, COALESCE(reltuples, 0)::bigint)::int AS count
+       FROM pg_class
+       WHERE relname = 'businesses' AND relnamespace = 'public'::regnamespace
+       LIMIT 1`
+    ),
+    query("SELECT COUNT(*)::int AS count FROM businesses WHERE b_nm = '상호 정보 없음'"),
+    query("SELECT COUNT(*)::int AS count FROM business_edit_requests WHERE status = 'pending'"),
+    query(
+      `SELECT GREATEST(0, COALESCE(reltuples, 0)::bigint)::int AS count
+       FROM pg_class
+       WHERE relname = 'business_view_logs' AND relnamespace = 'public'::regnamespace
+       LIMIT 1`
+    ),
+  ]);
 
   return {
     totalBusinesses: parseInt(totalCountResult.rows[0]?.count || "0", 10),
@@ -1311,7 +1393,8 @@ export async function getPatentsByBNo(bNo: string) {
     `SELECT application_number as "applicationNumber", application_date as "applicationDate",
             invention_title as "inventionTitle", register_number as "registerNumber",
             register_date as "registerDate", applicant_name as "applicantName",
-            patent_status as "patentStatus", detail_url as "detailUrl"
+            patent_status as "patentStatus", detail_url as "detailUrl",
+            ipc_number as "ipcNumber", abstract_text as "abstractText"
      FROM business_patents
      WHERE b_no = $1
      ORDER BY application_date DESC`,
@@ -1331,8 +1414,9 @@ export async function savePatents(bNo: string, patents: any[]) {
       await client.query(
         `INSERT INTO business_patents (
           b_no, application_number, application_date, invention_title,
-          register_number, register_date, applicant_name, patent_status, detail_url
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+          register_number, register_date, applicant_name, patent_status, detail_url,
+          ipc_number, abstract_text
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
         ON CONFLICT (application_number) DO UPDATE SET
           b_no = EXCLUDED.b_no,
           application_date = EXCLUDED.application_date,
@@ -1341,7 +1425,9 @@ export async function savePatents(bNo: string, patents: any[]) {
           register_date = EXCLUDED.register_date,
           applicant_name = EXCLUDED.applicant_name,
           patent_status = EXCLUDED.patent_status,
-          detail_url = EXCLUDED.detail_url`,
+          detail_url = EXCLUDED.detail_url,
+          ipc_number = COALESCE(NULLIF(EXCLUDED.ipc_number, ''), business_patents.ipc_number),
+          abstract_text = COALESCE(NULLIF(EXCLUDED.abstract_text, ''), business_patents.abstract_text)`,
         [
           clean,
           p.applicationNumber,
@@ -1352,6 +1438,8 @@ export async function savePatents(bNo: string, patents: any[]) {
           p.applicantName,
           p.patentStatus,
           p.detailUrl || null,
+          p.ipcNumber || null,
+          p.abstractText || null,
         ]
       );
     }

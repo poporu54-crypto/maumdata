@@ -1,7 +1,7 @@
 import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { FEATURED_RIVALRIES, parseComparePairSlug } from "@/lib/compareConfig";
 import { getCompareMatchup, type CompanyCompareProfile } from "@/lib/compareApi";
 import CompareSelectorClient from "../CompareSelectorClient";
@@ -72,15 +72,20 @@ export async function generateMetadata({ params }: ComparePairPageProps): Promis
   const { slug: canonicalSlug, isFeatured } = resolveCanonicalPairSlug(a.bNo, b.bNo);
   const canonicalPath = `/compare/${canonicalSlug}`;
 
+  const invalidNames = new Set(["", "-", "상호 정보 없음", "상호 미등록 사업자"]);
+  const hasValidNameA = !invalidNames.has(a.name.trim());
+  const hasValidNameB = !invalidNames.has(b.name.trim());
   const hasRichDataA =
-    a.employees > 0 ||
-    Boolean(a.fscAvgSalaryManwon) ||
-    Boolean(a.latestFinance && a.latestFinance.revenueEok > 0);
+    hasValidNameA &&
+    (a.employees > 0 ||
+      Boolean(a.fscAvgSalaryManwon) ||
+      Boolean(a.latestFinance && a.latestFinance.revenueEok > 0));
   const hasRichDataB =
-    b.employees > 0 ||
-    Boolean(b.fscAvgSalaryManwon) ||
-    Boolean(b.latestFinance && b.latestFinance.revenueEok > 0);
-  const shouldNoIndex = !isFeatured && !hasRichDataA && !hasRichDataB;
+    hasValidNameB &&
+    (b.employees > 0 ||
+      Boolean(b.fscAvgSalaryManwon) ||
+      Boolean(b.latestFinance && b.latestFinance.revenueEok > 0));
+  const shouldNoIndex = !isFeatured && (!hasRichDataA || !hasRichDataB);
 
   const title = `${a.name} vs ${b.name} 연봉·임직원·매출·입퇴사율 1:1 비교`;
   const description = `${a.name}와(과) ${b.name}의 금융위 공시 평균급여·근속연수, 국민연금 추정 평균연봉, 상시 임직원 규모, 당월 입퇴사율, 최근 결산 매출액·영업이익률·부채비율 및 외부감사·공공신뢰 실데이터 정밀 비교 리포트입니다.`;
@@ -363,6 +368,8 @@ function buildCompareFaqs(a: CompanyCompareProfile, b: CompanyCompareProfile): F
       b.disclosureCount > 0 ||
       a.bidCount > 0 ||
       b.bidCount > 0 ||
+      a.publicContractCount > 0 ||
+      b.publicContractCount > 0 ||
       a.patentCount > 0 ||
       b.patentCount > 0
   );
@@ -408,6 +415,11 @@ function buildCompareFaqs(a: CompanyCompareProfile, b: CompanyCompareProfile): F
     if (a.disclosureCount > 0 || b.disclosureCount > 0) {
       activitySegs.push(
         `DART 전자공시 ${a.name} ${a.disclosureCount.toLocaleString("ko-KR")}건 vs ${b.name} ${b.disclosureCount.toLocaleString("ko-KR")}건`
+      );
+    }
+    if (a.publicContractCount > 0 || b.publicContractCount > 0) {
+      activitySegs.push(
+        `조달청 공공계약 ${a.name} ${a.publicContractCount.toLocaleString("ko-KR")}건 vs ${b.name} ${b.publicContractCount.toLocaleString("ko-KR")}건`
       );
     }
     if (a.bidCount > 0 || b.bidCount > 0) {
@@ -465,6 +477,68 @@ function buildCompareFaqs(a: CompanyCompareProfile, b: CompanyCompareProfile): F
   return faqs;
 }
 
+function formatCompareDotDate(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const digits = String(raw).replace(/[^0-9]/g, "");
+  if (digits.length === 8) {
+    return `${digits.slice(0, 4)}.${digits.slice(4, 6)}.${digits.slice(6, 8)}`;
+  }
+  return null;
+}
+
+function renderKrxPriceCell(
+  price: number | null,
+  changeRate: number | null,
+  align: "left" | "right"
+) {
+  if (price === null || price <= 0) {
+    return <span style={{ color: "var(--color-text-desc)" }}>-</span>;
+  }
+  const hasRate = changeRate !== null && Number.isFinite(changeRate);
+  const rateColor =
+    hasRate && (changeRate as number) > 0
+      ? "#e11d48"
+      : hasRate && (changeRate as number) < 0
+        ? "#2563eb"
+        : "var(--color-text-desc)";
+  const rateArrow =
+    hasRate && (changeRate as number) > 0
+      ? "▲"
+      : hasRate && (changeRate as number) < 0
+        ? "▼"
+        : "";
+  const rateSign =
+    hasRate && (changeRate as number) > 0
+      ? "+"
+      : hasRate && (changeRate as number) < 0
+        ? "-"
+        : "";
+
+  return (
+    <div
+      style={{
+        display: "inline-flex",
+        alignItems: "baseline",
+        justifyContent: align === "right" ? "flex-end" : "flex-start",
+        flexWrap: "wrap",
+        gap: "6px",
+        fontVariantNumeric: "tabular-nums",
+      }}
+    >
+      <span style={{ fontWeight: 800, color: "var(--color-text-main)" }}>
+        {price.toLocaleString("ko-KR")}원
+      </span>
+      {hasRate && (
+        <span style={{ fontSize: "0.78rem", fontWeight: 800, color: rateColor }}>
+          {rateArrow ? `${rateArrow} ` : ""}
+          {rateSign}
+          {Math.abs(changeRate as number).toFixed(2)}%
+        </span>
+      )}
+    </div>
+  );
+}
+
 export default async function ComparePairPage({ params }: ComparePairPageProps) {
   const { pair } = await params;
   const parsed = parseComparePairSlug(pair);
@@ -479,11 +553,26 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
 
   const { companyA: a, companyB: b, highlights } = matchup;
   const { slug: canonicalSlug } = resolveCanonicalPairSlug(a.bNo, b.bNo);
+  if (pair !== canonicalSlug) {
+    permanentRedirect(`/compare/${canonicalSlug}`);
+  }
   const canonicalPath = `/compare/${canonicalSlug}`;
   const canonicalUrl = `${SITE_URL}${canonicalPath}`;
 
   const hasFscSalary = a.fscAvgSalaryLabel !== null || b.fscAvgSalaryLabel !== null;
   const hasFscTenure = a.fscAvgTenureLabel !== null || b.fscAvgTenureLabel !== null;
+  const hasKrxMarketCap = Boolean(
+    (a.marketCapEok !== null && a.marketCapEok > 0) ||
+      (b.marketCapEok !== null && b.marketCapEok > 0)
+  );
+  const hasKrxStockPrice = Boolean(
+    (a.stockPrice !== null && a.stockPrice > 0) ||
+      (b.stockPrice !== null && b.stockPrice > 0)
+  );
+  const hasKrxPer = a.per !== null || b.per !== null;
+  const hasKrxPbr = a.pbr !== null || b.pbr !== null;
+  const hasKrxValuation = hasKrxMarketCap || hasKrxStockPrice || hasKrxPer || hasKrxPbr;
+  const krxRefDateDot = formatCompareDotDate(a.stockPriceDate || b.stockPriceDate);
 
   const governanceRows: Array<{
     key: string;
@@ -518,6 +607,19 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
       key: "DART 전자공시",
       va: a.disclosureCount > 0 ? `${a.disclosureCount.toLocaleString("ko-KR")}건` : "-",
       vb: b.disclosureCount > 0 ? `${b.disclosureCount.toLocaleString("ko-KR")}건` : "-",
+    });
+  }
+  if (a.publicContractCount > 0 || b.publicContractCount > 0) {
+    governanceRows.push({
+      key: "조달청 공공계약 실적",
+      va:
+        a.publicContractCount > 0
+          ? `${a.publicContractCount.toLocaleString("ko-KR")}건`
+          : "-",
+      vb:
+        b.publicContractCount > 0
+          ? `${b.publicContractCount.toLocaleString("ko-KR")}건`
+          : "-",
     });
   }
   if (a.bidCount > 0 || b.bidCount > 0) {
@@ -667,7 +769,7 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
               gap: "12px",
               marginTop: "18px",
             }}
@@ -743,7 +845,8 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
                 {a.name} ↗
               </Link>
               <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", marginTop: "3px" }}>
-                {a.marketBoard || a.listingStatus} · {a.shortRegion}
+                {a.marketBoard || a.listingStatus}
+                {a.stockCode ? ` (${a.stockCode})` : ""} · {a.shortRegion}
               </div>
             </div>
 
@@ -775,7 +878,8 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
                 {b.name} ↗
               </Link>
               <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", marginTop: "3px" }}>
-                {b.marketBoard || b.listingStatus} · {b.shortRegion}
+                {b.marketBoard || b.listingStatus}
+                {b.stockCode ? ` (${b.stockCode})` : ""} · {b.shortRegion}
               </div>
             </div>
           </div>
@@ -915,7 +1019,7 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
             </div>
           </div>
 
-          {/* 2. 결산 재무 비교 */}
+          {/* 2. 결산 재무 및 KRX 시장가치 비교 */}
           <h2
             style={{
               fontSize: "1.05rem",
@@ -924,8 +1028,170 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
               margin: "28px 0 6px 0",
             }}
           >
-            📈 2. 결산 실적 &amp; 재무 건전성 비교
+            📈 2. {hasKrxValuation ? "KRX 시가총액 · 결산 실적 & 재무 건전성 비교" : "결산 실적 & 재무 건전성 비교"}
           </h2>
+
+          {hasKrxMarketCap && (
+            <DualBarRow
+              label="시가총액 (KRX)"
+              valAText={
+                a.marketCapEok !== null && a.marketCapEok > 0
+                  ? formatEokToKorean(a.marketCapEok)
+                  : "비상장/미제공"
+              }
+              valBText={
+                b.marketCapEok !== null && b.marketCapEok > 0
+                  ? formatEokToKorean(b.marketCapEok)
+                  : "비상장/미제공"
+              }
+              numA={a.marketCapEok !== null && a.marketCapEok > 0 ? a.marketCapEok : null}
+              numB={b.marketCapEok !== null && b.marketCapEok > 0 ? b.marketCapEok : null}
+              higherIsBetter={true}
+            />
+          )}
+
+          {(hasKrxStockPrice || hasKrxPer || hasKrxPbr) && (
+            <div
+              style={{
+                marginTop: "12px",
+                marginBottom: "8px",
+                padding: "14px 16px",
+                borderRadius: "12px",
+                backgroundColor: "var(--bg-color-main)",
+                border: "1px solid var(--color-border)",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "6px",
+                  marginBottom: "8px",
+                }}
+              >
+                <span style={{ fontSize: "0.8rem", fontWeight: 800, color: "var(--color-text-sub)" }}>
+                  📊 KRX 주가 · 밸류에이션 지표
+                </span>
+                <span
+                  style={{
+                    fontSize: "0.73rem",
+                    fontWeight: 600,
+                    color: "var(--color-text-desc)",
+                    fontVariantNumeric: "tabular-nums",
+                  }}
+                >
+                  {krxRefDateDot ? `${krxRefDateDot} 장마감 · ` : ""}금융위 주식시세정보 기준
+                </span>
+              </div>
+
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
+                <tbody>
+                  {hasKrxStockPrice && (
+                    <tr style={{ borderTop: "1px solid var(--color-border)" }}>
+                      <td style={{ padding: "10px 6px", width: "38%", textAlign: "left" }}>
+                        {renderKrxPriceCell(a.stockPrice, a.stockPriceChangeRate, "left")}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 6px",
+                          width: "24%",
+                          textAlign: "center",
+                          fontWeight: 800,
+                          color: "var(--color-text-desc)",
+                          fontSize: "0.77rem",
+                        }}
+                      >
+                        기준 종가
+                      </td>
+                      <td style={{ padding: "10px 6px", width: "38%", textAlign: "right" }}>
+                        {renderKrxPriceCell(b.stockPrice, b.stockPriceChangeRate, "right")}
+                      </td>
+                    </tr>
+                  )}
+                  {hasKrxPer && (
+                    <tr style={{ borderTop: "1px solid var(--color-border)" }}>
+                      <td
+                        style={{
+                          padding: "10px 6px",
+                          width: "38%",
+                          fontWeight: 700,
+                          fontVariantNumeric: "tabular-nums",
+                          color: a.per !== null ? "var(--color-text-main)" : "var(--color-text-desc)",
+                        }}
+                      >
+                        {a.per !== null ? `${a.per.toFixed(1)}배` : "-"}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 6px",
+                          width: "24%",
+                          textAlign: "center",
+                          fontWeight: 800,
+                          color: "var(--color-text-desc)",
+                          fontSize: "0.77rem",
+                        }}
+                      >
+                        PER (주가수익비율)
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 6px",
+                          width: "38%",
+                          textAlign: "right",
+                          fontWeight: 700,
+                          fontVariantNumeric: "tabular-nums",
+                          color: b.per !== null ? "var(--color-text-main)" : "var(--color-text-desc)",
+                        }}
+                      >
+                        {b.per !== null ? `${b.per.toFixed(1)}배` : "-"}
+                      </td>
+                    </tr>
+                  )}
+                  {hasKrxPbr && (
+                    <tr style={{ borderTop: "1px solid var(--color-border)" }}>
+                      <td
+                        style={{
+                          padding: "10px 6px",
+                          width: "38%",
+                          fontWeight: 700,
+                          fontVariantNumeric: "tabular-nums",
+                          color: a.pbr !== null ? "var(--color-text-main)" : "var(--color-text-desc)",
+                        }}
+                      >
+                        {a.pbr !== null ? `${a.pbr.toFixed(2)}배` : "-"}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 6px",
+                          width: "24%",
+                          textAlign: "center",
+                          fontWeight: 800,
+                          color: "var(--color-text-desc)",
+                          fontSize: "0.77rem",
+                        }}
+                      >
+                        PBR (주가순자산비율)
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 6px",
+                          width: "38%",
+                          textAlign: "right",
+                          fontWeight: 700,
+                          fontVariantNumeric: "tabular-nums",
+                          color: b.pbr !== null ? "var(--color-text-main)" : "var(--color-text-desc)",
+                        }}
+                      >
+                        {b.pbr !== null ? `${b.pbr.toFixed(2)}배` : "-"}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
 
           <DualBarRow
             label="최근 결산 매출액"

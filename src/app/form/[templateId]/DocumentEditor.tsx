@@ -960,7 +960,7 @@ const DynamicDocumentRenderer: React.FC<DynamicDocumentRendererProps> = ({
               <tbody>
                 {element.rows?.flatMap((row: any, rIdx: number) => {
                   if (row.repeatKey) {
-                    const listData = data[row.repeatKey] || [];
+                    const listData = Array.isArray(data?.[row.repeatKey]) ? data[row.repeatKey] : [];
                     return listData.map((item: any, itemIdx: number) => (
                       <tr key={`${rIdx}-${itemIdx}`} style={{ height: row.height }}>
                         {row.cells.map((cell: any, cIdx: number) => {
@@ -1255,6 +1255,16 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
         method: "GET",
         headers: { Accept: "application/json" },
       });
+      const contentType = res.headers.get("content-type") || "";
+      if (!contentType.includes("application/json")) {
+        setAutofillResult(null);
+        setAutofillError(
+          res.status === 429
+            ? "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요."
+            : `사업자 정보를 불러오지 못했습니다 (응답 코드 ${res.status}). 잠시 후 다시 시도해 주세요.`
+        );
+        return;
+      }
       const json = (await res.json()) as BizAutofillResponse;
       if (!res.ok || !json.found) {
         setAutofillResult(null);
@@ -1318,16 +1328,19 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
     }
   };
 
+  const hasUnsavedEditsRef = useRef(hasUnsavedEdits);
+  hasUnsavedEditsRef.current = hasUnsavedEdits;
+
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (hasUnsavedEdits()) {
+      if (hasUnsavedEditsRef.current()) {
         e.preventDefault();
         e.returnValue = "";
       }
     };
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  });
+  }, []);
 
   const actionsBarRef = useRef<HTMLDivElement>(null);
 
@@ -1564,9 +1577,11 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
   // 동적 리스트(표 행) 항목 변경 핸들러
   const handleArrayFieldChange = (arrayKey: string, index: number, field: string, value: string) => {
     setData((prev: any) => {
+      if (!prev || !Array.isArray(prev[arrayKey])) return prev;
       const updatedArray = [...prev[arrayKey]];
+      if (index < 0 || index >= updatedArray.length) return prev;
       updatedArray[index] = {
-        ...updatedArray[index],
+        ...(updatedArray[index] || {}),
         [field]: value
       };
       return {
@@ -1583,16 +1598,19 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
       emptyObj[f.key] = "";
     });
     
-    setData((prev: any) => ({
-      ...prev,
-      [arrayKey]: [...prev[arrayKey], emptyObj]
-    }));
+    setData((prev: any) => {
+      const existing = prev && Array.isArray(prev[arrayKey]) ? prev[arrayKey] : [];
+      return {
+        ...(prev || {}),
+        [arrayKey]: [...existing, emptyObj]
+      };
+    });
   };
 
   // 리스트 행 삭제
   const removeArrayRow = (arrayKey: string, index: number) => {
     setData((prev: any) => {
-      if (prev[arrayKey].length <= 1) return prev; // 최소 1행 유지
+      if (!prev || !Array.isArray(prev[arrayKey]) || prev[arrayKey].length <= 1) return prev; // 최소 1행 유지
       const updatedArray = prev[arrayKey].filter((_: any, idx: number) => idx !== index);
       return {
         ...prev,
@@ -1611,9 +1629,13 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
     const paperElement = document.getElementById("a4-print-area");
     if (!paperElement) return;
 
-    // 1. 메모리 상에 클론 생성 및 UI 전용 요소(.no-print, 파일 input) 제거
+    // 1. 메모리 상에 클론 생성 및 UI 전용 요소(.no-print, 파일 input) 제거 + contentEditable 속성 정리
     const clone = paperElement.cloneNode(true) as HTMLElement;
     clone.querySelectorAll('.no-print, input[type="file"]').forEach((el) => el.remove());
+    clone.removeAttribute("contenteditable");
+    clone.querySelectorAll("[contenteditable]").forEach((el) => {
+      el.removeAttribute("contenteditable");
+    });
 
     // 2. 텍스트 노드(Node.TEXT_NODE) 내부의 줄바꿈(\n)만 안전하게 <br />로 변환 (로고·직인 <img> 및 자식 태그 보존)
     const textNodesToSplit: Text[] = [];
@@ -1691,13 +1713,47 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
       element.style.margin = "8px auto";
     });
 
+    const escapeHtmlText = (raw: string) =>
+      String(raw || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+
+    const cssVarPrintMap: Record<string, string> = {
+      "--font-pretendard": "'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif",
+      "--font-family-sans": "'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif",
+      "--bg-color-app": "#f9fafb",
+      "--bg-color-main": "#f9fafb",
+      "--bg-color-card": "#ffffff",
+      "--color-card": "#ffffff",
+      "--color-text-main": "#111827",
+      "--color-text-sub": "#374151",
+      "--color-text-desc": "#6b7280",
+      "--color-border": "#cbd5e1",
+      "--color-primary": "#1d4ed8",
+      "--color-primary-light": "#eff6ff",
+      "--color-success": "#059669",
+      "--color-warning": "#d97706",
+      "--color-danger": "#dc2626",
+    };
+
+    const sanitizedBodyHtml = clone.innerHTML
+      .replace(/\s+contenteditable=(?:"[^"]*"|'[^']*'|true|false)/gi, "")
+      .replace(/var\(\s*(--[a-zA-Z0-9_-]+)(?:\s*,\s*([^)]+))?\s*\)/g, (_m, varName, fallback) => {
+        if (cssVarPrintMap[varName]) return cssVarPrintMap[varName];
+        if (fallback) return String(fallback).trim();
+        return "inherit";
+      });
+
     const htmlHead = `
       <html xmlns:o="urn:schemas-microsoft-com:office:office" 
             xmlns:w="urn:schemas-microsoft-com:office:word" 
             xmlns="http://www.w3.org/TR/REC-html40">
       <head>
         <meta charset="utf-8">
-        <title>${template.title}</title>
+        <title>${escapeHtmlText(template.title || "마음데이타 서식")}</title>
         <style>
           /* 한글/워드 용지설정 최적화 (좁은 마진 강제 주입하여 가로 공간 확보) */
           @page {
@@ -1714,7 +1770,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
             page: Section1;
           }
 
-          body { font-family: 'Malgun Gothic', 'Arial', sans-serif; line-height: 1.3; padding: 0; margin: 0; }
+          body { font-family: 'Malgun Gothic', 'Arial', sans-serif; line-height: 1.3; padding: 0; margin: 0; color: #111827; }
           
           /* 워드/한글 내에서 높이 팽창을 막기 위한 셀 패딩 및 폰트 축소 */
           table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
@@ -1735,7 +1791,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
       </head>
       <body>
         <div class="Section1">
-          ${clone.innerHTML}
+          ${sanitizedBodyHtml}
         </div>
       </body>
       </html>
@@ -2332,7 +2388,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                     </button>
                   </div>
                   
-                  {data[arrayKey]?.map((item: any, i: number) => (
+                  {Array.isArray(data[arrayKey]) && data[arrayKey].map((item: any, i: number) => (
                     <div key={i} style={{ display: "flex", gap: "8px", marginBottom: "8px", alignItems: "center" }}>
                       {subFields.map((sf: any) => (
                         <input 
@@ -2520,6 +2576,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                   </span>
                   <input
                     type="range"
+                    aria-label="글꼴 크기 조절"
                     min="-3"
                     max="3"
                     step="0.5"
@@ -2542,6 +2599,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                   </span>
                   <input
                     type="range"
+                    aria-label="줄간격 조절"
                     min="1.1"
                     max="2.2"
                     step="0.05"
@@ -2564,6 +2622,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                   </span>
                   <input
                     type="range"
+                    aria-label="표 셀 여백 조절"
                     min="2"
                     max="30"
                     step="1"

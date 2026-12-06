@@ -4,7 +4,7 @@ import { Metadata } from "next";
 import { getTagTemplateSummariesServer } from "@/lib/formSummaries";
 import AdSpace from "@/components/AdSpace";
 import JsonLd from "@/components/JsonLd";
-import { buildFormTagJsonLd } from "@/lib/structuredData";
+import { CANONICAL_FORM_TAGS, buildFormTagJsonLd } from "@/lib/structuredData";
 import { buildPageMetadata } from "@/lib/seoMetadata";
 
 export const revalidate = 3600;
@@ -34,6 +34,8 @@ export async function generateMetadata(props: TagPageProps): Promise<Metadata> {
   const decodedTag = safeDecodeTag(tag);
   const canonicalPath = `/form/tag/${encodeURIComponent(decodedTag)}`;
   const matched = await loadTagSummariesCached(decodedTag);
+  const isCanonicalTag = CANONICAL_FORM_TAGS.includes(decodedTag);
+  const shouldNoIndex = matched.length === 0 || !isCanonicalTag;
 
   return buildPageMetadata({
     title: `무료 ${decodedTag} 서식 양식 모음`,
@@ -42,7 +44,7 @@ export async function generateMetadata(props: TagPageProps): Promise<Metadata> {
     ogTitle: `무료 ${decodedTag} 서식 양식 모음 | 마음데이타 FORM`,
     ogDescription: `${decodedTag} 관련 행정/법률/노무 서식을 웹에서 직접 작성하고 출력해보세요.`,
     keywords: [decodedTag, `${decodedTag} 양식`, `${decodedTag} 서식`, "무료서식", "마음데이타"],
-    ...(matched.length === 0
+    ...(shouldNoIndex
       ? {
           robots: {
             index: false,

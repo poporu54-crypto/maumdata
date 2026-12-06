@@ -54,6 +54,11 @@ function buildBulkCheckJsonLd() {
         operatingSystem: "Web",
         isAccessibleForFree: true,
         inLanguage: "ko-KR",
+        offers: {
+          "@type": "Offer",
+          price: "0",
+          priceCurrency: "KRW",
+        },
         isPartOf: { "@id": WEBSITE_ID },
         publisher: { "@id": ORG_ID },
         description:
@@ -223,6 +228,7 @@ export default function BulkCheckPage() {
             <Link
               href="/partners?type=closure_alert"
               prefetch={false}
+              rel="nofollow"
               style={{
                 color: "var(--color-primary)",
                 fontWeight: 800,

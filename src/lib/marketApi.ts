@@ -20,6 +20,7 @@ export interface DongStoreResult {
   stores: StoreInfo[];
   totalCount: number;
   stdrYm?: string;
+  apiError?: boolean;
 }
 
 const SERVICE_KEY = process.env.DATA_PORTAL_SERVICE_KEY || "";
@@ -70,6 +71,27 @@ export function resolveRealAdongCd(adongCd: string): string {
   const clean = adongCd.trim();
   const prefix8 = clean.length >= 8 ? clean.substring(0, 8) : clean;
   return LEGACY_TO_REAL_ADONG_CD[prefix8] || prefix8;
+}
+
+/**
+ * 8자리 또는 구버전 행정동/법정동 코드를 10자리 표준 정규화 코드로 변환합니다.
+ */
+export function resolveCanonicalDongCd(adongCd: string): string {
+  const clean = (adongCd || "").trim();
+  if (!/^\d{8,10}$/.test(clean)) return clean;
+  const real8 = resolveRealAdongCd(clean);
+  if (real8.length !== 8) return clean;
+  if (clean.length === 8 || real8 !== clean.slice(0, 8)) {
+    return `${real8}00`;
+  }
+  if (
+    clean.length === 10 &&
+    Object.prototype.hasOwnProperty.call(LEGACY_TO_REAL_ADONG_CD, clean.slice(0, 8)) &&
+    clean.slice(8) !== "00"
+  ) {
+    return `${real8}00`;
+  }
+  return clean;
 }
 
 async function fetchStoreDataInDongVerified(queryKey: string): Promise<DongStoreResult> {
@@ -173,7 +195,7 @@ export async function getStoreDataInDong(adongCd: string): Promise<DongStoreResu
     return await cachedFn();
   } catch (err) {
     console.error("[Market API] Failed to fetch store list in dong (not cached):", err);
-    return { stores: [], totalCount: 0 };
+    return { stores: [], totalCount: 0, apiError: true };
   }
 }
 

@@ -36,11 +36,13 @@ export async function POST(
     }
 
     // 최근 10분 이내에 이미 국세청/공공 API 동기화가 완료된 기업이면 외부 API 재호출 없이 캐시 반환
+    // 단, ISR "불러오는 중..." 캐시가 1시간 교착 상태에 갇히지 않도록 revalidatePath는 반드시 실행합니다.
     const existingBiz = await getLocalBusiness(cleanBNo);
     const rawLastSync = existingBiz?.ntsLastSyncAt ?? (existingBiz as any)?.nts_last_sync_at;
     if (existingBiz && rawLastSync) {
       const lastSyncMs = new Date(rawLastSync).getTime();
       if (!Number.isNaN(lastSyncMs) && Date.now() - lastSyncMs < SYNC_COOLDOWN_MS) {
+        revalidatePath(`/biz/${cleanBNo}`);
         return NextResponse.json({
           success: true,
           cached: true,
@@ -70,8 +72,19 @@ export async function POST(
       });
     }
 
+    if (!business) {
+      console.warn(`[Async Sync API] Upstream API timeout/unavailable for ${cleanBNo}`);
+      return NextResponse.json(
+        {
+          success: false,
+          error: "공공기관 실시간 응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.",
+        },
+        { status: 503 }
+      );
+    }
+
     revalidatePath(`/biz/${cleanBNo}`);
-    console.log(`[Async Sync API] Successfully synced and cached: ${business?.b_nm || cleanBNo}`);
+    console.log(`[Async Sync API] Successfully synced and cached: ${business.b_nm || cleanBNo}`);
 
     // DB에 없던 신규 실존 기업(유효 상호명 보유)이 최초 등록된 경우 응답 지연 없이 IndexNow 즉시 색인 요청
     const validName =

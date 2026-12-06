@@ -1,7 +1,7 @@
 {
   "crons": [
     {
-      "path": "/api/cron/enrich-tier1?limit=3",
+      "path": "/api/cron/enrich-tier1?limit=12",
       "schedule": "30 22 * * *"
     },
     {

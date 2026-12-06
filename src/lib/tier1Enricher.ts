@@ -64,6 +64,8 @@ interface CandidateRow {
   main_bank: string | null;
   fsc_avg_salary: string | number | null;
   fsc_avg_tenure: string | null;
+  fsc_employees: number | null;
+  listing_date: string | null;
 }
 
 /**
@@ -85,7 +87,8 @@ async function pickEnrichmentCandidates(limit: number): Promise<CandidateRow[]> 
     const listedRes = await query(
       `SELECT b_no, b_nm, b_adr, b_sector, main_biz, listing_status,
               crno, corp_no, nps_sbscrb_nmps, nps_last_sync_at, latest_fin_year,
-              auditor_name, audit_opinion, main_bank, fsc_avg_salary, fsc_avg_tenure
+              auditor_name, audit_opinion, main_bank, fsc_avg_salary, fsc_avg_tenure,
+              fsc_employees, listing_date
        FROM public.businesses
        WHERE b_stt_cd = '01'
          AND market_board IN ('KOSPI', 'KOSDAQ')
@@ -110,7 +113,8 @@ async function pickEnrichmentCandidates(limit: number): Promise<CandidateRow[]> 
       const fscBackfillRes = await query(
         `SELECT b_no, b_nm, b_adr, b_sector, main_biz, listing_status,
                 crno, corp_no, nps_sbscrb_nmps, nps_last_sync_at, latest_fin_year,
-                auditor_name, audit_opinion, main_bank, fsc_avg_salary, fsc_avg_tenure
+                auditor_name, audit_opinion, main_bank, fsc_avg_salary, fsc_avg_tenure,
+                fsc_employees, listing_date
          FROM public.businesses
          WHERE b_stt_cd = '01'
            AND nps_sbscrb_nmps IS NOT NULL
@@ -144,7 +148,8 @@ async function pickEnrichmentCandidates(limit: number): Promise<CandidateRow[]> 
     const corpRes = await query(
       `SELECT b_no, b_nm, b_adr, b_sector, main_biz, listing_status,
               crno, corp_no, nps_sbscrb_nmps, nps_last_sync_at, latest_fin_year,
-              auditor_name, audit_opinion, main_bank, fsc_avg_salary, fsc_avg_tenure
+              auditor_name, audit_opinion, main_bank, fsc_avg_salary, fsc_avg_tenure,
+              fsc_employees, listing_date
        FROM public.businesses
        WHERE b_stt_cd = '01'
          AND crno IS NOT NULL AND crno <> ''
@@ -313,8 +318,16 @@ export async function runSafeTier1EnrichmentBatch(
     let fscMainBank: string | null = null;
     let fscAvgSalary: number | null = null;
     let fscAvgTenure: string | null = null;
+    let fscEmployees: number | null = null;
+    let fscListingDate: string | null = null;
 
-    const needsFscRichFields = !cand.auditor_name && !cand.fsc_avg_salary;
+    const needsFscRichFields =
+      (!cand.auditor_name && !cand.fsc_avg_salary) ||
+      !cand.fsc_employees ||
+      (!cand.listing_date &&
+        Boolean(cand.listing_status) &&
+        !cand.listing_status!.includes("비상장") &&
+        cand.listing_status !== "-");
     let fscRichNewlyPopulated = false;
 
     const rawCrno = (cand.crno || cand.corp_no || "").replace(/[^0-9]/g, "");
@@ -329,13 +342,17 @@ export async function runSafeTier1EnrichmentBatch(
         fscMainBank = corpOutline.mainBank ?? null;
         fscAvgSalary = corpOutline.fscAvgSalary ?? null;
         fscAvgTenure = corpOutline.fscAvgTenure ?? null;
+        fscEmployees = corpOutline.fscEmployees ?? null;
+        fscListingDate = corpOutline.listingDate ?? null;
 
         fscRichNewlyPopulated = Boolean(
           (!cand.auditor_name && fscAuditorName) ||
             (!cand.audit_opinion && fscAuditOpinion) ||
             (!cand.main_bank && fscMainBank) ||
             (!cand.fsc_avg_salary && fscAvgSalary !== null && fscAvgSalary > 0) ||
-            (!cand.fsc_avg_tenure && fscAvgTenure)
+            (!cand.fsc_avg_tenure && fscAvgTenure) ||
+            (!cand.fsc_employees && fscEmployees !== null && fscEmployees > 0) ||
+            (!cand.listing_date && fscListingDate)
         );
         if (fscRichNewlyPopulated) {
           fscRichEnrichedCount++;
@@ -474,6 +491,8 @@ export async function runSafeTier1EnrichmentBatch(
          main_bank = COALESCE($25, main_bank),
          fsc_avg_salary = COALESCE($26, fsc_avg_salary),
          fsc_avg_tenure = COALESCE($27, fsc_avg_tenure),
+         fsc_employees = COALESCE($28, fsc_employees),
+         listing_date = COALESCE($29, listing_date),
          b_sector = COALESCE($6, b_sector),
          nps_sbscrb_nmps = CASE WHEN $7 THEN $8 ELSE nps_sbscrb_nmps END,
          nps_linked = CASE WHEN $7 THEN true ELSE nps_linked END,
@@ -518,6 +537,8 @@ export async function runSafeTier1EnrichmentBatch(
         fscMainBank,
         fscAvgSalary,
         fscAvgTenure,
+        fscEmployees,
+        fscListingDate,
       ]
     );
 

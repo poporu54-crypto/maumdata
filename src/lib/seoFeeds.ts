@@ -41,8 +41,8 @@ const SEO_SNAP_KEYS = {
   sitemapCore: "seo_feed_v2:sitemap_core",
   sitemapDirectory: "seo_feed_v2:sitemap_directory",
   sitemapForms: "seo_feed_v1:sitemap_forms",
-  sitemapCompanies: "seo_feed_v1:sitemap_companies",
-  rss: "seo_feed_v1:rss",
+  sitemapCompanies: "seo_feed_v2:sitemap_companies",
+  rss: "seo_feed_v2:rss",
 } as const;
 
 const memSeoCache = new Map<string, { data: unknown; expiresAt: number }>();
@@ -518,6 +518,7 @@ async function computeTier1CompanySitemapEntries(): Promise<SitemapEntry[]> {
           OR disc.b_no IS NOT NULL
         )
       ORDER BY b.nps_sbscrb_nmps DESC NULLS LAST, b.b_no ASC
+      LIMIT 45000
     `);
 
     const entries: SitemapEntry[] = [];
@@ -546,15 +547,6 @@ export async function getTier1CompanySitemapEntries(): Promise<SitemapEntry[]> {
  */
 async function computeRssFeedItems(): Promise<RssFeedItem[]> {
   const items: RssFeedItem[] = [
-    {
-      title: "[신규출시] 마음데이타 비대면 전자계약 및 클라우드 영구 계약 보관함 오픈",
-      link: `${SITE_URL}/contracts`,
-      guid: `${SITE_URL}/contracts#launch-2026-10-21`,
-      description:
-        "단일 보안 링크와 임시 비밀번호로 상대방과 즉시 비대면 전자서명을 체결하고 클라우드 영구 계약 보관함에서 안전하게 관리하세요.",
-      category: "서비스출시",
-      pubDate: new Date("2026-10-21T09:23:15+09:00"),
-    },
     {
       title: "[업데이트] 마음데이타 무료 전자문서·표준서식 300+종 통합 센터 확장 오픈",
       link: `${SITE_URL}/form`,

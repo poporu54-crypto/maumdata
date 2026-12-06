@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -11,12 +11,16 @@ const BusinessCardScannerModal = dynamic(() => import("./BusinessCardScannerModa
   ssr: false,
 });
 
-export default function SearchForm() {
-  const [query, setQuery] = useState("");
+export default function SearchForm({ initialQuery = "" }: { initialQuery?: string } = {}) {
+  const [query, setQuery] = useState(initialQuery);
   const [error, setError] = useState("");
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
+
+  useEffect(() => {
+    setQuery(initialQuery);
+  }, [initialQuery]);
 
   // 사업자번호(10자리: XXX-XX-XXXXX) 및 법인등록번호(11~13자리: XXXXXX-XXXXXXX) 자동 포맷팅
   const formatBusinessNumber = (value: string) => {
@@ -315,11 +319,17 @@ export default function SearchForm() {
             );
           }
 
+          const isNoFollow =
+            item.href.startsWith("/search") ||
+            item.href.startsWith("/partners?") ||
+            item.href.startsWith("/compare?");
+
           return (
             <Link
               key={item.href}
               href={item.href}
               prefetch={false}
+              rel={isNoFollow ? "nofollow" : undefined}
               onClick={() => vibrateDevice(12)}
               style={chipStyle}
               className="suggestion-chip"

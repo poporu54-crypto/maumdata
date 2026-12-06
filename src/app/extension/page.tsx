@@ -272,6 +272,7 @@ export default function ExtensionPage() {
             <Link
               href="/partners?type=data_partnership"
               prefetch={false}
+              rel="nofollow"
               style={{
                 display: "inline-flex",
                 alignItems: "center",
@@ -511,6 +512,7 @@ export default function ExtensionPage() {
             <Link
               href="/partners?type=data_partnership"
               prefetch={false}
+              rel="nofollow"
               style={{
                 color: "var(--color-primary)",
                 fontWeight: 800,
@@ -733,6 +735,7 @@ export default function ExtensionPage() {
             <Link
               href="/search"
               prefetch={false}
+              rel="nofollow"
               className="related-card"
               style={{
                 display: "flex",

@@ -63,6 +63,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="ko" suppressHydrationWarning>
+      <head>
+        <script
+          async
+          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3713361723411048"
+          crossOrigin="anonymous"
+        />
+      </head>
       <body>
         <JsonLd data={buildSiteGraphJsonLd()} />
         <Script
@@ -78,12 +85,6 @@ export default function RootLayout({
             gtag('config', 'G-4ZZ8NXRY9B');
           `}
         </Script>
-        <Script
-          async
-          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3713361723411048"
-          crossOrigin="anonymous"
-          strategy="lazyOnload"
-        />
         <ThemeRegistry>
           <NavigationProgressBar />
           <Header />
@@ -160,7 +161,7 @@ export default function RootLayout({
               <hr style={{ border: "none", borderTop: "1px solid var(--color-border)" }} />
               <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
                 <div>
-                  © 2026 MaumData Inc. All rights reserved. 본 서비스에서 제공하는 기업 정보 및 통계 분석 데이터는 독자적인 데이터 필터링을 거쳐 제공되는 마음데이타의 자산입니다.
+                  © 2026 지윤 주식회사 (마음데이타). All rights reserved. 본 서비스에서 제공하는 기업 정보 및 통계 분석 데이터는 독자적인 데이터 필터링을 거쳐 제공되는 마음데이타의 자산입니다.
                 </div>
               </div>
             </div>

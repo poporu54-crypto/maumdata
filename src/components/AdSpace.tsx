@@ -149,6 +149,7 @@ export default function AdSpace({
         isolation: "isolate",
         width: "100%",
         maxWidth: safeMaxWidth,
+        minWidth: 0,
         overflow: "hidden",
         boxSizing: "border-box",
         minHeight: 0,
@@ -163,8 +164,10 @@ export default function AdSpace({
             display: "block",
             width: "100%",
             maxWidth: "100%",
+            minWidth: 0,
             backgroundColor: "transparent",
             overflow: "hidden",
+            boxSizing: "border-box",
           }}
           data-ad-format="fluid"
           data-ad-layout-key={ADSENSE_SLOTS.infeedLayout}
@@ -179,8 +182,10 @@ export default function AdSpace({
             display: "block",
             width: "100%",
             maxWidth: "100%",
+            minWidth: 0,
             backgroundColor: "transparent",
             overflow: "hidden",
+            boxSizing: "border-box",
           }}
           data-ad-client={targetClient}
           data-ad-slot={targetSlot}

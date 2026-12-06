@@ -269,7 +269,6 @@ export default function CompareSelectorClient({
   const router = useRouter();
   const [companyA, setCompanyA] = useState<PickedCompanyMini | null>(initialA);
   const [companyB, setCompanyB] = useState<PickedCompanyMini | null>(initialB);
-  const [copied, setCopied] = useState(false);
 
   // /biz/[b_no] 상세페이지에서 ?a=사업자번호&nameA=상호명 쿼리로 넘어온 경우 클라이언트에서 자동 세팅 (ISR 캐싱 보존)
   useEffect(() => {
@@ -293,28 +292,11 @@ export default function CompareSelectorClient({
   };
 
   const handleSwap = () => {
+    vibrateDevice(15);
     const prevA = companyA;
     const prevB = companyB;
     setCompanyA(prevB);
     setCompanyB(prevA);
-    if (prevA && prevB && initialA && initialB) {
-      router.push(`/compare/${prevB.bNo}-vs-${prevA.bNo}`);
-    }
-  };
-
-  const handleCopyShareLink = async () => {
-    if (typeof window === "undefined") return;
-    try {
-      const shareUrl =
-        initialA && initialB
-          ? `${window.location.origin}/compare/${resolveCanonicalPairSlug(initialA.bNo, initialB.bNo)}`
-          : window.location.href;
-      await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2400);
-    } catch {
-      // ignore
-    }
   };
 
   return (
@@ -380,25 +362,6 @@ export default function CompareSelectorClient({
           marginTop: "16px",
         }}
       >
-        {initialA && initialB && (
-          <button
-            type="button"
-            onClick={handleCopyShareLink}
-            style={{
-              padding: "11px 18px",
-              borderRadius: "12px",
-              border: "1px solid var(--color-border)",
-              backgroundColor: "var(--bg-color-main)",
-              color: "var(--color-text-main)",
-              fontSize: "0.88rem",
-              fontWeight: 700,
-              cursor: "pointer",
-            }}
-          >
-            {copied ? "✅ 비교 결과 링크 복사됨!" : "🔗 비교 결과 링크 공유하기"}
-          </button>
-        )}
-
         <button
           type="button"
           disabled={!canCompare}

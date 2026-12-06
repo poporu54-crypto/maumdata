@@ -678,6 +678,7 @@ export default function ContractsDashboardPage() {
                       <Link
                         href={`/sign/${item.signToken}`}
                         prefetch={false}
+                        rel="nofollow"
                         style={{
                           padding: "7px 14px",
                           borderRadius: "8px",
@@ -741,6 +742,7 @@ export default function ContractsDashboardPage() {
           <Link
             href="/partners?type=contract_pro"
             prefetch={false}
+            rel="nofollow"
             style={{
               color: "var(--color-primary)",
               fontWeight: 800,

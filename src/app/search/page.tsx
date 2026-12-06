@@ -126,6 +126,7 @@ async function NoSearchResultSection({ searchQuery }: { searchQuery: string }) {
                 key={link.no}
                 href={`/search?q=${encodeURIComponent(link.name)}`}
                 prefetch={false}
+                rel="nofollow"
                 style={{
                   padding: "6px 12px",
                   borderRadius: "30px",
@@ -277,8 +278,27 @@ async function SearchResultList({ searchQuery }: { searchQuery: string }) {
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "0.88rem", color: "var(--color-text-sub)" }}>
-              <div>📍 {item.b_adr}</div>
-              <div>🏢 {item.b_sector} | {item.is_sme} | {item.listing_status}</div>
+              {item.b_adr && item.b_adr.trim() !== "" && item.b_adr.trim() !== "-" && (
+                <div>📍 {item.b_adr}</div>
+              )}
+              <div>
+                🏢{" "}
+                {[
+                  item.b_sector && item.b_sector.trim() !== "" && item.b_sector.trim() !== "-"
+                    ? item.b_sector.trim()
+                    : "업종 정보 확인 중",
+                  item.is_sme && item.is_sme.trim() !== "" && item.is_sme.trim() !== "-"
+                    ? item.is_sme.trim()
+                    : null,
+                  item.listing_status &&
+                  item.listing_status.trim() !== "" &&
+                  item.listing_status.trim() !== "-"
+                    ? item.listing_status.trim()
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" | ")}
+              </div>
             </div>
           </Link>
         ))}
@@ -315,7 +335,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
         {/* 재검색 폼 */}
         <div style={{ marginBottom: "40px" }}>
-          <SearchForm />
+          <SearchForm initialQuery={searchQuery} />
         </div>
 
         {searchQuery ? (

@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { query, upsertBusiness } from "@/lib/db";
 import { validateBizrNo } from "@/lib/bizValidation";
 import {
@@ -6,17 +7,33 @@ import {
   getCorpFinanceInfo,
   type CorpBasicOutline,
 } from "@/lib/corpApi";
-import { getFtcMailOrderInfo, type FtcMailOrderBusiness } from "@/lib/ftcApi";
+import {
+  decodeFtcGoodsType,
+  decodeFtcSellType,
+  getFtcMailOrderInfo,
+  normalizeFtcModifiedDate,
+  parseFtcDomains,
+  type FtcMailOrderBusiness,
+} from "@/lib/ftcApi";
 import { getNtsBatchCompanyStatus, type NtsCompanyStatus } from "@/lib/ntsApi";
 import { getNpsBplcInfoDetailed } from "@/lib/npsApi";
 import { findDartCode } from "@/lib/dartMap";
 import { getKsicName } from "@/lib/ksicMap";
-import { syncRecentG2bBidsForExistingDb } from "@/lib/procurementApi";
+import {
+  syncRecentG2bBidsForExistingDb,
+  syncRecentG2bContractsForExistingDb,
+  type G2bContractSyncSummary,
+} from "@/lib/procurementApi";
 import { refreshRssFeedSnapshot } from "@/lib/seoFeeds";
 import { submitBizNosToIndexNow, submitUrlsToIndexNow } from "@/lib/indexNow";
 
-const SERVICE_KEY = process.env.DATA_PORTAL_SERVICE_KEY || "";
-const FTC_SERVICE_KEY = process.env.FTC_SERVICE_KEY || SERVICE_KEY;
+function getServiceKey(): string {
+  return (process.env.DATA_PORTAL_SERVICE_KEY || "").trim();
+}
+
+function getFtcServiceKey(): string {
+  return (process.env.FTC_SERVICE_KEY || getServiceKey()).trim();
+}
 
 const CURSOR_SETTING_KEY = "new_biz_discovery_cursor_v1";
 const LAST_RUN_SETTING_KEY = "new_biz_discovery_last_run_v1";
@@ -186,14 +203,19 @@ interface RawCorpCandidate {
   mainBank?: string | null;
   fscAvgSalary?: number | null;
   fscAvgTenure?: string | null;
+  fscEmployees?: number | null;
+  listingDate?: string | null;
+  ftcChangeHistory?: string | null;
+  ftcModifiedDate?: string | null;
 }
 
 async function fetchCorpPageCandidates(
   pageNo: number
 ): Promise<{ totalCount: number; candidates: RawCorpCandidate[] }> {
-  if (!SERVICE_KEY) return { totalCount: 0, candidates: [] };
+  const serviceKey = getServiceKey();
+  if (!serviceKey) return { totalCount: 0, candidates: [] };
   const encodedQuery = encodeURIComponent("주식회사");
-  const url = `https://apis.data.go.kr/1160100/service/GetCorpBasicInfoService_V2/getCorpOutline_V2?serviceKey=${SERVICE_KEY}&pageNo=${pageNo}&numOfRows=50&resultType=json&corpNm=${encodedQuery}`;
+  const url = `https://apis.data.go.kr/1160100/service/GetCorpBasicInfoService_V2/getCorpOutline_V2?serviceKey=${serviceKey}&pageNo=${pageNo}&numOfRows=50&resultType=json&corpNm=${encodedQuery}`;
 
   const json = await fetchJsonWithTimeout(url, 6500);
   const body = json?.response?.body;
@@ -250,7 +272,7 @@ async function fetchCorpPageCandidates(
       zipCd: cleanStr(item.enpOzpno),
       stacMm: cleanStr(item.enpStacMm) ? `${cleanStr(item.enpStacMm)}월 결산` : "",
       mainBiz: cleanStr(item.enpMainBizNm),
-      basDt: cleanStr(item.basDt),
+      basDt: cleanStr(item.basDt || item.lastOpegDt || item.fssCorpChgDtm),
       lastOpegDt,
       kospiYn:
         (Boolean(cleanStr(item.enpXchgLstgDt)) && !cleanStr(item.enpXchgLstgAbolDt)) ||
@@ -293,20 +315,24 @@ interface RawFtcCandidate {
   goodsType: string;
   sellType: string;
   repEmail: string;
+  ftcChangeHistory: string;
+  ftcModifiedDate: string;
   isCorp: boolean;
 }
 
 async function fetchFtcTotalCount(): Promise<number> {
-  if (!FTC_SERVICE_KEY) return 0;
-  const url = `https://apis.data.go.kr/1130000/MllBsDtl_3Service/getMllBsInfoDetail_3?serviceKey=${FTC_SERVICE_KEY}&pageNo=1&numOfRows=1&resultType=json`;
+  const ftcKey = getFtcServiceKey();
+  if (!ftcKey) return 0;
+  const url = `https://apis.data.go.kr/1130000/MllBsDtl_3Service/getMllBsInfoDetail_3?serviceKey=${ftcKey}&pageNo=1&numOfRows=1&resultType=json`;
   const json = await fetchJsonWithTimeout(url, 5000);
   const total = Number(json?.totalCount ?? json?.response?.body?.totalCount ?? 0);
   return Number.isFinite(total) && total > 0 ? total : 0;
 }
 
 async function fetchFtcPageCandidates(pageNo: number): Promise<RawFtcCandidate[]> {
-  if (!FTC_SERVICE_KEY || pageNo < 1) return [];
-  const url = `https://apis.data.go.kr/1130000/MllBsDtl_3Service/getMllBsInfoDetail_3?serviceKey=${FTC_SERVICE_KEY}&pageNo=${pageNo}&numOfRows=50&resultType=json`;
+  const ftcKey = getFtcServiceKey();
+  if (!ftcKey || pageNo < 1) return [];
+  const url = `https://apis.data.go.kr/1130000/MllBsDtl_3Service/getMllBsInfoDetail_3?serviceKey=${ftcKey}&pageNo=${pageNo}&numOfRows=50&resultType=json`;
   const json = await fetchJsonWithTimeout(url, 6000);
   const rawItems = json?.items ?? json?.response?.body?.items?.item ?? json?.response?.body?.items;
   const list = Array.isArray(rawItems) ? rawItems : rawItems && typeof rawItems === "object" ? [rawItems] : [];
@@ -329,6 +355,11 @@ async function fetchFtcPageCandidates(pageNo: number): Promise<RawFtcCandidate[]
 
     const isCorp = cleanStr(item.corpYnNm) === "법인" || isCorporateBizNo(bNo);
     const rawEmail = cleanStr(item.rprsvEmladr);
+    const domains = parseFtcDomains(item.domnCn);
+    const goodsType =
+      decodeFtcGoodsType(item.ntslPrdlstCn) || decodeFtcGoodsType(item.trtmntPrdlstNm);
+    const sellType =
+      decodeFtcSellType(item.ntslMthdCn) || decodeFtcSellType(item.ntslMthdNm);
     dedup.set(bNo, {
       bNo,
       cmpNm,
@@ -337,12 +368,14 @@ async function fetchFtcPageCandidates(pageNo: number): Promise<RawFtcCandidate[]
       rcptDt: cleanStr(item.dclrDate),
       telNo: cleanStr(item.telno),
       zipCd: cleanStr(item.lctnRnOzip),
-      wbsitAddr: cleanStr(item.domnCn) || "-",
+      wbsitAddr: domains[0] || cleanStr(item.domnCn) || "-",
       mailOrderNo: cleanStr(item.prmmiMnno),
       declareOrg: cleanStr(item.dclrInstNm),
-      goodsType: cleanStr(item.trtmntPrdlstNm),
-      sellType: cleanStr(item.ntslMthdNm),
+      goodsType,
+      sellType,
       repEmail: rawEmail,
+      ftcChangeHistory: cleanStr(item.chgCn),
+      ftcModifiedDate: normalizeFtcModifiedDate(item.opnMdfcnDt),
       isCorp,
     });
   }
@@ -495,6 +528,10 @@ async function saveSingleCorpCandidate(
     mainBank: cand.mainBank ?? null,
     fscAvgSalary: cand.fscAvgSalary ?? null,
     fscAvgTenure: cand.fscAvgTenure ?? null,
+    fscEmployees: cand.fscEmployees ?? null,
+    listingDate: cand.listingDate ?? null,
+    ftcChangeHistory: cand.ftcChangeHistory ?? null,
+    ftcModifiedDate: cand.ftcModifiedDate ?? null,
     ntsLastSyncAt: now,
     npsLastSyncAt: npsResult.ok ? now : null,
   });
@@ -653,6 +690,10 @@ async function saveSingleFtcCandidate(
     mainBank: corpInfo?.mainBank ?? null,
     fscAvgSalary: corpInfo?.fscAvgSalary ?? null,
     fscAvgTenure: corpInfo?.fscAvgTenure ?? null,
+    fscEmployees: corpInfo?.fscEmployees ?? null,
+    listingDate: corpInfo?.listingDate ?? null,
+    ftcChangeHistory: cand.ftcChangeHistory || null,
+    ftcModifiedDate: cand.ftcModifiedDate || null,
     ntsLastSyncAt: now,
     npsLastSyncAt: cand.isCorp && npsResult.ok ? now : null,
   });
@@ -711,6 +752,7 @@ export interface DiscoverNewBusinessesReport {
   timedOutEarly: boolean;
   g2bMatchedBusinesses?: number;
   g2bUpsertedBids?: number;
+  g2bContractsSynced?: G2bContractSyncSummary | null;
   indexNowSubmittedCount: number;
   indexNowStatus: number | null;
   samples: Array<{
@@ -763,7 +805,7 @@ export async function discoverAndStoreNewBusinesses(
   // ---------------------------------------------------------------------------
   // Track A: 금융위 현역 주식회사 법인 신규 발굴
   // ---------------------------------------------------------------------------
-  if (corpLimit > 0 && SERVICE_KEY && !isOverBudget()) {
+  if (corpLimit > 0 && getServiceKey() && !isOverBudget()) {
     const maxCorpPagesToScan = 3;
     let totalCorpPages = 5050;
 
@@ -858,7 +900,7 @@ export async function discoverAndStoreNewBusinesses(
   // ---------------------------------------------------------------------------
   // Track B: 공정위 최신 정상영업 통신판매사업자 끝 페이지 역스캔
   // ---------------------------------------------------------------------------
-  if (ftcLimit > 0 && FTC_SERVICE_KEY && !isOverBudget()) {
+  if (ftcLimit > 0 && getFtcServiceKey() && !isOverBudget()) {
     const totalFtc = await fetchFtcTotalCount();
     if (totalFtc > 0) {
       const lastPage = Math.max(1, Math.ceil(totalFtc / 50));
@@ -971,15 +1013,42 @@ export async function discoverAndStoreNewBusinesses(
     ftcOffsetFromEnd: nextFtcOffset,
   });
 
-  // 잔여 시간이 10초 초과이면 최근 6일 조달청 나라장터 실낙찰 데이터를 기존 DB 보유 기업에 일괄 매칭·적재
+  // 잔여 시간이 10초 초과이면 최근 조달청 나라장터 실낙찰 + 공공계약 데이터를 병렬 일괄 매칭·적재
   let g2bMatchedBusinesses = 0;
   let g2bUpsertedBids = 0;
+  let g2bContractsSynced: G2bContractSyncSummary | null = null;
   const remainingTimeMs = timeBudgetMs - (Date.now() - startedMs);
   if (remainingTimeMs > 10_000) {
-    const g2bSummary = await withTimeout(syncRecentG2bBidsForExistingDb(), 8000, null);
+    const g2bInnerBudget = Math.min(8500, Math.max(4000, remainingTimeMs - 3000));
+    const contractsInnerBudget = Math.min(10_000, Math.max(4000, remainingTimeMs - 2000));
+    const [g2bSummary, contractsSummary] = await Promise.all([
+      withTimeout(
+        syncRecentG2bBidsForExistingDb({ timeBudgetMs: g2bInnerBudget }),
+        g2bInnerBudget + 1500,
+        null
+      ),
+      withTimeout(
+        syncRecentG2bContractsForExistingDb({
+          lookbackDays: 3,
+          maxPagesPerCategory: 2,
+          timeBudgetMs: contractsInnerBudget,
+        }).catch((err) => {
+          console.warn(
+            "[newBizDiscoverer] G2B contracts sync failed:",
+            err instanceof Error ? err.message : err
+          );
+          return null;
+        }),
+        contractsInnerBudget + 1500,
+        null
+      ),
+    ]);
     if (g2bSummary && g2bSummary.ok) {
       g2bMatchedBusinesses = g2bSummary.matchedBusinesses;
       g2bUpsertedBids = g2bSummary.upsertedBids;
+    }
+    if (contractsSummary) {
+      g2bContractsSynced = contractsSummary;
     }
   }
 
@@ -1019,6 +1088,7 @@ export async function discoverAndStoreNewBusinesses(
     timedOutEarly,
     g2bMatchedBusinesses,
     g2bUpsertedBids,
+    g2bContractsSynced,
     indexNowSubmittedCount,
     indexNowStatus,
     samples,
@@ -1055,6 +1125,7 @@ export async function ingestNewBusinessesFromBulkCheck(
   if (targets.length === 0) return 0;
 
   const insertedBNos: string[] = [];
+  const tier1BNosForIndexNow: string[] = [];
   for (const target of targets) {
     try {
       const [corpInfo, ftcInfo]: [CorpBasicOutline | null, FtcMailOrderBusiness | null] =
@@ -1098,9 +1169,21 @@ export async function ingestNewBusinessesFromBulkCheck(
           mainBank: corpInfo.mainBank ?? null,
           fscAvgSalary: corpInfo.fscAvgSalary ?? null,
           fscAvgTenure: corpInfo.fscAvgTenure ?? null,
+          fscEmployees: corpInfo.fscEmployees ?? null,
+          listingDate: corpInfo.listingDate ?? null,
+          ftcChangeHistory: cleanStr(ftcInfo?.changeHistory) || null,
+          ftcModifiedDate: cleanStr(ftcInfo?.modifiedDate) || null,
         };
-        await saveSingleCorpCandidate(rawCorp, target.nts);
+        const saved = await saveSingleCorpCandidate(rawCorp, target.nts);
         insertedBNos.push(target.bNo);
+        if (saved.isTier1) {
+          tier1BNosForIndexNow.push(target.bNo);
+        }
+        try {
+          revalidatePath(`/biz/${target.bNo}`);
+        } catch {
+          // 비요청(스크립트/CLI) 컨텍스트에서는 안전하게 무시
+        }
       } else if (ftcInfo && cleanStr(ftcInfo.cmpNm)) {
         const rawFtc: RawFtcCandidate = {
           bNo: target.bNo,
@@ -1113,13 +1196,23 @@ export async function ingestNewBusinessesFromBulkCheck(
           wbsitAddr: cleanStr(ftcInfo.wbsitAddr) || "-",
           mailOrderNo: cleanStr(ftcInfo.mailOrderNo),
           declareOrg: cleanStr(ftcInfo.declareOrg),
-          goodsType: cleanStr(ftcInfo.goodsType),
-          sellType: cleanStr(ftcInfo.sellType),
+          goodsType: decodeFtcGoodsType(ftcInfo.goodsType),
+          sellType: decodeFtcSellType(ftcInfo.sellType),
           repEmail: cleanStr(ftcInfo.repEmail),
+          ftcChangeHistory: cleanStr(ftcInfo.changeHistory),
+          ftcModifiedDate: cleanStr(ftcInfo.modifiedDate),
           isCorp: isCorporateBizNo(target.bNo),
         };
-        await saveSingleFtcCandidate(rawFtc, target.nts);
+        const saved = await saveSingleFtcCandidate(rawFtc, target.nts);
         insertedBNos.push(target.bNo);
+        if (saved.isTier1) {
+          tier1BNosForIndexNow.push(target.bNo);
+        }
+        try {
+          revalidatePath(`/biz/${target.bNo}`);
+        } catch {
+          // 비요청(스크립트/CLI) 컨텍스트에서는 안전하게 무시
+        }
       }
 
       await sleep(150);
@@ -1128,8 +1221,8 @@ export async function ingestNewBusinessesFromBulkCheck(
     }
   }
 
-  if (insertedBNos.length > 0) {
-    await submitBizNosToIndexNow(insertedBNos, {
+  if (tier1BNosForIndexNow.length > 0) {
+    await submitBizNosToIndexNow(tier1BNosForIndexNow, {
       source: "bulk_check_ingest",
       timeoutMs: 4000,
     });

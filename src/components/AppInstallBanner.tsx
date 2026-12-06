@@ -61,6 +61,11 @@ function isIOSDevice(): boolean {
   return isIPhoneIPad || isIPadOS;
 }
 
+function isAndroidDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /Android/i.test(navigator.userAgent || "");
+}
+
 export default function AppInstallBanner() {
   const pathname = usePathname() || "";
   const [visible, setVisible] = useState(false);
@@ -87,7 +92,7 @@ export default function AppInstallBanner() {
       return;
     }
 
-    // 2. iOS 기기 체크 (아이폰 앱 출시 전까지는 미노출, 출시 후 IOS_STORE_URL로 자동 분기)
+    // 2. 모바일 전용 기기 체크 (Android 모바일 브라우저 + 추후 iOS 출시 시 iOS만 노출, 데스크톱 PC에서는 절대 미노출)
     if (isIOSDevice()) {
       setIsIOS(true);
       if (!IOS_STORE_URL) {
@@ -95,9 +100,12 @@ export default function AppInstallBanner() {
         return;
       }
       setStoreUrl(IOS_STORE_URL);
-    } else {
+    } else if (isAndroidDevice()) {
       setIsIOS(false);
       setStoreUrl(PLAY_STORE_URL);
+    } else {
+      setVisible(false);
+      return;
     }
 
     // 3. 7일간 보지 않기 쿠키/스토리지 확인

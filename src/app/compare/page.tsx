@@ -43,6 +43,11 @@ function buildCompareHubJsonLd() {
         operatingSystem: "Web",
         isAccessibleForFree: true,
         inLanguage: "ko-KR",
+        offers: {
+          "@type": "Offer",
+          price: "0",
+          priceCurrency: "KRW",
+        },
         isPartOf: { "@id": WEBSITE_ID },
         publisher: { "@id": ORG_ID },
         description:

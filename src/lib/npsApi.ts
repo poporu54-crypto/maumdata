@@ -49,7 +49,7 @@ function normalizeCompanyName(name: string): string {
     .replace(/\(.*?\)/g, "")
     .replace(/（.*?）/g, "")
     .replace(/주식회사|\(주\)|（주）|㈜|유한회사|\(유\)|사단법인|\(사\)|재단법인/g, "")
-    .replace(/\s+/g, "")
+    .replace(/[-·.\s]+/g, "")
     .trim()
     .toLowerCase();
 }
@@ -58,8 +58,180 @@ function stripCorpSuffix(name: string): string {
   return String(name || "")
     .replace(/\(.*?\)/g, "")
     .replace(/（.*?）/g, "")
-    .replace(/주식회사|\(주\)|（주）|㈜|유한회사|\(유\)/g, "")
+    .replace(/주식회사|\(주\)|（주）|㈜|유한회사|\(유\)|사단법인|\(사\)|재단법인/g, "")
+    .replace(/\s+/g, " ")
     .trim();
+}
+
+const NPS_ENGLISH_WORD_MAP: Array<[RegExp, string]> = [
+  [/s-?oil/gi, "에쓰오일"],
+  [/e-?mart/gi, "이마트"],
+  [/kt&g/gi, "케이티앤지"],
+  [/naver/gi, "네이버"],
+  [/posco/gi, "포스코"],
+  [/kakao/gi, "카카오"],
+  [/coupang/gi, "쿠팡"],
+  [/hyundai/gi, "현대"],
+  [/samsung/gi, "삼성"],
+  [/lotte/gi, "롯데"],
+  [/hanwha/gi, "한화"],
+  [/doosan/gi, "두산"],
+  [/hyosung/gi, "효성"],
+  [/celltrion/gi, "셀트리온"],
+  [/krafton/gi, "크래프톤"],
+  [/netmarble/gi, "넷마블"],
+  [/ncsoft/gi, "엔씨소프트"],
+  [/nexon/gi, "넥슨"],
+  [/toss/gi, "토스"],
+  [/kia/gi, "기아"],
+  [/e&c/gi, "이앤씨"],
+  [/e&s/gi, "이앤에스"],
+  [/c&t/gi, "씨앤티"],
+  [/c&c/gi, "씨앤씨"],
+  [/f&f/gi, "에프앤에프"],
+  [/enm/gi, "이엔엠"],
+];
+
+const NPS_ENGLISH_ABBR_MAP: Array<[string, string]> = [
+  ["HMM", "에이치엠엠"],
+  ["KCC", "케이씨씨"],
+  ["BGF", "비지에프"],
+  ["SPC", "에스피씨"],
+  ["OCI", "오씨아이"],
+  ["BNK", "비엔케이"],
+  ["DGB", "디지비"],
+  ["IBK", "아이비케이"],
+  ["JYP", "제이와이피"],
+  ["CNS", "씨엔에스"],
+  ["SDS", "에스디에스"],
+  ["SDI", "에스디아이"],
+  ["SNT", "에스앤티"],
+  ["STX", "에스티엑스"],
+  ["SKC", "에스케이씨"],
+  ["SKI", "에스케이아이"],
+  ["SGC", "에스지씨"],
+  ["KDB", "케이디비"],
+  ["BYC", "비와이씨"],
+  ["SK", "에스케이"],
+  ["LG", "엘지"],
+  ["CJ", "씨제이"],
+  ["GS", "지에스"],
+  ["LS", "엘에스"],
+  ["HD", "에이치디"],
+  ["KT", "케이티"],
+  ["KB", "케이비"],
+  ["NH", "엔에이치"],
+  ["DB", "디비"],
+  ["DL", "디엘"],
+  ["LX", "엘엑스"],
+  ["KG", "케이지"],
+  ["HL", "에이치엘"],
+  ["JB", "제이비"],
+  ["SH", "에스에이치"],
+  ["LH", "엘에이치"],
+  ["SM", "에스엠"],
+  ["YG", "와이지"],
+  ["AJ", "에이제이"],
+  ["LF", "엘에프"],
+  ["SC", "에스씨"],
+  ["DX", "디엑스"],
+  ["IT", "아이티"],
+  ["AI", "에이아이"],
+];
+
+const KOREAN_LETTER_PRONUNCIATION: Record<string, string> = {
+  A: "에이",
+  B: "비",
+  C: "씨",
+  D: "디",
+  E: "이",
+  F: "에프",
+  G: "지",
+  H: "에이치",
+  I: "아이",
+  J: "제이",
+  K: "케이",
+  L: "엘",
+  M: "엠",
+  N: "엔",
+  O: "오",
+  P: "피",
+  Q: "큐",
+  R: "알",
+  S: "에스",
+  T: "티",
+  U: "유",
+  V: "브이",
+  W: "더블유",
+  X: "엑스",
+  Y: "와이",
+  Z: "제트",
+  "&": "앤",
+};
+
+function transliterateEnglishToKoreanNps(cleanedName: string): string {
+  if (!cleanedName || !/[A-Za-z]/.test(cleanedName)) return cleanedName;
+
+  let out = cleanedName;
+
+  // 1) 주요 영문 브랜드명·단어 치환 (대소문자 무시, 영문자 경계 보호)
+  for (const [pattern, korean] of NPS_ENGLISH_WORD_MAP) {
+    out = out.replace(
+      new RegExp(`(?<![A-Za-z])(?:${pattern.source})(?![A-Za-z])`, "gi"),
+      korean
+    );
+  }
+
+  // 2) 주요 대기업·금융·그룹 영문 약어 접두/토큰 치환 (대소문자 무시, 영문자 경계 보호)
+  for (const [abbr, korean] of NPS_ENGLISH_ABBR_MAP) {
+    const escaped = abbr.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    out = out.replace(new RegExp(`(?<![A-Za-z])${escaped}(?![A-Za-z])`, "gi"), korean);
+  }
+
+  // 3) 잔여 2~4자 영문 대문자 이니셜 약어 일반 한글 음역 폴백 (예: KTB투자 -> 케이티비투자)
+  out = out.replace(/(?<![A-Za-z])[A-Z]{2,4}(?![A-Za-z])/g, (token) =>
+    token
+      .split("")
+      .map((ch) => KOREAN_LETTER_PRONUNCIATION[ch] || ch)
+      .join("")
+  );
+
+  // 국민연금 사업장명 표기 관례에 맞춰 음역된 접두사와 후속 한글 사이 공백 제거 (예: "SK 하이닉스" -> "에스케이하이닉스")
+  out = out.replace(/([가-힣])\s+(?=[가-힣])/g, "$1").trim();
+  return out;
+}
+
+/**
+ * 국민연금 사업장 검색용 결정론적 상호명 후보 리스트를 생성합니다.
+ * 1) 법인 수식어가 제거된 원본 핵심 상호명 (예: "SK하이닉스", "현대자동차", "쿠팡")
+ * 2) 영문 약어·브랜드의 한글 음역 상호명 (예: "에스케이하이닉스", "네이버", "엘지전자", "포스코홀딩스")
+ */
+export function buildNpsSearchNameCandidates(companyName: string): string[] {
+  const origTrimmed = String(companyName || "").trim();
+  if (!origTrimmed) return [];
+
+  const coreName = stripCorpSuffix(origTrimmed) || origTrimmed;
+  const candidates: string[] = [];
+  const seen = new Set<string>();
+
+  const pushUnique = (val: string) => {
+    const trimmed = val.trim();
+    if (!trimmed) return;
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      candidates.push(trimmed);
+    }
+  };
+
+  pushUnique(coreName);
+
+  const transliterated = transliterateEnglishToKoreanNps(coreName);
+  if (transliterated && transliterated.toLowerCase() !== coreName.toLowerCase()) {
+    pushUnique(transliterated);
+  }
+
+  return candidates;
 }
 
 function computeNameSimilarity(wkplNm: string, targetCleanName: string): number {
@@ -88,6 +260,16 @@ function computeNameSimilarity(wkplNm: string, targetCleanName: string): number 
   return 0;
 }
 
+function computeBestNameSimilarity(wkplNm: string, targetCleanNames: string[]): number {
+  let best = 0;
+  for (const target of targetCleanNames) {
+    const score = computeNameSimilarity(wkplNm, target);
+    if (score > best) best = score;
+    if (best >= 3) break;
+  }
+  return best;
+}
+
 function isActiveWorkplace(item: any): boolean {
   const stcd = String(item?.wkplJnngStcd ?? "").trim();
   return stcd === "" || stcd === "1";
@@ -100,7 +282,7 @@ function isActiveWorkplace(item: any): boolean {
 async function searchNpsBplcList(
   queryName: string | null,
   targetBNo6: string,
-  targetCleanName: string,
+  targetCleanNames: string[],
   limit = 100
 ): Promise<{ ok: boolean; items: any[] | null }> {
   let searchUrl = `${API_URL}?serviceKey=${SERVICE_KEY}&pageNo=1&numOfRows=${limit}&dataType=json&bzowrRgstNo=${targetBNo6}`;
@@ -142,12 +324,12 @@ async function searchNpsBplcList(
 
     if (matchedList.length === 0) return { ok: true, items: null };
 
-    // bzowrRgstNo 단독 조회(step c) 시 동일 앞 6자리 타 사업장 오매칭 방지를 위해 상호명 유사도 필터 적용
+    // bzowrRgstNo 단독 조회(step c) 시 동일 앞 6자리 타 사업장 오매칭 방지를 위해 원본 + 한글 음역 상호명 유사도 필터 적용
     if (!queryName) {
       const scored = matchedList
         .map((item: any) => ({
           item,
-          score: computeNameSimilarity(String(item.wkplNm || ""), targetCleanName),
+          score: computeBestNameSimilarity(String(item.wkplNm || ""), targetCleanNames),
         }))
         .filter((x) => x.score > 0);
 
@@ -173,8 +355,8 @@ async function searchNpsBplcList(
     // 상호명 유사도 최우선 -> 가장 짧은(본사에 가까운) 사업장명 -> 최신 연월(dataCrtYm) 우선
     candidatePool.sort((a: any, b: any) => {
       const simDiff =
-        computeNameSimilarity(String(b.wkplNm || ""), targetCleanName) -
-        computeNameSimilarity(String(a.wkplNm || ""), targetCleanName);
+        computeBestNameSimilarity(String(b.wkplNm || ""), targetCleanNames) -
+        computeBestNameSimilarity(String(a.wkplNm || ""), targetCleanNames);
       if (simDiff !== 0) return simDiff;
       const activeDiff = Number(isActiveWorkplace(b)) - Number(isActiveWorkplace(a));
       if (activeDiff !== 0) return activeDiff;
@@ -293,27 +475,31 @@ export async function getNpsBplcInfoDetailed(
   }
 
   const targetBNo6 = cleanBNo.substring(0, 6);
-  const cleanCompanyNm = stripCorpSuffix(origName);
-  const targetCleanName = normalizeCompanyName(origName);
+  const searchCandidates = buildNpsSearchNameCandidates(origName);
+  const targetCleanNames = Array.from(
+    new Set(
+      [...searchCandidates, origName]
+        .map((c) => normalizeCompanyName(c))
+        .filter(Boolean)
+    )
+  );
 
   let anyOk = false;
   let matchedMonthlyList: any[] | null = null;
 
-  // (a) bzowrRgstNo + origName 정밀 검색
-  const stepA = await searchNpsBplcList(origName, targetBNo6, targetCleanName, 100);
-  if (stepA.ok) anyOk = true;
-  matchedMonthlyList = stepA.items;
-
-  // (b) bzowrRgstNo + cleanCompanyNm 검색 (원본과 다를 때만)
-  if (!matchedMonthlyList && cleanCompanyNm && cleanCompanyNm !== origName) {
-    const stepB = await searchNpsBplcList(cleanCompanyNm, targetBNo6, targetCleanName, 100);
-    if (stepB.ok) anyOk = true;
-    matchedMonthlyList = stepB.items;
+  // (a)~(b) bzowrRgstNo + 핵심 상호명 및 영문->한글 음역 후보 순차 검색
+  for (const candidateName of searchCandidates) {
+    const stepRes = await searchNpsBplcList(candidateName, targetBNo6, targetCleanNames, 100);
+    if (stepRes.ok) anyOk = true;
+    if (stepRes.items && stepRes.items.length > 0) {
+      matchedMonthlyList = stepRes.items;
+      break;
+    }
   }
 
-  // (c) bzowrRgstNo 단독 조회 + 상호명 유사도 필터링
+  // (c) bzowrRgstNo 단독 조회 + 원본·음역 상호명 유사도 엄격 필터링
   if (!matchedMonthlyList) {
-    const stepC = await searchNpsBplcList(null, targetBNo6, targetCleanName, 100);
+    const stepC = await searchNpsBplcList(null, targetBNo6, targetCleanNames, 100);
     if (stepC.ok) anyOk = true;
     matchedMonthlyList = stepC.items;
   }

@@ -46,13 +46,8 @@ export async function generateMetadata({ params }: HubPageProps): Promise<Metada
   const { kind, slug } = await params;
   const detail = await getDirectoryHubDetail(kind, slug);
 
-  if (!detail) {
-    return buildPageMetadata({
-      title: "기업 디렉토리를 찾을 수 없습니다",
-      description: "요청하신 기업 랭킹 또는 디렉토리 페이지를 찾을 수 없습니다.",
-      path: `/directory/${encodeURIComponent(kind)}/${encodeURIComponent(slug)}`,
-      robots: { index: false, follow: false },
-    });
+  if (!detail || detail.companies.length === 0) {
+    notFound();
   }
 
   const canonicalPath = `/directory/${detail.kind}/${detail.slug}`;
@@ -190,11 +185,10 @@ export default async function DirectoryHubDetailPage({ params }: HubPageProps) {
             )}
             {(detail.stats.kospiCount > 0 || detail.stats.kosdaqCount > 0) && (
               <span
+                className="badge-kosdaq"
                 style={{
                   fontSize: "0.75rem",
                   fontWeight: 700,
-                  color: "#059669",
-                  backgroundColor: "rgba(16, 185, 129, 0.1)",
                   padding: "4px 10px",
                   borderRadius: "999px",
                 }}

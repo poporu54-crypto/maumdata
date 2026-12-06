@@ -9,6 +9,11 @@ import { getFtcMailOrderInfo } from "@/lib/ftcApi";
 import { syncRecentBidsByCompany } from "@/lib/procurementApi";
 import { syncPatentsByCompany } from "@/lib/patentApi";
 import { syncDisclosuresByCompany } from "@/lib/dartApi";
+import {
+  getBusinessDartProfile,
+  syncBusinessDartProfile,
+  syncDartFinancialsForBiz,
+} from "@/lib/dartGoldmine";
 import { 
   getBusinessByBNo, 
   isInvalidBusiness, 
@@ -111,6 +116,20 @@ export interface BusinessData {
   rbfTaxType?: string | null;
   taxTypeChangeDt?: string | null;
   ntsCloseDate?: string | null;
+  fscEmployees?: number | null;
+  listingDate?: string | null;
+  stockCode?: string | null;
+  totalPatentCount?: number | null;
+  ftcChangeHistory?: string | null;
+  ftcModifiedDate?: string | null;
+  isinCode?: string | null;
+  marketCap?: number | null;
+  stockPrice?: number | null;
+  stockPriceChange?: number | null;
+  stockPriceChangeRate?: number | null;
+  stockTradeVolume?: number | null;
+  stockListedShares?: number | null;
+  stockPriceDate?: string | null;
 }
 
 const BOT_OR_PREVIEW_UA_REGEX =
@@ -145,13 +164,116 @@ export async function isPrefetchRequest(): Promise<boolean> {
 
 export const isBotOrPrefetchRequest = isPrefetchRequest;
 
+function parsePositiveFinite(val: unknown): number | null {
+  if (val === null || val === undefined || val === "") return null;
+  const num = Number(val);
+  return Number.isFinite(num) && num > 0 ? num : null;
+}
+
+function parseSignedFinite(val: unknown): number | null {
+  if (val === null || val === undefined || val === "") return null;
+  const num = Number(val);
+  return Number.isFinite(num) ? num : null;
+}
+
 // 로컬 Neon DB에서 사업자 번호로 기업 조회
 export async function getLocalBusiness(bNo: string): Promise<BusinessData | null> {
   try {
     const found = await getBusinessByBNo(bNo);
     if (found) {
+      const f = found as any;
+      let fscEmployees: number | null = f.fscEmployees ?? f.fsc_employees ?? null;
+      let listingDate: string | null = f.listingDate ?? f.listing_date ?? null;
+      let stockCode: string | null = f.stockCode ?? f.stock_code ?? null;
+      let totalPatentCount: number | null = f.totalPatentCount ?? f.total_patent_count ?? null;
+      let ftcChangeHistory: string | null = f.ftcChangeHistory ?? f.ftc_change_history ?? null;
+      let ftcModifiedDate: string | null = f.ftcModifiedDate ?? f.ftc_modified_date ?? null;
+      let isinCode: string | null = f.isinCode ?? f.isin_code ?? null;
+      let marketCap: number | null = parsePositiveFinite(f.marketCap ?? f.market_cap);
+      let stockPrice: number | null = parsePositiveFinite(f.stockPrice ?? f.stock_price);
+      let stockPriceChange: number | null = parseSignedFinite(
+        f.stockPriceChange ?? f.stock_price_change
+      );
+      let stockPriceChangeRate: number | null = parseSignedFinite(
+        f.stockPriceChangeRate ?? f.stock_price_change_rate
+      );
+      let stockTradeVolume: number | null = parsePositiveFinite(
+        f.stockTradeVolume ?? f.stock_trade_volume
+      );
+      let stockListedShares: number | null = parsePositiveFinite(
+        f.stockListedShares ?? f.stock_listed_shares
+      );
+      let stockPriceDate: string | null = f.stockPriceDate ?? f.stock_price_date ?? null;
+
+      const needsLegacyExtraLookup = !("fscEmployees" in f) && !("stockCode" in f);
+      const needsStockLookup =
+        !("marketCap" in f) &&
+        !("market_cap" in f) &&
+        !("stockPrice" in f) &&
+        !("stock_price" in f);
+
+      // db.ts getBusinessByBNo가 신규 확장/시세 컬럼을 아직 매핑하지 않은 경우에만 단건 PK 보조 조회 수행
+      if (needsLegacyExtraLookup || needsStockLookup) {
+        try {
+          const clean = String(bNo || "").replace(/[^0-9]/g, "");
+          if (clean.length === 10) {
+            const extraRes = await query(
+              `SELECT fsc_employees, listing_date, stock_code, total_patent_count, ftc_change_history, ftc_modified_date,
+                      isin_code, market_cap, stock_price, stock_price_change, stock_price_change_rate,
+                      stock_trade_volume, stock_listed_shares, stock_price_date
+               FROM businesses
+               WHERE b_no = $1
+               LIMIT 1`,
+              [clean]
+            );
+            const ex = extraRes.rows[0];
+            if (ex) {
+              if (needsLegacyExtraLookup) {
+                fscEmployees = ex.fsc_employees != null ? Number(ex.fsc_employees) : null;
+                listingDate = ex.listing_date || null;
+                stockCode = ex.stock_code || null;
+                totalPatentCount = ex.total_patent_count != null ? Number(ex.total_patent_count) : null;
+                ftcChangeHistory = ex.ftc_change_history || null;
+                ftcModifiedDate = ex.ftc_modified_date || null;
+              } else if (!stockCode && ex.stock_code) {
+                stockCode = ex.stock_code;
+              }
+              if (needsStockLookup) {
+                isinCode = ex.isin_code || null;
+                marketCap = parsePositiveFinite(ex.market_cap);
+                stockPrice = parsePositiveFinite(ex.stock_price);
+                stockPriceChange = parseSignedFinite(ex.stock_price_change);
+                stockPriceChangeRate = parseSignedFinite(ex.stock_price_change_rate);
+                stockTradeVolume = parsePositiveFinite(ex.stock_trade_volume);
+                stockListedShares = parsePositiveFinite(ex.stock_listed_shares);
+                stockPriceDate = ex.stock_price_date || null;
+              }
+            }
+          }
+        } catch (extraErr) {
+          console.warn("[getLocalBusiness] Extra/stock columns PK lookup skipped:", extraErr);
+        }
+      }
+
       return {
         ...found,
+        fscEmployees: fscEmployees && Number.isFinite(Number(fscEmployees)) && Number(fscEmployees) > 0 ? Number(fscEmployees) : null,
+        listingDate: listingDate || null,
+        stockCode: stockCode || null,
+        totalPatentCount:
+          totalPatentCount != null && Number.isFinite(Number(totalPatentCount)) && Number(totalPatentCount) > 0
+            ? Number(totalPatentCount)
+            : null,
+        ftcChangeHistory: ftcChangeHistory || null,
+        ftcModifiedDate: ftcModifiedDate || null,
+        isinCode: isinCode || null,
+        marketCap,
+        stockPrice,
+        stockPriceChange,
+        stockPriceChangeRate,
+        stockTradeVolume,
+        stockListedShares,
+        stockPriceDate: stockPriceDate || null,
         dataSource: "local",
       } as BusinessData;
     }
@@ -201,6 +323,7 @@ interface UnifiedBusinessResult {
 const healingInProgress = new Set<string>();
 const detailSyncInProgress = new Set<string>();
 const STALE_DETAIL_SYNC_DAYS = 60;
+const STALE_DART_PROFILE_DAYS = 30;
 
 function isStaleSync(lastSync: unknown, days = STALE_DETAIL_SYNC_DAYS): boolean {
   if (!lastSync) return true;
@@ -434,18 +557,75 @@ export async function triggerBackgroundBizMaintenance(bNo: string): Promise<bool
   const patentsLastSync = localBiz.patentsLastSyncAt ?? (localBiz as any).patents_last_sync_at;
   const bidsLastSync = localBiz.bidsLastSyncAt ?? (localBiz as any).bids_last_sync_at;
 
-  let stockCode = "";
-  const listingStatus = localBiz.listing_status || "";
-  const stockMatch = listingStatus.match(/\((\d{6})\)/);
-  if (stockMatch) {
-    stockCode = stockMatch[1];
+  let stockCode = localBiz.stockCode || "";
+  if (!/^\d{6}$/.test(stockCode)) {
+    const listingStatus = localBiz.listing_status || "";
+    const stockMatch = listingStatus.match(/\((\d{6})\)/);
+    if (stockMatch) {
+      stockCode = stockMatch[1];
+    }
   }
 
   const cleanCorpNo = (localBiz.corp_no || "").replace(/[^0-9]/g, "");
   const cleanCrno = (localBiz.crno || "").replace(/[^0-9]/g, "");
-  const hasCorpNo =
-    (cleanCorpNo.length === 13 && !/^0+$/.test(cleanCorpNo)) ||
-    (cleanCrno.length === 13 && !/^0+$/.test(cleanCrno));
+  const effectiveCrno =
+    cleanCrno.length === 13 && !/^0+$/.test(cleanCrno)
+      ? cleanCrno
+      : cleanCorpNo.length === 13 && !/^0+$/.test(cleanCorpNo)
+        ? cleanCorpNo
+        : null;
+  const hasCorpNo = Boolean(effectiveCrno);
+
+  const runDartProfileMaintenance = async (targetDartCode: string) => {
+    const profileKey = `dart-profile:${cleanBNo}`;
+    if (!/^\d{8}$/.test(targetDartCode) || detailSyncInProgress.has(profileKey)) return;
+    detailSyncInProgress.add(profileKey);
+    try {
+      const existingProfile = await getBusinessDartProfile(cleanBNo);
+      if (!existingProfile || isStaleSync(existingProfile.syncedAt, STALE_DART_PROFILE_DAYS)) {
+        console.log(
+          `[Background Maintenance] Syncing DART goldmine profile for ${localBiz.b_nm} (${cleanBNo}) with code ${targetDartCode}`
+        );
+        const syncedProfile = await syncBusinessDartProfile({
+          bNo: cleanBNo,
+          dartCode: targetDartCode,
+          crno: effectiveCrno,
+        });
+        if (syncedProfile) {
+          anyUpdated = true;
+        }
+      }
+    } catch (err) {
+      console.error("[Background Maintenance - DART Profile Sync Failed]", err);
+    } finally {
+      detailSyncInProgress.delete(profileKey);
+    }
+  };
+
+  const runDartFinancialsMaintenance = async (targetDartCode: string) => {
+    const finKey = `dart-fin:${cleanBNo}`;
+    if (
+      !/^\d{8}$/.test(targetDartCode) ||
+      (localBiz.history && localBiz.history.length > 0) ||
+      detailSyncInProgress.has(finKey)
+    ) {
+      return;
+    }
+    detailSyncInProgress.add(finKey);
+    try {
+      console.log(
+        `[Background Maintenance] Syncing DART financials (0-row FSC fallback) for ${localBiz.b_nm} (${cleanBNo})`
+      );
+      const syncedYears = await syncDartFinancialsForBiz(cleanBNo, targetDartCode);
+      if (syncedYears > 0) {
+        anyUpdated = true;
+      }
+    } catch (err) {
+      console.error("[Background Maintenance - DART Financials Sync Failed]", err);
+    } finally {
+      detailSyncInProgress.delete(finKey);
+    }
+  };
 
   const needsDartSync = isStaleSync(dartLastSync, STALE_DETAIL_SYNC_DAYS);
   const dartSyncKey = `dart:${cleanBNo}`;
@@ -473,6 +653,10 @@ export async function triggerBackgroundBizMaintenance(bNo: string): Promise<bool
               await query("UPDATE businesses SET dart_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1", [cleanBNo]);
               anyUpdated = true;
             }
+            await Promise.allSettled([
+              runDartProfileMaintenance(resolvedDartCode),
+              runDartFinancialsMaintenance(resolvedDartCode),
+            ]);
           } else {
             await query("UPDATE businesses SET dart_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1", [cleanBNo]);
           }
@@ -495,6 +679,12 @@ export async function triggerBackgroundBizMaintenance(bNo: string): Promise<bool
         }
       })()
     );
+  } else if (hasValidCompanyName && /^\d{8}$/.test(dartCode)) {
+    // 공시 타임스탬프가 최신이더라도 DART 사업보고서 정밀 프로필(30일 주기) 또는 0건 재무 보강 점검
+    tasks.push(runDartProfileMaintenance(dartCode));
+    if (!localBiz.history || localBiz.history.length === 0) {
+      tasks.push(runDartFinancialsMaintenance(dartCode));
+    }
   }
 
   const bidsSyncKey = `bids:${cleanBNo}`;
@@ -731,6 +921,20 @@ export async function syncAndCacheBusinessData(
       rbfTaxType: resolvedRbfTaxType,
       taxTypeChangeDt: resolvedTaxTypeChangeDt,
       ntsCloseDate: resolvedNtsCloseDate,
+      fscEmployees: (basicInfo as any).fscEmployees ?? (localBizVal as any)?.fscEmployees ?? null,
+      listingDate: (basicInfo as any).listingDate ?? (localBizVal as any)?.listingDate ?? null,
+      stockCode: (basicInfo as any).stockCode ?? (localBizVal as any)?.stockCode ?? null,
+      totalPatentCount: (localBizVal as any)?.totalPatentCount ?? null,
+      ftcChangeHistory: (ftcInfo as any)?.changeHistory ?? (localBizVal as any)?.ftcChangeHistory ?? null,
+      ftcModifiedDate: (ftcInfo as any)?.modifiedDate ?? (localBizVal as any)?.ftcModifiedDate ?? null,
+      isinCode: (localBizVal as any)?.isinCode ?? (localBizVal as any)?.isin_code ?? null,
+      marketCap: parsePositiveFinite((localBizVal as any)?.marketCap ?? (localBizVal as any)?.market_cap),
+      stockPrice: parsePositiveFinite((localBizVal as any)?.stockPrice ?? (localBizVal as any)?.stock_price),
+      stockPriceChange: parseSignedFinite((localBizVal as any)?.stockPriceChange ?? (localBizVal as any)?.stock_price_change),
+      stockPriceChangeRate: parseSignedFinite((localBizVal as any)?.stockPriceChangeRate ?? (localBizVal as any)?.stock_price_change_rate),
+      stockTradeVolume: parsePositiveFinite((localBizVal as any)?.stockTradeVolume ?? (localBizVal as any)?.stock_trade_volume),
+      stockListedShares: parsePositiveFinite((localBizVal as any)?.stockListedShares ?? (localBizVal as any)?.stock_listed_shares),
+      stockPriceDate: (localBizVal as any)?.stockPriceDate ?? (localBizVal as any)?.stock_price_date ?? null,
     };
 
     if (npsInfo && npsInfo.npsSbscrbNmps > 0) {
@@ -798,6 +1002,8 @@ export async function syncAndCacheBusinessData(
       rbfTaxType: resolvedRbfTaxType,
       taxTypeChangeDt: resolvedTaxTypeChangeDt,
       ntsCloseDate: resolvedNtsCloseDate,
+      ftcChangeHistory: (ftcInfo as any)?.changeHistory ?? (localBizVal as any)?.ftcChangeHistory ?? null,
+      ftcModifiedDate: (ftcInfo as any)?.modifiedDate ?? (localBizVal as any)?.ftcModifiedDate ?? null,
     };
     
     if (npsInfo && npsInfo.npsSbscrbNmps > 0) {
@@ -922,13 +1128,25 @@ export async function syncAndCacheBusinessData(
           )
           .catch((err) => console.error("[Initial patents sync error]", err)),
         dartCode
-          ? syncDisclosuresByCompany(cleanBNo, dartCode)
-              .then((synced) =>
-                synced
-                  ? query("UPDATE businesses SET dart_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1", [cleanBNo])
-                  : undefined
-              )
-              .catch((err) => console.error("[Initial DART sync error]", err))
+          ? Promise.allSettled([
+              syncDisclosuresByCompany(cleanBNo, dartCode)
+                .then((synced) =>
+                  synced
+                    ? query("UPDATE businesses SET dart_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1", [cleanBNo])
+                    : undefined
+                )
+                .catch((err) => console.error("[Initial DART sync error]", err)),
+              syncBusinessDartProfile({
+                bNo: cleanBNo,
+                dartCode,
+                crno: business.crno || business.corp_no || null,
+              }).catch((err) => console.error("[Initial DART profile sync error]", err)),
+              !business.history || business.history.length === 0
+                ? syncDartFinancialsForBiz(cleanBNo, dartCode).catch((err) =>
+                    console.error("[Initial DART financials sync error]", err)
+                  )
+                : Promise.resolve(),
+            ])
           : Promise.resolve(),
       ]);
     });

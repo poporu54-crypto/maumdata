@@ -108,6 +108,35 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
   const [completed, setCompleted] = useState(false);
   const [partyBSignature, setPartyBSignature] = useState<string | null>(null);
 
+  const pinStorageKey = `maumdata_sign_pin_${token}`;
+
+  const savePinToSession = (pin: string) => {
+    if (typeof window === "undefined" || !pin) return;
+    try {
+      window.sessionStorage.setItem(pinStorageKey, pin);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const readPinFromSession = (): string => {
+    if (typeof window === "undefined") return "";
+    try {
+      return (window.sessionStorage.getItem(pinStorageKey) || "").trim();
+    } catch {
+      return "";
+    }
+  };
+
+  const clearPinFromSession = () => {
+    if (typeof window === "undefined") return;
+    try {
+      window.sessionStorage.removeItem(pinStorageKey);
+    } catch {
+      // ignore
+    }
+  };
+
   const loadContract = async (pinValue = "") => {
     try {
       setLoading(true);
@@ -131,12 +160,18 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
       if (data.requiresPin) {
         setRequiresPin(true);
         setContract(data.contract);
-        if (data.pinError) setPinError(data.pinError);
+        if (data.pinError) {
+          setPinError(data.pinError);
+          clearPinFromSession();
+        }
         return;
       }
 
       setRequiresPin(false);
-      if (pinValue) setVerifiedPin(pinValue);
+      if (pinValue) {
+        setVerifiedPin(pinValue);
+        savePinToSession(pinValue);
+      }
       setContract(data.contract);
       setTemplateMeta(data.template || null);
       saveContractToLocal(data.contract.id, token);
@@ -155,6 +190,39 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
   // OAuth 복귀 시(HttpOnly 쿠키 또는 앱 단기 토큰) 자동 보관함 바인딩 지원
   useEffect(() => {
     const init = async () => {
+      const savedPin = readPinFromSession();
+
+      const bindUserAfterOAuth = async (user: ContractUser) => {
+        try {
+          const bindRes = await fetch(`/api/contracts/${token}`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(user.sessionToken
+                ? { Authorization: `Bearer ${user.sessionToken}` }
+                : {}),
+            },
+            body: JSON.stringify({
+              action: "bind_user",
+              ...(savedPin ? { pin: savedPin } : {}),
+            }),
+          });
+          if (bindRes.ok) {
+            setBoundToVault(true);
+            clearPinFromSession();
+            showAppToast(`${user.name}님의 영구 계약 보관함에 자동 연결되었습니다!`);
+          } else {
+            const bindErr = await bindRes.json().catch(() => ({}));
+            showAppToast(
+              bindErr?.error || "보관함 연결에 실패했습니다. 임시 비밀번호를 확인해 주세요.",
+              4000
+            );
+          }
+        } catch {
+          showAppToast("보관함 연결 중 네트워크 오류가 발생했습니다. 다시 시도해 주세요.", 4000);
+        }
+      };
+
       if (typeof window !== "undefined") {
         const searchParams = new URLSearchParams(window.location.search);
         const oauthLogin = searchParams.get("oauth_login");
@@ -168,21 +236,12 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
             if (chkRes.ok && chkData.authenticated && chkData.user?.id) {
               setLoggedInUser(chkData.user);
               setCurrentUser(chkData.user);
-              await fetch(`/api/contracts/${token}`, {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  ...(chkData.user.sessionToken
-                    ? { Authorization: `Bearer ${chkData.user.sessionToken}` }
-                    : {}),
-                },
-                body: JSON.stringify({ action: "bind_user" }),
-              }).catch(() => {});
-              setBoundToVault(true);
-              showAppToast(`${chkData.user.name}님의 영구 계약 보관함에 자동 연결되었습니다!`);
+              await bindUserAfterOAuth(chkData.user);
+            } else {
+              showAppToast("소셜 로그인 세션 확인에 실패했습니다. 다시 로그인해 주세요.", 3500);
             }
           } catch {
-            // ignore
+            showAppToast("소셜 로그인 확인 중 오류가 발생했습니다. 다시 시도해 주세요.", 3500);
           }
         } else if (oauthSession) {
           window.history.replaceState({}, "", window.location.pathname);
@@ -199,23 +258,16 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
             if (exRes.ok && exData.success && exData.user?.id) {
               setLoggedInUser(exData.user);
               setCurrentUser(exData.user);
-              await fetch(`/api/contracts/${token}`, {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  Authorization: `Bearer ${exData.user.sessionToken}`,
-                },
-                body: JSON.stringify({ action: "bind_user" }),
-              }).catch(() => {});
-              setBoundToVault(true);
-              showAppToast(`${exData.user.name}님의 영구 계약 보관함에 자동 연결되었습니다!`);
+              await bindUserAfterOAuth(exData.user);
+            } else {
+              showAppToast("소셜 로그인 인증이 만료되었습니다. 다시 로그인해 주세요.", 3500);
             }
           } catch {
-            // ignore
+            showAppToast("소셜 로그인 처리 중 오류가 발생했습니다. 다시 시도해 주세요.", 3500);
           }
         }
       }
-      await loadContract();
+      await loadContract(savedPin);
     };
     init();
   }, [token]);
@@ -253,7 +305,7 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
       setCompleted(true);
       const user = getLoggedInUser();
       if (user?.id) setBoundToVault(true);
-      saveContractToLocal(data.contractId || contract.id);
+      saveContractToLocal(data.contractId || contract.id, token);
       vibrateDevice(50);
       showAppToast("계약 체결이 완료되었으며 클라우드 보관소에 영구 저장되었습니다!");
     } catch (err: any) {
@@ -265,6 +317,7 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
 
   const handleBindToVault = async (user: ContractUser) => {
     try {
+      const effectivePin = verifiedPin || readPinFromSession();
       const res = await fetch(`/api/contracts/${token}`, {
         method: "POST",
         headers: {
@@ -273,16 +326,24 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
         },
         body: JSON.stringify({
           action: "bind_user",
-          pin: verifiedPin,
+          ...(effectivePin ? { pin: effectivePin } : {}),
         }),
       });
       if (res.ok) {
         setCurrentUser(user);
         setBoundToVault(true);
+        clearPinFromSession();
         showAppToast("내 영구 계약 보관함(/contracts)에 등록되었습니다!");
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        showAppToast(
+          errData?.error || "보관함 등록에 실패했습니다. 임시 비밀번호를 다시 확인해 주세요.",
+          4000
+        );
       }
     } catch (e) {
       console.error(e);
+      showAppToast("보관함 등록 중 네트워크 오류가 발생했습니다.", 3500);
     }
   };
 
@@ -496,7 +557,10 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
               {!currentUser && !boundToVault ? (
                 <button
-                  onClick={() => setIsAuthModalOpen(true)}
+                  onClick={() => {
+                    if (verifiedPin) savePinToSession(verifiedPin);
+                    setIsAuthModalOpen(true);
+                  }}
                   type="button"
                   style={{
                     padding: "9px 16px",

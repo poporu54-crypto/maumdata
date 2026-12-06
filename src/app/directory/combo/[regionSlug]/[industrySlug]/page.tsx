@@ -42,7 +42,7 @@ export async function generateMetadata({ params }: ComboPageProps): Promise<Meta
   const { regionSlug, industrySlug } = await params;
   const detail = await getRegionIndustryComboDetail(regionSlug, industrySlug);
 
-  if (!detail) {
+  if (!detail || detail.companies.length === 0) {
     notFound();
   }
 
@@ -141,7 +141,7 @@ export default async function DirectoryComboDetailPage({ params }: ComboPageProp
             alignItems: "center",
             gap: "6px",
             fontSize: "0.82rem",
-            color: "var(--color-text-desc)",
+            color: "var(--color-text-sub)",
             marginBottom: "18px",
           }}
         >
@@ -174,6 +174,7 @@ export default async function DirectoryComboDetailPage({ params }: ComboPageProp
           style={{
             padding: "28px 26px",
             border: "1px solid var(--color-border)",
+            backgroundColor: "var(--bg-color-card)",
             marginBottom: "20px",
           }}
         >
@@ -199,7 +200,7 @@ export default async function DirectoryComboDetailPage({ params }: ComboPageProp
               style={{
                 fontSize: "0.75rem",
                 fontWeight: 700,
-                color: "var(--color-text-sub)",
+                color: "var(--color-text-main)",
                 backgroundColor: "var(--bg-color-main)",
                 border: "1px solid var(--color-border)",
                 padding: "4px 10px",
@@ -211,11 +212,10 @@ export default async function DirectoryComboDetailPage({ params }: ComboPageProp
             </Link>
             {stats.listedCount > 0 && (
               <span
+                className="badge-kosdaq"
                 style={{
                   fontSize: "0.75rem",
                   fontWeight: 700,
-                  color: "#059669",
-                  backgroundColor: "rgba(16, 185, 129, 0.1)",
                   padding: "4px 10px",
                   borderRadius: "999px",
                 }}
@@ -263,7 +263,7 @@ export default async function DirectoryComboDetailPage({ params }: ComboPageProp
             }}
           >
             <div>
-              <div style={{ fontSize: "0.75rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
+              <div style={{ fontSize: "0.75rem", color: "var(--color-text-sub)", fontWeight: 700 }}>
                 검증 계속사업자 수
               </div>
               <div style={{ fontSize: "1.3rem", fontWeight: 850, color: "var(--color-text-main)", marginTop: "3px" }}>
@@ -272,7 +272,7 @@ export default async function DirectoryComboDetailPage({ params }: ComboPageProp
             </div>
 
             <div>
-              <div style={{ fontSize: "0.75rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
+              <div style={{ fontSize: "0.75rem", color: "var(--color-text-sub)", fontWeight: 700 }}>
                 평균 추정연봉 (5인+)
               </div>
               <div style={{ fontSize: "1.3rem", fontWeight: 850, color: "var(--color-primary)", marginTop: "3px" }}>
@@ -283,7 +283,7 @@ export default async function DirectoryComboDetailPage({ params }: ComboPageProp
             </div>
 
             <div>
-              <div style={{ fontSize: "0.75rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
+              <div style={{ fontSize: "0.75rem", color: "var(--color-text-sub)", fontWeight: 700 }}>
                 합산 고용 임직원
               </div>
               <div style={{ fontSize: "1.3rem", fontWeight: 850, color: "var(--color-text-main)", marginTop: "3px" }}>
@@ -294,14 +294,14 @@ export default async function DirectoryComboDetailPage({ params }: ComboPageProp
             </div>
 
             <div>
-              <div style={{ fontSize: "0.75rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
+              <div style={{ fontSize: "0.75rem", color: "var(--color-text-sub)", fontWeight: 700 }}>
                 상장사 수 (KOSPI·KOSDAQ)
               </div>
               <div style={{ fontSize: "1.3rem", fontWeight: 850, color: "var(--color-text-main)", marginTop: "3px" }}>
                 {stats.listedCount > 0 ? `${stats.listedCount.toLocaleString("ko-KR")}개사` : "0개사"}
               </div>
               {stats.topRevenueEok && stats.topRevenueEok > 0 && (
-                <div style={{ fontSize: "0.72rem", color: "var(--color-text-desc)", marginTop: "2px", fontWeight: 600 }}>
+                <div style={{ fontSize: "0.72rem", color: "var(--color-text-sub)", marginTop: "2px", fontWeight: 600 }}>
                   최고 매출 {formatEokToKorean(stats.topRevenueEok)}
                 </div>
               )}
@@ -325,7 +325,7 @@ export default async function DirectoryComboDetailPage({ params }: ComboPageProp
             backgroundColor: "var(--bg-color-card)",
             border: "1px solid var(--color-border)",
             fontSize: "0.79rem",
-            color: "var(--color-text-desc)",
+            color: "var(--color-text-sub)",
             lineHeight: 1.6,
           }}
         >
@@ -344,6 +344,7 @@ export default async function DirectoryComboDetailPage({ params }: ComboPageProp
               marginTop: "24px",
               padding: "24px",
               border: "1px solid var(--color-border)",
+              backgroundColor: "var(--bg-color-card)",
             }}
           >
             <div
@@ -384,7 +385,7 @@ export default async function DirectoryComboDetailPage({ params }: ComboPageProp
                     borderRadius: "999px",
                     border: "1px solid var(--color-border)",
                     backgroundColor: "var(--bg-color-main)",
-                    color: "var(--color-text-sub)",
+                    color: "var(--color-text-main)",
                     fontSize: "0.82rem",
                     fontWeight: 600,
                     textDecoration: "none",
@@ -396,7 +397,7 @@ export default async function DirectoryComboDetailPage({ params }: ComboPageProp
                   <span>
                     {item.industryEmoji} {item.industryName}
                   </span>
-                  <span style={{ fontSize: "0.73rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
+                  <span style={{ fontSize: "0.73rem", color: "var(--color-primary)", fontWeight: 800 }}>
                     {item.businessCount.toLocaleString("ko-KR")}
                   </span>
                 </Link>
@@ -414,6 +415,7 @@ export default async function DirectoryComboDetailPage({ params }: ComboPageProp
               marginTop: "16px",
               padding: "24px",
               border: "1px solid var(--color-border)",
+              backgroundColor: "var(--bg-color-card)",
             }}
           >
             <div
@@ -454,7 +456,7 @@ export default async function DirectoryComboDetailPage({ params }: ComboPageProp
                     borderRadius: "999px",
                     border: "1px solid var(--color-border)",
                     backgroundColor: "var(--bg-color-main)",
-                    color: "var(--color-text-sub)",
+                    color: "var(--color-text-main)",
                     fontSize: "0.82rem",
                     fontWeight: 600,
                     textDecoration: "none",
@@ -466,7 +468,7 @@ export default async function DirectoryComboDetailPage({ params }: ComboPageProp
                   <span>
                     {item.regionEmoji} {item.regionName}
                   </span>
-                  <span style={{ fontSize: "0.73rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
+                  <span style={{ fontSize: "0.73rem", color: "var(--color-primary)", fontWeight: 800 }}>
                     {item.businessCount.toLocaleString("ko-KR")}
                   </span>
                 </Link>

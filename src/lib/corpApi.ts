@@ -31,6 +31,8 @@ export interface CorpBasicOutline {
   mainBank?: string | null;     // 주거래은행 (enpMntrBnkNm)
   fscAvgSalary?: number | null; // 금융위 공시 1인 평균급여액 (원, enpPn1AvgSlryAmt)
   fscAvgTenure?: string | null; // 평균 근속연수 (empeAvgCnwkTermCtt)
+  fscEmployees?: number | null; // 금융위 공시 종업원수 (enpEmpeCnt)
+  listingDate?: string | null;  // 상장일자 (enpXchgLstgDt || enpKosdaqLstgDt || enpKrxLstgDt, YYYYMMDD)
 }
 
 export interface CorpFinanceDetail {
@@ -81,12 +83,24 @@ export function cleanFscTenure(raw: unknown): string | null {
   return cleaned;
 }
 
+export function cleanFscListingDate(raw: unknown): string | null {
+  const cleaned = cleanFscText(raw);
+  if (!cleaned) return null;
+  const digits = cleaned.replace(/[^0-9]/g, "");
+  if (digits.length >= 8) {
+    return digits.slice(0, 8);
+  }
+  return cleaned.slice(0, 20);
+}
+
 export function extractFscRichFields(item: any): {
   auditorName: string | null;
   auditOpinion: string | null;
   mainBank: string | null;
   fscAvgSalary: number | null;
   fscAvgTenure: string | null;
+  fscEmployees: number | null;
+  listingDate: string | null;
 } {
   return {
     auditorName: cleanFscText(item?.actnAudpnNm),
@@ -94,6 +108,11 @@ export function extractFscRichFields(item: any): {
     mainBank: cleanFscText(item?.enpMntrBnkNm),
     fscAvgSalary: parseFscPositiveInt(item?.enpPn1AvgSlryAmt),
     fscAvgTenure: cleanFscTenure(item?.empeAvgCnwkTermCtt),
+    fscEmployees: parseFscPositiveInt(item?.enpEmpeCnt),
+    listingDate:
+      cleanFscListingDate(item?.enpXchgLstgDt) ||
+      cleanFscListingDate(item?.enpKosdaqLstgDt) ||
+      cleanFscListingDate(item?.enpKrxLstgDt),
   };
 }
 
@@ -207,6 +226,8 @@ export async function getCorpBasicOutline(bizrNo: string, crno?: string): Promis
         if (!richFields.mainBank && extra.mainBank) richFields.mainBank = extra.mainBank;
         if (!richFields.fscAvgSalary && extra.fscAvgSalary) richFields.fscAvgSalary = extra.fscAvgSalary;
         if (!richFields.fscAvgTenure && extra.fscAvgTenure) richFields.fscAvgTenure = extra.fscAvgTenure;
+        if (!richFields.fscEmployees && extra.fscEmployees) richFields.fscEmployees = extra.fscEmployees;
+        if (!richFields.listingDate && extra.listingDate) richFields.listingDate = extra.listingDate;
       }
       return {
         crno: validCrno,
@@ -220,7 +241,7 @@ export async function getCorpBasicOutline(bizrNo: string, crno?: string): Promis
         enpEntprScaleNm: item.smenpYn === "Y" ? "중소기업" : "일반기업",
         fssCorpUnqNo,
         sicCd,
-        basDt: item.basDt || "",
+        basDt: item.basDt || item.lastOpegDt || item.fssCorpChgDtm || "",
         enpDivNm: item.corpDcdNm || item.enpDivNm || "",
         enpHpaddr: item.enpHmpgUrl || "",
         enpTlno: item.enpTlno || "",
@@ -243,7 +264,7 @@ export async function getCorpBasicOutline(bizrNo: string, crno?: string): Promis
 }
 
 /**
- * 2. 금융위원회 기업 재무정보 API를 조회하여 최근 3개년의 상세 재무 내역(자산, 부채, 자본, 매출, 영업이익, 당기순이익)을 반환합니다.
+ * 2. 금융위원회 기업 재무정보 API를 조회하여 최근 최대 10개년의 상세 재무 내역(자산, 부채, 자본, 매출, 영업이익, 당기순이익)을 반환합니다.
  */
 export async function getCorpFinanceInfo(crno: string): Promise<CorpFinanceDetail[]> {
   const cleanCrno = crno.replace(/[^0-9]/g, "");
@@ -294,14 +315,24 @@ export async function getCorpFinanceInfo(crno: string): Promise<CorpFinanceDetai
     const yearMap = new Map<number, any>();
 
     itemList.forEach((item: any) => {
-      const year = parseInt(item.bizYear || item.bsnsYear);
+      const year = parseInt(item.bizYear || item.bsnsYear, 10);
       if (!year) return;
 
-      const code = item.fnclDcd || ""; // 110: 연결요약재무제표, 120: 요약재무제표
+      const code = String(item.fnclDcd || "").trim(); // 110: 연결요약재무제표, 120: 요약재무제표
       const existing = yearMap.get(year);
+      const existingCode = existing ? String(existing.fnclDcd || "").trim() : "";
 
       // 연결요약재무제표(110)를 최우선적으로 가져오고, 없으면 일반요약재무제표(120) 사용
-      if (existing && existing.fnclDcd === "110" && code !== "110") {
+      if (existing && existingCode === "110" && code !== "110") {
+        return;
+      }
+      // 동일 구분 코드에서 유효 매출 행을 0원 행으로 덮어쓰는 경우 방어
+      if (
+        existing &&
+        existingCode === code &&
+        parseFloat(existing.enpSaleAmt || "0") > 0 &&
+        parseFloat(item.enpSaleAmt || "0") <= 0
+      ) {
         return;
       }
 
@@ -332,11 +363,10 @@ export async function getCorpFinanceInfo(crno: string): Promise<CorpFinanceDetai
       });
     });
 
-    // 과거 연도 순 정렬
+    // 과거 연도 순 정렬 후 최근 최대 10개년 데이터 반환
     history.sort((a, b) => a.year - b.year);
 
-    // 최근 3개년 데이터만 반환
-    return history.slice(-3);
+    return history.slice(-10);
   } catch (error) {
     console.error("Failed to fetch corp finance info:", error);
     return [];
@@ -429,7 +459,7 @@ export async function searchCorpOutline(corpNm: string): Promise<CorpBasicOutlin
           enpEntprScaleNm: item.smenpYn === "Y" ? "중소기업" : "일반기업",
           fssCorpUnqNo,
           sicCd,
-          basDt: item.basDt || "",
+          basDt: item.basDt || item.lastOpegDt || item.fssCorpChgDtm || "",
           enpDivNm: item.corpDcdNm || item.enpDivNm || "",
           enpHpaddr: item.enpHmpgUrl || "",
           enpTlno: item.enpTlno || "",

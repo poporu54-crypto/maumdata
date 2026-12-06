@@ -1,5 +1,6 @@
 import { NextResponse, NextRequest } from "next/server";
-import { getUnifiedBusinessData } from "@/app/biz/[b_no]/utils/dataLoader";
+import { revalidatePath } from "next/cache";
+import { getUnifiedBusinessData, syncAndCacheBusinessData } from "@/app/biz/[b_no]/utils/dataLoader";
 import { getRecentBidsByCompany } from "@/lib/procurementApi";
 import { getPatentsByCompany } from "@/lib/patentApi";
 import { validateBizrNo } from "@/lib/bizValidation";
@@ -34,7 +35,36 @@ export async function GET(
   }
 
   try {
-    const { apiStatus, business, isInvalid, isNew } = await getUnifiedBusinessData(bNo, { skipViewRecord: true });
+    let { apiStatus, business, isInvalid, isNew } = await getUnifiedBusinessData(bNo, { skipViewRecord: true });
+
+    // DB 미등록 신규 사업자는 확장 프로그램 팝업에서 "불러오는 중..."으로 고착되지 않도록
+    // 5.5초 타임아웃 가드 하에 실시간 국세청/금융위/공정위 동기화를 즉시 수행합니다.
+    if (isNew && !isInvalid) {
+      let syncTimer: ReturnType<typeof setTimeout> | null = null;
+      try {
+        const synced = await Promise.race([
+          syncAndCacheBusinessData(bNo),
+          new Promise<null>((resolve) => {
+            syncTimer = setTimeout(() => resolve(null), 5500);
+          }),
+        ]);
+        if (synced && (synced.isInvalid || synced.business)) {
+          apiStatus = synced.apiStatus;
+          business = synced.business;
+          isInvalid = synced.isInvalid;
+          isNew = false;
+          try {
+            revalidatePath(`/biz/${bNo}`);
+          } catch {
+            // 비캐시 컨텍스트 오류 안전 무시
+          }
+        }
+      } catch (syncErr) {
+        console.warn(`[Extension API] Inline sync failed for ${bNo}:`, syncErr);
+      } finally {
+        if (syncTimer) clearTimeout(syncTimer);
+      }
+    }
 
     if (isInvalid || !business) {
       return NextResponse.json(

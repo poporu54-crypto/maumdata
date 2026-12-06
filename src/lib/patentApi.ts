@@ -9,16 +9,39 @@ export interface PatentInfo {
   applicantName: string;     // 출원인명
   patentStatus: string;      // 특허상태 (등록, 공개, 소멸 등)
   detailUrl?: string;        // 상세정보 URL
+  ipcNumber?: string;        // IPC 분류코드
+  abstractText?: string;     // 특허 초록 요약 (최대 400자)
 }
 
 const ACCESS_KEY = process.env.KIPRIS_ACCESS_KEY || "";
 const API_URL = "https://plus.kipris.or.kr/kipo-api/kipi/patUtiModInfoSearchSevice/getAdvancedSearch";
 const KIPRIS_TIMEOUT_MS = 5000;
 
+function cleanAbstractText(raw: string, maxLength = 400): string | undefined {
+  if (!raw) return undefined;
+  const decoded = raw
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, "\"")
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!decoded || decoded === "-" || decoded === "N/A") return undefined;
+  if (decoded.length <= maxLength) return decoded;
+  return `${decoded.slice(0, maxLength - 3).trimEnd()}...`;
+}
+
 /**
- * KIPRIS XML 응답을 직접 파싱하는 초경량 안전 파서
+ * KIPRIS XML 응답에서 전체 건수(`<totalCount>`)와 특허 항목 목록을 직접 파싱하는 초경량 안전 파서
  */
-function parsePatentXml(xml: string): PatentInfo[] {
+function parsePatentSearchXml(xml: string): { totalCount: number; items: PatentInfo[] } {
+  const totalCountMatch = /<totalCount>\s*([0-9,]+)\s*<\/totalCount>/i.exec(xml);
+  const parsedTotal = totalCountMatch
+    ? parseInt(totalCountMatch[1].replace(/,/g, ""), 10)
+    : 0;
+  const totalCount = Number.isFinite(parsedTotal) && parsedTotal > 0 ? parsedTotal : 0;
+
   const itemRegex = /<item>([\s\S]*?)<\/item>/g;
   let match;
   const list: PatentInfo[] = [];
@@ -40,6 +63,11 @@ function parsePatentXml(xml: string): PatentInfo[] {
     const registerNumber = getTagValue("registerNumber") || getTagValue("regNo") || "";
     const registerDateRaw = getTagValue("registerDate") || getTagValue("regDate") || "";
     const applicantName = getTagValue("applicantName") || getTagValue("applicant") || "";
+    const ipcNumber = getTagValue("ipcNumber") || getTagValue("ipc") || "";
+    const abstractText = cleanAbstractText(
+      getTagValue("astrtCont") || getTagValue("abstract") || "",
+      400
+    );
 
     let patentStatus =
       getTagValue("registerStatus") ||
@@ -64,10 +92,12 @@ function parsePatentXml(xml: string): PatentInfo[] {
       applicantName,
       patentStatus,
       detailUrl: `https://doi.org/10.8080/${applicationNumber.replace(/[^0-9]/g, "")}`,
+      ipcNumber: ipcNumber || undefined,
+      abstractText,
     });
   }
 
-  return list;
+  return { totalCount, items: list };
 }
 
 /**
@@ -152,7 +182,9 @@ export async function getPatentsByCompany(companyNm: string, _applicantNm: strin
               register_date as "registerDate",
               applicant_name as "applicantName",
               patent_status as "patentStatus",
-              detail_url as "detailUrl"
+              detail_url as "detailUrl",
+              ipc_number as "ipcNumber",
+              abstract_text as "abstractText"
        FROM business_patents
        WHERE b_no = $1
        ORDER BY application_date DESC
@@ -169,6 +201,8 @@ export async function getPatentsByCompany(companyNm: string, _applicantNm: strin
       applicantName: r.applicantName || cleanCompanyNm,
       patentStatus: r.patentStatus || "등록",
       detailUrl: r.detailUrl || "",
+      ipcNumber: r.ipcNumber || undefined,
+      abstractText: r.abstractText || undefined,
     }));
   } catch (err) {
     console.error("Failed to query business patents from DB:", err);
@@ -194,7 +228,7 @@ export async function syncPatentsByCompany(companyNm: string, bNo: string): Prom
     return false;
   }
 
-  const url = `${API_URL}?applicant=${encodeURIComponent(cleanSearchName)}&numOfRows=20&pageNo=1&ServiceKey=${ACCESS_KEY}`;
+  const url = `${API_URL}?applicant=${encodeURIComponent(cleanSearchName)}&numOfRows=20&pageNo=1&sortSpec=AD&descSort=true&ServiceKey=${ACCESS_KEY}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), KIPRIS_TIMEOUT_MS);
 
@@ -217,7 +251,7 @@ export async function syncPatentsByCompany(companyNm: string, bNo: string): Prom
       return false;
     }
 
-    const allPatents = parsePatentXml(text);
+    const { totalCount, items: allPatents } = parsePatentSearchXml(text);
     const filteredPatents = allPatents.filter((item) =>
       isApplicantMatched(item.applicantName, targetCleanName)
     );
@@ -226,8 +260,9 @@ export async function syncPatentsByCompany(companyNm: string, bNo: string): Prom
       await query(
         `INSERT INTO business_patents (
           b_no, application_number, application_date, invention_title,
-          register_number, register_date, applicant_name, patent_status, detail_url
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+          register_number, register_date, applicant_name, patent_status, detail_url,
+          ipc_number, abstract_text
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
         ON CONFLICT (application_number) DO UPDATE SET
           b_no = EXCLUDED.b_no,
           application_date = EXCLUDED.application_date,
@@ -236,7 +271,9 @@ export async function syncPatentsByCompany(companyNm: string, bNo: string): Prom
           register_date = COALESCE(NULLIF(EXCLUDED.register_date, ''), business_patents.register_date),
           applicant_name = COALESCE(NULLIF(EXCLUDED.applicant_name, ''), business_patents.applicant_name),
           patent_status = EXCLUDED.patent_status,
-          detail_url = EXCLUDED.detail_url`,
+          detail_url = EXCLUDED.detail_url,
+          ipc_number = COALESCE(NULLIF(EXCLUDED.ipc_number, ''), business_patents.ipc_number),
+          abstract_text = COALESCE(NULLIF(EXCLUDED.abstract_text, ''), business_patents.abstract_text)`,
         [
           cleanBNo,
           pat.applicationNumber,
@@ -247,7 +284,16 @@ export async function syncPatentsByCompany(companyNm: string, bNo: string): Prom
           pat.applicantName || cleanCompanyNm,
           pat.patentStatus,
           pat.detailUrl || `https://doi.org/10.8080/${pat.applicationNumber.replace(/[^0-9]/g, "")}`,
+          pat.ipcNumber || null,
+          pat.abstractText || null,
         ]
+      );
+    }
+
+    if (totalCount > 0 && filteredPatents.length > 0) {
+      await query(
+        `UPDATE public.businesses SET total_patent_count = $2 WHERE b_no = $1`,
+        [cleanBNo, totalCount]
       );
     }
 

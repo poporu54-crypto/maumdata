@@ -1,8 +1,8 @@
 import React, { cache } from "react";
 import { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { getStoreDataInDong, getDongName } from "@/lib/marketApi";
+import { notFound, permanentRedirect } from "next/navigation";
+import { getStoreDataInDong, getDongName, resolveCanonicalDongCd } from "@/lib/marketApi";
 import ClientMapWrapper from "@/components/ClientMapWrapper";
 import NearbyDiningMapSection from "@/components/NearbyDiningMapSection";
 import JsonLd from "@/components/JsonLd";
@@ -53,7 +53,7 @@ const VALID_SIDO_PREFIXES = new Set([
 ]);
 
 function isValidDongCodeFormat(dongCd: string): boolean {
-  if (!/^\d{8,10}$/.test(dongCd)) return false;
+  if (!/^(\d{8}|\d{10})$/.test(dongCd)) return false;
   return VALID_SIDO_PREFIXES.has(dongCd.slice(0, 2));
 }
 
@@ -64,18 +64,32 @@ interface PageProps {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { dongCd } = await params;
   const cleanDongCd = (dongCd || "").trim();
-  const canonicalPath = `/stats/market-area/${cleanDongCd}`;
 
   if (!isValidDongCodeFormat(cleanDongCd)) {
     notFound();
   }
 
-  const { stores, totalCount } = await loadDongStoreDataCached(cleanDongCd);
+  const canonicalDongCd = resolveCanonicalDongCd(cleanDongCd);
+  if (canonicalDongCd !== cleanDongCd) {
+    permanentRedirect(`/stats/market-area/${canonicalDongCd}`);
+  }
+
+  const canonicalPath = `/stats/market-area/${canonicalDongCd}`;
+  const dongInfo = getDongName(canonicalDongCd);
+  const { stores, totalCount, apiError } = await loadDongStoreDataCached(canonicalDongCd);
+
+  if (apiError) {
+    return buildPageMetadata({
+      title: `${dongInfo.fullName} 업종별 실시간 상권 분석 리포트`,
+      description: `${dongInfo.fullName} 지역의 소상공인시장진흥공단 상권 공공데이터 연동이 일시 지연되고 있습니다. 잠시 후 다시 확인해 주세요.`,
+      path: canonicalPath,
+      robots: { index: false, follow: true },
+    });
+  }
+
   if (totalCount <= 0 || stores.length === 0) {
     notFound();
   }
-
-  const dongInfo = getDongName(cleanDongCd);
 
   return buildPageMetadata({
     title: `${dongInfo.fullName} 업종별 실시간 상권 분석 리포트`,
@@ -86,16 +100,99 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function MarketAreaPage({ params }: PageProps) {
   const { dongCd: rawDongCd } = await params;
-  const dongCd = (rawDongCd || "").trim();
+  const cleanDongCd = (rawDongCd || "").trim();
 
-  if (!isValidDongCodeFormat(dongCd)) {
+  if (!isValidDongCodeFormat(cleanDongCd)) {
     notFound();
+  }
+
+  const dongCd = resolveCanonicalDongCd(cleanDongCd);
+  if (dongCd !== cleanDongCd) {
+    permanentRedirect(`/stats/market-area/${dongCd}`);
   }
 
   const dongInfo = getDongName(dongCd);
 
   // 1. 실시간 동별 상가 정보 수집 (React.cache로 generateMetadata와 1회 단일화)
-  const { stores: storeList, totalCount, stdrYm } = await loadDongStoreDataCached(dongCd);
+  const { stores: storeList, totalCount, stdrYm, apiError } = await loadDongStoreDataCached(dongCd);
+
+  // 외부 공공 API 일시 장애/타임아웃 시 404 영구 캐시 오염을 막기 위해 안내 및 재시도 화면 렌더링 (가짜 데이터 금지)
+  if (apiError) {
+    return (
+      <div className="animate-fade-in" style={{ padding: "48px 0 84px 0" }}>
+        <div className="container" style={{ maxWidth: "680px" }}>
+          <div
+            className="card"
+            style={{
+              padding: "36px 26px",
+              textAlign: "center",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--bg-color-card)",
+            }}
+          >
+            <div style={{ fontSize: "2.4rem", marginBottom: "12px" }} aria-hidden="true">
+              ⏳
+            </div>
+            <h1
+              style={{
+                fontSize: "1.55rem",
+                fontWeight: 850,
+                color: "var(--color-text-main)",
+                margin: "0 0 10px 0",
+                wordBreak: "keep-all",
+              }}
+            >
+              {dongInfo.fullName} 상권 데이터 연동이 일시 지연되고 있습니다
+            </h1>
+            <p
+              style={{
+                fontSize: "0.92rem",
+                color: "var(--color-text-sub)",
+                lineHeight: 1.65,
+                maxWidth: "480px",
+                margin: "0 auto 24px auto",
+                wordBreak: "keep-all",
+              }}
+            >
+              소상공인시장진흥공단 상가(상권)정보 공공 API 응답이 일시적으로 지연되거나 제한되었습니다.
+              잠시 후 페이지를 다시 불러와 주세요.
+            </p>
+            <div style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "10px" }}>
+              <Link
+                href={`/stats/market-area/${dongCd}`}
+                prefetch={false}
+                className="btn-primary"
+                style={{
+                  padding: "11px 22px",
+                  borderRadius: "12px",
+                  fontSize: "0.9rem",
+                  fontWeight: 800,
+                  textDecoration: "none",
+                }}
+              >
+                다시 불러오기
+              </Link>
+              <Link
+                href="/stats/market-area"
+                prefetch={false}
+                className="btn-secondary"
+                style={{
+                  padding: "11px 22px",
+                  borderRadius: "12px",
+                  fontSize: "0.9rem",
+                  fontWeight: 700,
+                  textDecoration: "none",
+                }}
+              >
+                전국 상권 분석 허브
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (totalCount <= 0 || storeList.length === 0) {
     notFound();
   }

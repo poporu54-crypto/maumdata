@@ -32,8 +32,12 @@ export interface B2BDueDiligenceCardProps {
   lossSbscrbNmps?: number | null;
   npsChrgAmt?: number | null;
   fscAvgSalaryLabel?: string | null;
+  fscEmployees?: number | null;
   bidsCount?: number;
+  publicContractsCount?: number;
   patentsCount?: number;
+  totalPatentCount?: number | null;
+  marketCap?: number | null;
 }
 
 interface ChecklistItem {
@@ -84,6 +88,28 @@ function formatDotDate(raw?: string | null): string | null {
   return null;
 }
 
+function formatMarketCapWon(won?: number | null): string | null {
+  if (won === null || won === undefined || !Number.isFinite(won) || won <= 0) {
+    return null;
+  }
+  const totalEok = Math.round(won / 1e8);
+  if (totalEok >= 10_000) {
+    const jo = Math.floor(totalEok / 10_000);
+    const remEok = totalEok % 10_000;
+    return remEok > 0
+      ? `${jo.toLocaleString("ko-KR")}조 ${remEok.toLocaleString("ko-KR")}억원`
+      : `${jo.toLocaleString("ko-KR")}조원`;
+  }
+  if (totalEok >= 1) {
+    return `${totalEok.toLocaleString("ko-KR")}억원`;
+  }
+  const man = Math.round(won / 1e4);
+  if (man >= 1) {
+    return `${man.toLocaleString("ko-KR")}만원`;
+  }
+  return `${Math.round(won).toLocaleString("ko-KR")}원`;
+}
+
 function isMeaningful(val?: string | null): val is string {
   if (!val) return false;
   const t = val.trim();
@@ -117,8 +143,12 @@ export default function B2BDueDiligenceCard({
   lossSbscrbNmps,
   npsChrgAmt,
   fscAvgSalaryLabel,
+  fscEmployees,
   bidsCount = 0,
+  publicContractsCount = 0,
   patentsCount = 0,
+  totalPatentCount,
+  marketCap,
 }: B2BDueDiligenceCardProps) {
   const items: ChecklistItem[] = [];
 
@@ -246,7 +276,8 @@ export default function B2BDueDiligenceCard({
     }
   }
 
-  // 4. 재무 수익성·안정성 (추정치 제외, 실제 결산 재무제표 존재 시에만)
+  // 4. 재무 수익성·안정성 및 KRX 시장가치 (추정치 제외, 실제 결산 재무제표 또는 시가총액 존재 시에만)
+  const marketCapLabel = formatMarketCapWon(marketCap);
   const hasRealFinance =
     dataSource !== "estimated" &&
     latestFinance &&
@@ -289,6 +320,9 @@ export default function B2BDueDiligenceCard({
         : `${latestFinance.year}년 자본총계 ${formatMoney(equity)}`;
 
     const detailParts: string[] = [];
+    if (marketCapLabel) {
+      detailParts.push(`KRX 시가총액 ${marketCapLabel}`);
+    }
     if (rev > 0 || op !== 0) {
       detailParts.push(
         `영업이익 ${formatMoney(op)}${op > 0 ? " (흑자)" : op < 0 ? " (적자)" : ""}`
@@ -304,16 +338,26 @@ export default function B2BDueDiligenceCard({
 
     items.push({
       id: "financial-health",
-      dimension: "재무 수익성 · 안정성",
+      dimension: marketCapLabel ? "재무 · KRX 시장가치" : "재무 수익성 · 안정성",
       status: finStatus,
       badgeLabel: finBadge,
       headline,
       detail: detailParts.join(" · "),
     });
+  } else if (marketCapLabel) {
+    items.push({
+      id: "krx-market-cap",
+      dimension: "KRX 상장 · 시장가치",
+      status: "pass",
+      badgeLabel: "상장 확인",
+      headline: `시가총액 ${marketCapLabel}`,
+      detail: "금융위원회 주식시세정보(KRX 종가 통계) 기준 시가총액이 확인되는 상장법인입니다.",
+    });
   }
 
-  // 5. 국민연금 고용·급여 시그널 (실제 국민연금 연동 시에만)
+  // 5. 국민연금 또는 금융위 공시 고용·급여 시그널 (실제 데이터 존재 시에만)
   const emps = Number(npsSbscrbNmps || 0);
+  const fscEmps = Number(fscEmployees || 0);
   if (npsLinked && emps > 0) {
     const hires = Number(newAcqsNmps || 0);
     const exits = Number(lossSbscrbNmps || 0);
@@ -347,20 +391,52 @@ export default function B2BDueDiligenceCard({
           ? detailParts.join(" · ")
           : "국민연금 사업장 가입 기준 정상 고용이 확인됩니다.",
     });
+  } else if (fscEmps > 0) {
+    items.push({
+      id: "fsc-employment",
+      dimension: "금융위 공시 고용 · 급여 시그널",
+      status: "pass",
+      badgeLabel: "공시 확인",
+      headline: `공시 임직원 ${fscEmps.toLocaleString("ko-KR")}명`,
+      detail: fscAvgSalaryLabel
+        ? `금융위원회 기업기본정보 공식 공시 기준 · 공시 1인 평균급여 ${fscAvgSalaryLabel}`
+        : "금융위원회 기업기본정보 공식 공시 기준 등록 임직원 수입니다.",
+    });
   }
 
   // 6. 공공조달 · 지식재산 신뢰 시그널 (실제 실적 존재 시에만)
-  if (bidsCount > 0 || patentsCount > 0) {
-    const signalParts: string[] = [];
-    if (bidsCount > 0) signalParts.push(`조달청 낙찰 실적 ${bidsCount.toLocaleString("ko-KR")}건`);
-    if (patentsCount > 0) signalParts.push(`특허 출원·등록 ${patentsCount.toLocaleString("ko-KR")}건`);
+  const effectivePatents = Math.max(Number(totalPatentCount || 0), Number(patentsCount || 0));
+  const hasPublicContracts = publicContractsCount > 0;
+  const hasBids = bidsCount > 0;
+  const hasPatents = effectivePatents > 0;
 
+  if (hasPublicContracts || hasBids || hasPatents) {
+    const signalParts: string[] = [];
+    if (hasPublicContracts) {
+      signalParts.push(`조달청 공공계약 ${publicContractsCount.toLocaleString("ko-KR")}건`);
+    }
+    if (hasBids) {
+      signalParts.push(
+        hasPublicContracts
+          ? `낙찰 실적 ${bidsCount.toLocaleString("ko-KR")}건`
+          : `조달청 낙찰 실적 ${bidsCount.toLocaleString("ko-KR")}건`
+      );
+    }
+    if (hasPatents) {
+      signalParts.push(`특허 ${effectivePatents.toLocaleString("ko-KR")}건 보유`);
+    }
+
+    const hasProcurement = hasPublicContracts || hasBids;
     const sourceLabel =
-      bidsCount > 0 && patentsCount > 0
+      hasProcurement && hasPatents
         ? "조달청 나라장터 및 특허청 KIPRIS 공식 기록"
-        : bidsCount > 0
-          ? "조달청 나라장터 공식 낙찰 기록"
-          : "특허청 KIPRIS 공식 지식재산권 기록";
+        : hasPublicContracts && hasBids
+          ? "조달청 나라장터 공식 공공계약·낙찰 기록"
+          : hasPublicContracts
+            ? "조달청 나라장터 공식 공공계약 실적 기록"
+            : hasBids
+              ? "조달청 나라장터 공식 낙찰 기록"
+              : "특허청 KIPRIS 공식 지식재산권 기록";
 
     items.push({
       id: "public-ip-signals",

@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { query } from "@/lib/db";
 import { estimateAnnualSalaryManwon, resolveMarketBoard } from "@/lib/directoryConfig";
-import { extractShortRegion, sanitizeSectorLabel } from "@/lib/statFormatters";
+import { extractShortRegion, formatEokToKorean, sanitizeSectorLabel } from "@/lib/statFormatters";
 
 export interface CompareYearlyFinance {
   year: number;
@@ -43,6 +43,14 @@ export interface CompanyCompareProfile {
   disclosureCount: number;
   patentCount: number;
   bidCount: number;
+  publicContractCount: number;
+  stockCode: string | null;
+  marketCapEok: number | null;
+  stockPrice: number | null;
+  stockPriceChangeRate: number | null;
+  stockPriceDate: string | null;
+  per: number | null;
+  pbr: number | null;
   auditorName: string | null;
   auditOpinion: string | null;
   mainBank: string | null;
@@ -231,13 +239,14 @@ export const getCompareMatchup = cache(
 
     const pair = [bNoA, bNoB];
 
-    const [bizRes, histRes, discRes, patRes, bidRes] = await Promise.all([
+    const [bizRes, histRes, discRes, patRes, bidRes, contractRes] = await Promise.all([
       query(
         `SELECT
            b_no, b_nm, p_nm, start_dt, b_adr, b_sector, b_stt, tax_type,
            listing_status, market_board, homepage,
            nps_sbscrb_nmps, new_acqs_nmps, loss_sbscrb_nmps, nps_chrg_amt,
-           auditor_name, audit_opinion, main_bank, fsc_avg_salary, fsc_avg_tenure
+           auditor_name, audit_opinion, main_bank, fsc_avg_salary, fsc_avg_tenure,
+           stock_code, market_cap, stock_price, stock_price_change_rate, stock_price_date
          FROM public.businesses
          WHERE b_no = ANY($1::varchar[])`,
         [pair]
@@ -266,6 +275,13 @@ export const getCompareMatchup = cache(
       query(
         `SELECT b_no, COUNT(*)::int AS cnt
          FROM public.business_bids
+         WHERE b_no = ANY($1::varchar[])
+         GROUP BY b_no`,
+        [pair]
+      ).catch(() => ({ rows: [] as any[] })),
+      query(
+        `SELECT b_no, COUNT(*)::int AS cnt
+         FROM public.business_contracts
          WHERE b_no = ANY($1::varchar[])
          GROUP BY b_no`,
         [pair]
@@ -300,6 +316,9 @@ export const getCompareMatchup = cache(
     const bidMap = new Map<string, number>();
     for (const r of bidRes.rows) bidMap.set(String(r.b_no), Number(r.cnt || 0));
 
+    const contractMap = new Map<string, number>();
+    for (const r of contractRes.rows) contractMap.set(String(r.b_no), Number(r.cnt || 0));
+
     const buildProfile = (bNo: string, row: any): CompanyCompareProfile => {
       const employees = Number(row.nps_sbscrb_nmps || 0);
       const newHires = Number(row.new_acqs_nmps || 0);
@@ -309,11 +328,65 @@ export const getCompareMatchup = cache(
       const fscSalary = parseFscAvgSalary(row.fsc_avg_salary);
       const fscTenure = parseFscAvgTenure(row.fsc_avg_tenure);
       const finList = histMap.get(bNo) || [];
+      const latestFin = finList[0] || null;
 
       const joinRatePct =
         employees > 0 ? Math.round((newHires / employees) * 1000) / 10 : null;
       const exitRatePct =
         employees > 0 ? Math.round((losses / employees) * 1000) / 10 : null;
+
+      const rawStockCode = row.stock_code ? String(row.stock_code).trim() : "";
+      const stockCode = /^\d{6}$/.test(rawStockCode) ? rawStockCode : null;
+
+      const rawMarketCapWon =
+        row.market_cap !== null &&
+        row.market_cap !== undefined &&
+        row.market_cap !== "" &&
+        Number.isFinite(Number(row.market_cap)) &&
+        Number(row.market_cap) > 0
+          ? Number(row.market_cap)
+          : null;
+      const marketCapEok =
+        rawMarketCapWon !== null
+          ? Math.round((rawMarketCapWon / 1e8) * 10) / 10
+          : null;
+
+      const stockPrice =
+        row.stock_price !== null &&
+        row.stock_price !== undefined &&
+        row.stock_price !== "" &&
+        Number.isFinite(Number(row.stock_price)) &&
+        Number(row.stock_price) > 0
+          ? Math.round(Number(row.stock_price))
+          : null;
+
+      const stockPriceChangeRate =
+        row.stock_price_change_rate !== null &&
+        row.stock_price_change_rate !== undefined &&
+        row.stock_price_change_rate !== "" &&
+        Number.isFinite(Number(row.stock_price_change_rate))
+          ? Math.round(Number(row.stock_price_change_rate) * 100) / 100
+          : null;
+
+      const stockPriceDate = row.stock_price_date
+        ? String(row.stock_price_date).trim() || null
+        : null;
+
+      let per: number | null = null;
+      if (rawMarketCapWon !== null && latestFin && latestFin.netIncomeEok > 0) {
+        const rawPer = rawMarketCapWon / (latestFin.netIncomeEok * 1e8);
+        if (Number.isFinite(rawPer) && rawPer > 0 && rawPer < 100_000) {
+          per = Math.round(rawPer * 10) / 10;
+        }
+      }
+
+      let pbr: number | null = null;
+      if (rawMarketCapWon !== null && latestFin && latestFin.totalEquityEok > 0) {
+        const rawPbr = rawMarketCapWon / (latestFin.totalEquityEok * 1e8);
+        if (Number.isFinite(rawPbr) && rawPbr > 0 && rawPbr < 10_000) {
+          pbr = Math.round(rawPbr * 100) / 100;
+        }
+      }
 
       return {
         bNo,
@@ -340,11 +413,19 @@ export const getCompareMatchup = cache(
         estimatedSalaryManwon: sal ? sal.yearlyManwon : null,
         estimatedSalaryLabel: sal ? sal.label : null,
         salaryCapped: sal ? sal.isCapped : false,
-        latestFinance: finList[0] || null,
+        latestFinance: latestFin,
         financeHistory: finList,
         disclosureCount: discMap.get(bNo) || 0,
         patentCount: patMap.get(bNo) || 0,
         bidCount: bidMap.get(bNo) || 0,
+        publicContractCount: contractMap.get(bNo) || 0,
+        stockCode,
+        marketCapEok,
+        stockPrice,
+        stockPriceChangeRate,
+        stockPriceDate,
+        per,
+        pbr,
         auditorName: cleanFscTextValue(row.auditor_name),
         auditOpinion: cleanFscTextValue(row.audit_opinion),
         mainBank: cleanFscTextValue(row.main_bank),
@@ -361,6 +442,26 @@ export const getCompareMatchup = cache(
     const companyB = buildProfile(bNoB, rowB);
 
     const highlights: CompareMatchupPayload["highlights"] = [];
+
+    if (
+      companyA.marketCapEok !== null &&
+      companyA.marketCapEok > 0 &&
+      companyB.marketCapEok !== null &&
+      companyB.marketCapEok > 0
+    ) {
+      const capA = companyA.marketCapEok;
+      const capB = companyB.marketCapEok;
+      const diff = capA - capB;
+      const winner: "A" | "B" | "TIE" = diff > 0 ? "A" : diff < 0 ? "B" : "TIE";
+      highlights.push({
+        metric: "시가총액 (KRX)",
+        winner,
+        summaryText:
+          winner === "TIE"
+            ? "양사 KRX 시가총액 동일 수준"
+            : `${winner === "A" ? companyA.name : companyB.name} +${formatEokToKorean(Math.abs(diff))} 우위`,
+      });
+    }
 
     if (companyA.fscAvgSalaryManwon && companyB.fscAvgSalaryManwon) {
       const diff = companyA.fscAvgSalaryManwon - companyB.fscAvgSalaryManwon;
@@ -414,10 +515,14 @@ export const getCompareMatchup = cache(
     if (companyA.latestFinance?.revenueEok && companyB.latestFinance?.revenueEok) {
       const revA = companyA.latestFinance.revenueEok;
       const revB = companyB.latestFinance.revenueEok;
+      const winner: "A" | "B" | "TIE" = revA > revB ? "A" : revA < revB ? "B" : "TIE";
       highlights.push({
         metric: "최근 결산 매출액",
-        winner: revA > revB ? "A" : revA < revB ? "B" : "TIE",
-        summaryText: `${revA >= revB ? companyA.name : companyB.name} 매출 우위`,
+        winner,
+        summaryText:
+          winner === "TIE"
+            ? "양사 최근 결산 매출 동률"
+            : `${winner === "A" ? companyA.name : companyB.name} 매출 우위`,
       });
     }
 

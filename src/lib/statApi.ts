@@ -2,6 +2,9 @@ import { after } from "next/server";
 import { query } from "./db";
 
 function scheduleBackgroundRefresh(task: () => Promise<unknown>) {
+  if (process.env.NEXT_PHASE === "phase-production-build") {
+    return;
+  }
   try {
     after(async () => {
       await task();
@@ -159,7 +162,7 @@ export interface OfficialKosisIndustryRow {
 }
 
 export interface OfficialKosisSurvey {
-  referenceDateLabel: string; // "2023년 12월 31일 기준"
+  referenceDateLabel: string; // "2024년 12월 31일 기준"
   sourceName: string; // "국가데이터처(통계청) 전국사업체조사 확정 통계"
   totalBusinesses: number;
   totalEmployees: number;
@@ -168,7 +171,7 @@ export interface OfficialKosisSurvey {
 
 const SERVICE_KEY = process.env.DATA_PORTAL_SERVICE_KEY || "";
 const SURVEY_API_URL =
-  "https://api.odcloud.kr/api/15087673/v1/uddi:32e6d6f0-6d01-4f62-b76e-b0ae5b840573";
+  "https://api.odcloud.kr/api/15087673/v1/uddi:22a5c527-39c3-412f-956f-d9c1314bc909";
 
 function mapRankedCompanyRow(row: any): RankedCompanyItem {
   const employees = Number(row.employees || 0);
@@ -780,18 +783,19 @@ let cachedKosisTime = 0;
 let inFlightKosisPromise: Promise<OfficialKosisSurvey | null> | null = null;
 let kosisBgRefreshInFlight = false;
 const KOSIS_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 프로세스 메모리 6시간 캐시
-const KOSIS_SNAP_KEY = "kosis_official_survey_v1";
+const KOSIS_SNAP_KEY = "kosis_official_survey_v2";
 const KOSIS_SNAP_STALE_MS = 7 * 24 * 60 * 60 * 1000; // 확정 공식 통계이므로 DB 영구 스냅샷 7일 SWR
 
 async function fetchAndSaveKosisSnapshot(): Promise<OfficialKosisSurvey | null> {
-  if (!SERVICE_KEY) {
+  const apiKey = process.env.DATA_PORTAL_SERVICE_KEY || SERVICE_KEY;
+  if (!apiKey) {
     return null;
   }
 
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
-    const surveyUrl = `${SURVEY_API_URL}?serviceKey=${SERVICE_KEY}&page=1&perPage=2000`;
+    const timer = setTimeout(() => controller.abort(), 12000);
+    const surveyUrl = `${SURVEY_API_URL}?serviceKey=${apiKey}&page=1&perPage=2500`;
     // 원본 응답이 약 5MB로 Next.js 2MB Data Cache 한도를 초과하므로 cache: "no-store" 유지하고
     // 19대 산업 파싱 요약(~2KB)만 system_settings 영구 스냅샷에 보관합니다.
     const res = await fetch(surveyUrl, {
@@ -844,7 +848,7 @@ async function fetchAndSaveKosisSnapshot(): Promise<OfficialKosisSurvey | null> 
       .sort((a: OfficialKosisIndustryRow, b: OfficialKosisIndustryRow) => b.businessCount - a.businessCount);
 
     const survey: OfficialKosisSurvey = {
-      referenceDateLabel: "2023년 12월 31일 기준",
+      referenceDateLabel: "2024년 12월 31일 기준",
       sourceName: "국가데이터처(통계청) 전국사업체조사 확정 통계",
       totalBusinesses,
       totalEmployees,
@@ -880,7 +884,7 @@ async function fetchAndSaveKosisSnapshot(): Promise<OfficialKosisSurvey | null> 
 /**
  * 공공데이터포털 통계청 전국사업체조사(19대 산업 대분류) 공식 확정 통계를 조회합니다.
  * - 1) 메모리 캐시(6h) -> 2) system_settings PK 영구 스냅샷(~2KB, 7일 SWR) -> 3) 최초 1회 API 수집
- * - 실제 공식 발표 기준일("2023년 12월 31일 기준")을 정직하게 고정 표기합니다.
+ * - 실제 공식 발표 기준일("2024년 12월 31일 기준")을 정직하게 고정 표기합니다.
  * - 외부 API가 실패하거나 비정상일 경우 가짜 폴백 데이터를 절대로 반환하지 않고 null을 반환합니다.
  */
 export async function getOfficialKosisSurvey(): Promise<OfficialKosisSurvey | null> {
@@ -920,7 +924,12 @@ export async function getOfficialKosisSurvey(): Promise<OfficialKosisSurvey | nu
     console.warn("[statApi] KOSIS snapshot lookup fallback:", err);
   }
 
-  if (!SERVICE_KEY) {
+  if (process.env.NEXT_PHASE === "phase-production-build") {
+    return null;
+  }
+
+  const apiKey = process.env.DATA_PORTAL_SERVICE_KEY || SERVICE_KEY;
+  if (!apiKey) {
     return null;
   }
 

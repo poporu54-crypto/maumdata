@@ -3,7 +3,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { BulkCheckResultItem } from "@/app/api/biz/bulk-status/route";
-import { vibrateDevice } from "@/lib/appBridge";
+import { saveOrDownloadBlob, vibrateDevice } from "@/lib/appBridge";
 import { validateBizrNo } from "@/lib/bizValidation";
 
 const MAX_BULK_COUNT = 100;
@@ -33,17 +33,18 @@ const SAMPLE_PRESET_TEXT = [
  */
 function extractBizNumbersFromRawText(raw: string): string[] {
   if (!raw) return [];
-  const matches = raw.match(/(?:\d{3}-\d{2}-\d{5}|\b\d{10}\b)/g) || [];
+  const regex = /(?:^|[^\d])(\d{3}-\d{2}-\d{5}|\d{10})(?=$|[^\d])/g;
   const seen = new Set<string>();
   const out: string[] = [];
 
-  for (const token of matches) {
-    const digits = token.replace(/[^0-9]/g, "");
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(raw)) !== null) {
+    const digits = match[1].replace(/[^0-9]/g, "");
     if (digits.length !== 10) continue;
     if (seen.has(digits)) continue;
     seen.add(digits);
     out.push(digits);
-    if (out.length >= 100) break;
+    if (out.length >= MAX_BULK_COUNT) break;
   }
 
   // 만약 공백/하이픈 형식이 비정형인 줄 단위 숫자만 입력된 경우 보조 추출
@@ -53,7 +54,7 @@ function extractBizNumbersFromRawText(raw: string): string[] {
       if (digits.length === 10 && !seen.has(digits)) {
         seen.add(digits);
         out.push(digits);
-        if (out.length >= 100) break;
+        if (out.length >= MAX_BULK_COUNT) break;
       }
     }
   }
@@ -336,17 +337,15 @@ export default function BulkCheckClient() {
       .map((row) => row.map((cell) => escapeCsvCell(cell)).join(","))
       .join("\r\n");
 
-    // 한글 엑셀 깨짐 방지를 위한 UTF-8 BOM 추가
+    // 한글 엑셀 깨짐 방지를 위한 UTF-8 BOM 추가 및 안드로이드 앱/웹 공용 다운로드 브릿지 사용
     const blob = new Blob(["\uFEFF" + csvBody], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
     const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-    a.href = url;
-    a.download = `마음데이타_거래처휴폐업검증_${filenameSuffix}_${ymd}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    const fileName = `마음데이타_거래처휴폐업검증_${filenameSuffix}_${ymd}.csv`;
+    void saveOrDownloadBlob({
+      blob,
+      fileName,
+      mimeType: "text/csv;charset=utf-8;",
+    });
   };
 
   const handleDownloadCsv = () => {
@@ -932,6 +931,7 @@ export default function BulkCheckClient() {
                     <Link
                       href="/partners?type=closure_alert"
                       prefetch={false}
+                      rel="nofollow"
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
@@ -991,6 +991,7 @@ export default function BulkCheckClient() {
                     <Link
                       href="/partners?type=closure_alert"
                       prefetch={false}
+                      rel="nofollow"
                       style={{
                         display: "inline-flex",
                         alignItems: "center",

@@ -22,6 +22,7 @@ export default function DirectoryTableClient({
 
   const filteredAndSorted = useMemo(() => {
     const q = keyword.trim().toLowerCase();
+    const qDigits = q.replace(/[^0-9]/g, "");
     const filtered = q
       ? companies.filter(
           (c) =>
@@ -29,7 +30,7 @@ export default function DirectoryTableClient({
             c.sector.toLowerCase().includes(q) ||
             c.shortRegion.toLowerCase().includes(q) ||
             c.representative.toLowerCase().includes(q) ||
-            c.bNo.includes(q.replace(/[^0-9]/g, ""))
+            (qDigits.length > 0 && c.bNo.includes(qDigits))
         )
       : companies;
 
@@ -57,6 +58,7 @@ export default function DirectoryTableClient({
         style={{
           padding: "16px 18px",
           border: "1px solid var(--color-border)",
+          backgroundColor: "var(--bg-color-card)",
           display: "flex",
           flexWrap: "wrap",
           alignItems: "center",
@@ -108,7 +110,7 @@ export default function DirectoryTableClient({
                   cursor: "pointer",
                   border: active ? "1px solid var(--color-primary)" : "1px solid var(--color-border)",
                   backgroundColor: active ? "var(--color-primary)" : "var(--bg-color-main)",
-                  color: active ? "#ffffff" : "var(--color-text-sub)",
+                  color: active ? "#ffffff" : "var(--color-text-main)",
                   transition: "all 0.15s ease",
                 }}
               >
@@ -127,7 +129,8 @@ export default function DirectoryTableClient({
             padding: "48px 24px",
             textAlign: "center",
             border: "1px solid var(--color-border)",
-            color: "var(--color-text-desc)",
+            backgroundColor: "var(--bg-color-card)",
+            color: "var(--color-text-sub)",
           }}
         >
           입력하신 필터 조건과 일치하는 기업이 없습니다.
@@ -170,7 +173,7 @@ export default function DirectoryTableClient({
                       borderRadius: "10px",
                       backgroundColor: isTop3 ? "var(--color-primary)" : "var(--bg-color-main)",
                       border: isTop3 ? "none" : "1px solid var(--color-border)",
-                      color: isTop3 ? "#ffffff" : "var(--color-text-sub)",
+                      color: isTop3 ? "#ffffff" : "var(--color-text-main)",
                       fontWeight: 850,
                       fontSize: "0.9rem",
                       display: "flex",
@@ -198,16 +201,14 @@ export default function DirectoryTableClient({
 
                       {company.marketBoard && (
                         <span
+                          className={
+                            company.marketBoard === "KOSPI" ? "badge-kospi" : "badge-kosdaq"
+                          }
                           style={{
                             fontSize: "0.7rem",
                             fontWeight: 800,
                             padding: "2px 7px",
                             borderRadius: "6px",
-                            backgroundColor:
-                              company.marketBoard === "KOSPI"
-                                ? "rgba(37, 99, 235, 0.12)"
-                                : "rgba(16, 185, 129, 0.12)",
-                            color: company.marketBoard === "KOSPI" ? "#2563eb" : "#059669",
                           }}
                         >
                           {company.marketBoard}
@@ -216,13 +217,12 @@ export default function DirectoryTableClient({
 
                       {company.newHires >= 5 && (
                         <span
+                          className="badge-hiring"
                           style={{
                             fontSize: "0.7rem",
                             fontWeight: 800,
                             padding: "2px 7px",
                             borderRadius: "6px",
-                            backgroundColor: "rgba(234, 88, 12, 0.12)",
-                            color: "#ea580c",
                           }}
                         >
                           ⚡ 당월 +{company.newHires.toLocaleString("ko-KR")}명 채용
@@ -238,7 +238,7 @@ export default function DirectoryTableClient({
                         gap: "6px 10px",
                         marginTop: "5px",
                         fontSize: "0.8rem",
-                        color: "var(--color-text-desc)",
+                        color: "var(--color-text-sub)",
                       }}
                     >
                       <span>{company.sector}</span>
@@ -269,7 +269,7 @@ export default function DirectoryTableClient({
                   }}
                 >
                   <div style={{ minWidth: "82px", textAlign: "right" }}>
-                    <div style={{ fontSize: "0.71rem", color: "var(--color-text-desc)", fontWeight: 600 }}>
+                    <div style={{ fontSize: "0.71rem", color: "var(--color-text-sub)", fontWeight: 600 }}>
                       상시 임직원
                     </div>
                     <div style={{ fontSize: "0.94rem", fontWeight: 800, color: "var(--color-text-main)" }}>
@@ -278,14 +278,14 @@ export default function DirectoryTableClient({
                   </div>
 
                   <div style={{ minWidth: "96px", textAlign: "right" }}>
-                    <div style={{ fontSize: "0.71rem", color: "var(--color-text-desc)", fontWeight: 600 }}>
+                    <div style={{ fontSize: "0.71rem", color: "var(--color-text-sub)", fontWeight: 600 }}>
                       추정 평균연봉
                     </div>
                     <div
                       style={{
                         fontSize: "0.94rem",
                         fontWeight: 800,
-                        color: company.estimatedSalaryLabel ? "var(--color-primary)" : "var(--color-text-desc)",
+                        color: company.estimatedSalaryLabel ? "var(--color-primary)" : "var(--color-text-sub)",
                       }}
                     >
                       {company.estimatedSalaryLabel || "-"}
@@ -293,7 +293,7 @@ export default function DirectoryTableClient({
                   </div>
 
                   <div style={{ minWidth: "102px", textAlign: "right" }}>
-                    <div style={{ fontSize: "0.71rem", color: "var(--color-text-desc)", fontWeight: 600 }}>
+                    <div style={{ fontSize: "0.71rem", color: "var(--color-text-sub)", fontWeight: 600 }}>
                       {company.finYear ? `${company.finYear} 결산매출` : "결산매출"}
                     </div>
                     <div style={{ fontSize: "0.94rem", fontWeight: 800, color: "var(--color-text-main)" }}>
@@ -303,10 +303,11 @@ export default function DirectoryTableClient({
                     </div>
                     {company.operatingIncomeEok !== null && company.revenueEok && company.revenueEok > 0 && (
                       <div
+                        className={company.operatingIncomeEok >= 0 ? "text-positive-metric" : undefined}
                         style={{
                           fontSize: "0.7rem",
                           fontWeight: 700,
-                          color: company.operatingIncomeEok >= 0 ? "#059669" : "var(--color-danger)",
+                          ...(company.operatingIncomeEok < 0 ? { color: "var(--color-danger)" } : {}),
                         }}
                       >
                         영업익 {company.operatingIncomeEok >= 0 ? "+" : ""}

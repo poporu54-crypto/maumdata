@@ -300,15 +300,19 @@ export async function PatentsSection({
   pNm,
   bNo,
   prefetchedPatents,
+  totalPatentCount,
   hideWhenEmpty = false,
 }: {
   companyNm: string;
   pNm: string;
   bNo?: string;
   prefetchedPatents?: PatentInfo[];
+  totalPatentCount?: number | null;
   hideWhenEmpty?: boolean;
 }) {
   const patents = prefetchedPatents ?? (await getCachedPatentsByCompany(companyNm, pNm, bNo));
+  const resolvedTotalPatents =
+    totalPatentCount && totalPatentCount > patents.length ? totalPatentCount : null;
 
   if (patents.length === 0) {
     if (hideWhenEmpty) return null;
@@ -435,7 +439,11 @@ export async function PatentsSection({
             </span>
             <div>
               <div style={{ fontSize: "1.05rem", fontWeight: 800, color: "var(--color-text-main)" }}>{rndTierTitle}</div>
-              <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", marginTop: "2px" }}>지식재산권(IP) 보유 규모 분석</div>
+              <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", marginTop: "2px" }}>
+                {resolvedTotalPatents
+                  ? `전체 ${resolvedTotalPatents.toLocaleString("ko-KR")}건 보유 (최근 ${patents.length}건 표시)`
+                  : `지식재산권(IP) 보유 규모 분석 (${patents.length}건)`}
+              </div>
             </div>
           </div>
         </div>
@@ -485,6 +493,33 @@ export async function PatentsSection({
         </div>
       </div>
 
+      {resolvedTotalPatents && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: "8px",
+            padding: "10px 14px",
+            borderRadius: "10px",
+            backgroundColor: "var(--color-primary-light)",
+            border: "1px solid rgba(49, 130, 246, 0.22)",
+            fontSize: "0.82rem",
+            fontWeight: 700,
+            color: "var(--color-primary)",
+          }}
+        >
+          <span>
+            📑 최근 {patents.length.toLocaleString("ko-KR")}건 표시 · 전체{" "}
+            {resolvedTotalPatents.toLocaleString("ko-KR")}건
+          </span>
+          <span style={{ fontSize: "0.75rem", fontWeight: 600, opacity: 0.9 }}>
+            특허청 KIPRIS 출원·등록 기준
+          </span>
+        </div>
+      )}
+
       {patents.length > 0 ? (
         <div style={{ overflowX: "auto", border: "1px solid var(--color-border)", borderRadius: "14px" }}>
           <table style={{
@@ -505,6 +540,11 @@ export async function PatentsSection({
             <tbody>
               {patents.map((pat) => {
                 const statusLabel = (pat.patentStatus || "").trim() || (pat.registerNumber ? "등록" : "공개");
+                const ipcRaw =
+                  (pat as PatentInfo & { ipcNumber?: string; ipc_number?: string }).ipcNumber ||
+                  (pat as PatentInfo & { ipcNumber?: string; ipc_number?: string }).ipc_number ||
+                  "";
+                const ipcCode = String(ipcRaw).trim().split("|")[0]?.trim() || "";
                 const statusStyle =
                   statusLabel === "등록"
                     ? { bg: "rgba(16, 185, 129, 0.12)", color: "#059669" }
@@ -527,18 +567,38 @@ export async function PatentsSection({
                         </span>
                       )}
                     </td>
-                    <td style={{ padding: "14px 16px", fontWeight: 600, color: "var(--color-text-sub)", maxWidth: "240px", wordBreak: "break-all" }}>
-                      {pat.detailUrl ? (
-                        <a 
-                          href={pat.detailUrl} 
-                          target="_blank" 
-                          rel="noopener noreferrer" 
-                          className="patent-link"
+                    <td style={{ padding: "14px 16px", fontWeight: 600, color: "var(--color-text-sub)", maxWidth: "260px", wordBreak: "break-word" }}>
+                      <div>
+                        {pat.detailUrl ? (
+                          <a 
+                            href={pat.detailUrl} 
+                            target="_blank" 
+                            rel="noopener noreferrer" 
+                            className="patent-link"
+                          >
+                            {pat.inventionTitle} ↗
+                          </a>
+                        ) : (
+                          pat.inventionTitle
+                        )}
+                      </div>
+                      {ipcCode && (
+                        <span
+                          style={{
+                            display: "inline-block",
+                            marginTop: "6px",
+                            padding: "2px 7px",
+                            borderRadius: "5px",
+                            fontSize: "0.71rem",
+                            fontWeight: 700,
+                            backgroundColor: "var(--bg-color-main)",
+                            border: "1px solid var(--color-border)",
+                            color: "var(--color-text-desc)",
+                            fontVariantNumeric: "tabular-nums",
+                          }}
                         >
-                          {pat.inventionTitle} ↗
-                        </a>
-                      ) : (
-                        pat.inventionTitle
+                          IPC {ipcCode}
+                        </span>
                       )}
                     </td>
                     <td style={{ padding: "14px 16px", color: "var(--color-text-desc)" }}>
@@ -605,29 +665,32 @@ export async function DartDisclosuresSection({ dartCode }: { dartCode: string })
             <tbody>
               {disclosures.map((disc) => (
                 <tr key={disc.rceptNo} style={{ borderBottom: "1px solid var(--color-border)" }}>
-                  <td style={{ padding: "14px 16px", fontWeight: 600, color: "var(--color-text-main)", maxWidth: "320px", wordBreak: "break-all" }}>
-                    {disc.reportNm}
-                    {disc.rm && (
-                      <span style={{
-                        marginLeft: "8px",
-                        backgroundColor: "rgba(49, 130, 246, 0.1)",
-                        color: "var(--color-primary)",
-                        fontSize: "0.7rem",
-                        padding: "2px 6px",
-                        borderRadius: "4px",
-                        fontWeight: 700
-                      }}>
-                        {disc.rm}
-                      </span>
-                    )}
+                  <td style={{ padding: "14px 16px", fontWeight: 600, color: "var(--color-text-main)", maxWidth: "340px", wordBreak: "break-word" }}>
+                    <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px", lineHeight: 1.45 }}>
+                      <span>{disc.reportNm}</span>
+                      {disc.rm && (
+                        <span style={{
+                          backgroundColor: "rgba(49, 130, 246, 0.1)",
+                          color: "var(--color-primary)",
+                          fontSize: "0.72rem",
+                          padding: "2px 7px",
+                          borderRadius: "4px",
+                          fontWeight: 700,
+                          whiteSpace: "nowrap",
+                          flexShrink: 0,
+                        }}>
+                          {disc.rm}
+                        </span>
+                      )}
+                    </div>
                   </td>
-                  <td style={{ padding: "14px 16px", color: "var(--color-text-sub)" }}>
+                  <td style={{ padding: "14px 16px", color: "var(--color-text-sub)", whiteSpace: "nowrap" }}>
                     {disc.flrNm}
                   </td>
-                  <td style={{ padding: "14px 16px", color: "var(--color-text-desc)" }}>
+                  <td style={{ padding: "14px 16px", color: "var(--color-text-desc)", whiteSpace: "nowrap" }}>
                     {disc.rceptDt}
                   </td>
-                  <td style={{ padding: "14px 16px", textAlign: "right" }}>
+                  <td style={{ padding: "14px 16px", textAlign: "right", whiteSpace: "nowrap" }}>
                     <a 
                       href={disc.detailUrl} 
                       target="_blank" 
@@ -707,26 +770,44 @@ export async function DartKeyDisclosuresSection({ dartCode }: { dartCode: string
 
                 return (
                   <tr key={disc.rceptNo} style={{ borderBottom: "1px solid var(--color-border)" }}>
-                    <td style={{ padding: "14px 16px" }}>
+                    <td style={{ padding: "14px 16px", whiteSpace: "nowrap" }}>
                       <span style={{
+                        display: "inline-block",
                         backgroundColor: typeBg,
                         color: typeColor,
                         fontSize: "0.75rem",
                         padding: "4px 8px",
                         borderRadius: "6px",
                         fontWeight: 700,
-                        border: `1px solid ${typeColor}22`
+                        border: `1px solid ${typeColor}22`,
+                        whiteSpace: "nowrap",
                       }}>
                         {typeText}
                       </span>
                     </td>
-                    <td style={{ padding: "14px 16px", fontWeight: 700, color: "var(--color-text-main)", maxWidth: "300px", wordBreak: "break-all" }}>
-                      {disc.reportNm}
+                    <td style={{ padding: "14px 16px", fontWeight: 700, color: "var(--color-text-main)", maxWidth: "320px", wordBreak: "break-word" }}>
+                      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px", lineHeight: 1.45 }}>
+                        <span>{disc.reportNm}</span>
+                        {disc.rm && (
+                          <span style={{
+                            backgroundColor: "rgba(49, 130, 246, 0.1)",
+                            color: "var(--color-primary)",
+                            fontSize: "0.72rem",
+                            padding: "2px 7px",
+                            borderRadius: "4px",
+                            fontWeight: 700,
+                            whiteSpace: "nowrap",
+                            flexShrink: 0,
+                          }}>
+                            {disc.rm}
+                          </span>
+                        )}
+                      </div>
                     </td>
-                    <td style={{ padding: "14px 16px", color: "var(--color-text-desc)", fontWeight: 600 }}>
+                    <td style={{ padding: "14px 16px", color: "var(--color-text-desc)", fontWeight: 600, whiteSpace: "nowrap" }}>
                       {disc.rceptDt}
                     </td>
-                    <td style={{ padding: "14px 16px", textAlign: "right" }}>
+                    <td style={{ padding: "14px 16px", textAlign: "right", whiteSpace: "nowrap" }}>
                       <a 
                         href={disc.detailUrl} 
                         target="_blank" 
@@ -856,7 +937,366 @@ export function TimelineSection({
   );
 }
 
-// 7. 조달청 입찰 · 특허(IP) 섹션 + 미제공 공공데이터 통합 컴팩트 요약 카드
+export interface PublicContractRecord {
+  untyCntrctNo: string;
+  bsnsDivNm: string | null;
+  cntrctNm: string;
+  cntrctCnclsDate: string | null;
+  totCntrctAmt: number | null;
+  thtmCntrctAmt: number | null;
+  cntrctInsttNm: string | null;
+  dminsttNm: string | null;
+  cntrctPrd: string | null;
+  cntrctMthdNm: string | null;
+  detailUrl: string | null;
+}
+
+function formatContractAmountWon(won: number | null | undefined): string {
+  if (won === null || won === undefined || !Number.isFinite(won) || won <= 0) {
+    return "-";
+  }
+  const totalMan = Math.round(won / 10_000);
+  if (totalMan >= 10_000) {
+    const eok = Math.floor(totalMan / 10_000);
+    const remMan = totalMan % 10_000;
+    if (eok >= 10_000) {
+      const jo = Math.floor(eok / 10_000);
+      const remEok = eok % 10_000;
+      return remEok > 0
+        ? `${jo.toLocaleString("ko-KR")}조 ${remEok.toLocaleString("ko-KR")}억원`
+        : `${jo.toLocaleString("ko-KR")}조원`;
+    }
+    if (eok >= 100 || remMan === 0) {
+      return `${eok.toLocaleString("ko-KR")}억원`;
+    }
+    return `${eok.toLocaleString("ko-KR")}억 ${remMan.toLocaleString("ko-KR")}만원`;
+  }
+  if (totalMan >= 1) {
+    return `${totalMan.toLocaleString("ko-KR")}만원`;
+  }
+  return `${Math.round(won).toLocaleString("ko-KR")}원`;
+}
+
+function formatContractDate(raw: string | null | undefined): string {
+  if (!raw) return "-";
+  const trimmed = raw.trim();
+  if (!trimmed) return "-";
+  const digits = trimmed.replace(/[^0-9]/g, "");
+  if (digits.length >= 8) {
+    return `${digits.slice(0, 4)}.${digits.slice(4, 6)}.${digits.slice(6, 8)}`;
+  }
+  return trimmed;
+}
+
+function getContractDivisionStyle(div: string | null | undefined): {
+  bg: string;
+  color: string;
+  border: string;
+} {
+  const s = (div || "").trim();
+  if (s.includes("물품")) {
+    return {
+      bg: "rgba(37, 99, 235, 0.1)",
+      color: "#2563eb",
+      border: "rgba(37, 99, 235, 0.22)",
+    };
+  }
+  if (s.includes("용역")) {
+    return {
+      bg: "rgba(124, 58, 237, 0.1)",
+      color: "#7c3aed",
+      border: "rgba(124, 58, 237, 0.22)",
+    };
+  }
+  if (s.includes("공사")) {
+    return {
+      bg: "rgba(217, 119, 6, 0.1)",
+      color: "#d97706",
+      border: "rgba(217, 119, 6, 0.22)",
+    };
+  }
+  if (s.includes("외자")) {
+    return {
+      bg: "rgba(5, 150, 105, 0.1)",
+      color: "#059669",
+      border: "rgba(5, 150, 105, 0.22)",
+    };
+  }
+  return {
+    bg: "var(--bg-color-main)",
+    color: "var(--color-text-sub)",
+    border: "var(--color-border)",
+  };
+}
+
+export function PublicContractsSection({
+  contracts,
+}: {
+  contracts: PublicContractRecord[];
+}) {
+  if (!contracts || contracts.length === 0) return null;
+
+  const totalConfirmedWon = contracts.reduce((acc, item) => {
+    const amt =
+      item.totCntrctAmt && item.totCntrctAmt > 0
+        ? item.totCntrctAmt
+        : item.thtmCntrctAmt && item.thtmCntrctAmt > 0
+          ? item.thtmCntrctAmt
+          : 0;
+    return acc + amt;
+  }, 0);
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: "8px",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          <h4
+            style={{
+              fontSize: "1.2rem",
+              fontWeight: 800,
+              color: "var(--color-text-main)",
+              margin: 0,
+            }}
+          >
+            📜 조달청 나라장터 실제 공공계약 실적
+          </h4>
+          <span
+            style={{
+              fontSize: "0.78rem",
+              fontWeight: 800,
+              color: "var(--color-primary)",
+              backgroundColor: "var(--color-primary-light)",
+              padding: "3px 10px",
+              borderRadius: "999px",
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
+            {contracts.length.toLocaleString("ko-KR")}건
+          </span>
+        </div>
+
+        {totalConfirmedWon > 0 && (
+          <span
+            style={{
+              fontSize: "0.8rem",
+              fontWeight: 700,
+              color: "var(--color-text-sub)",
+              backgroundColor: "var(--bg-color-main)",
+              border: "1px solid var(--color-border)",
+              padding: "4px 10px",
+              borderRadius: "999px",
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
+            확인 계약 합계{" "}
+            <strong style={{ color: "var(--color-primary)" }}>
+              {formatContractAmountWon(totalConfirmedWon)}
+            </strong>
+          </span>
+        )}
+      </div>
+
+      <div
+        style={{
+          overflowX: "auto",
+          border: "1px solid var(--color-border)",
+          borderRadius: "14px",
+        }}
+      >
+        <table
+          style={{
+            width: "100%",
+            borderCollapse: "collapse",
+            textAlign: "left",
+            fontSize: "0.86rem",
+            backgroundColor: "var(--bg-color-card)",
+          }}
+        >
+          <thead>
+            <tr
+              style={{
+                backgroundColor: "var(--bg-color-main)",
+                borderBottom: "1px solid var(--color-border)",
+              }}
+            >
+              <th style={{ padding: "13px 14px", color: "var(--color-text-sub)", fontWeight: 700, whiteSpace: "nowrap" }}>
+                구분 · 계약건명
+              </th>
+              <th style={{ padding: "13px 14px", color: "var(--color-text-sub)", fontWeight: 700, whiteSpace: "nowrap" }}>
+                수요기관 · 계약방법
+              </th>
+              <th
+                style={{
+                  padding: "13px 14px",
+                  color: "var(--color-text-sub)",
+                  fontWeight: 700,
+                  textAlign: "right",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                총계약금액
+              </th>
+              <th
+                style={{
+                  padding: "13px 14px",
+                  color: "var(--color-text-sub)",
+                  fontWeight: 700,
+                  textAlign: "right",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                계약체결일
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {contracts.map((item) => {
+              const divStyle = getContractDivisionStyle(item.bsnsDivNm);
+              const agencyName = item.dminsttNm || item.cntrctInsttNm || "-";
+              const primaryAmt =
+                item.totCntrctAmt && item.totCntrctAmt > 0
+                  ? item.totCntrctAmt
+                  : item.thtmCntrctAmt && item.thtmCntrctAmt > 0
+                    ? item.thtmCntrctAmt
+                    : null;
+              const showThtmSub = Boolean(
+                item.totCntrctAmt &&
+                  item.totCntrctAmt > 0 &&
+                  item.thtmCntrctAmt &&
+                  item.thtmCntrctAmt > 0 &&
+                  item.thtmCntrctAmt !== item.totCntrctAmt
+              );
+              const validHref =
+                item.detailUrl &&
+                (item.detailUrl.startsWith("https://") || item.detailUrl.startsWith("http://"))
+                  ? item.detailUrl
+                  : null;
+
+              return (
+                <tr
+                  key={item.untyCntrctNo || `${item.cntrctNm}-${item.cntrctCnclsDate || ""}`}
+                  style={{ borderBottom: "1px solid var(--color-border)" }}
+                >
+                  <td
+                    style={{
+                      padding: "13px 14px",
+                      maxWidth: "320px",
+                      wordBreak: "keep-all",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: "8px", flexWrap: "wrap" }}>
+                      {item.bsnsDivNm && (
+                        <span
+                          style={{
+                            display: "inline-block",
+                            fontSize: "0.71rem",
+                            fontWeight: 800,
+                            padding: "2px 7px",
+                            borderRadius: "5px",
+                            backgroundColor: divStyle.bg,
+                            color: divStyle.color,
+                            border: `1px solid ${divStyle.border}`,
+                            whiteSpace: "nowrap",
+                            flexShrink: 0,
+                            marginTop: "1px",
+                          }}
+                        >
+                          {item.bsnsDivNm}
+                        </span>
+                      )}
+                      <div style={{ minWidth: 0, flex: "1 1 180px" }}>
+                        <div style={{ fontWeight: 700, color: "var(--color-text-main)", lineHeight: 1.4 }}>
+                          {validHref ? (
+                            <a
+                              href={validHref}
+                              target="_blank"
+                              rel="noopener noreferrer nofollow"
+                              style={{
+                                color: "var(--color-text-main)",
+                                textDecoration: "underline",
+                                textUnderlineOffset: "3px",
+                              }}
+                            >
+                              {item.cntrctNm} ↗
+                            </a>
+                          ) : (
+                            item.cntrctNm
+                          )}
+                        </div>
+                        {item.cntrctPrd && (
+                          <div style={{ fontSize: "0.73rem", color: "var(--color-text-desc)", marginTop: "3px" }}>
+                            계약기간: {item.cntrctPrd}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </td>
+
+                  <td style={{ padding: "13px 14px", minWidth: "140px", wordBreak: "keep-all" }}>
+                    <div style={{ fontWeight: 600, color: "var(--color-text-sub)", lineHeight: 1.35 }}>
+                      {agencyName}
+                    </div>
+                    {item.cntrctMthdNm && (
+                      <div style={{ fontSize: "0.74rem", color: "var(--color-text-desc)", marginTop: "3px" }}>
+                        {item.cntrctMthdNm}
+                      </div>
+                    )}
+                  </td>
+
+                  <td
+                    style={{
+                      padding: "13px 14px",
+                      textAlign: "right",
+                      whiteSpace: "nowrap",
+                      fontVariantNumeric: "tabular-nums",
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontWeight: 800,
+                        color: primaryAmt ? "var(--color-primary)" : "var(--color-text-desc)",
+                      }}
+                    >
+                      {formatContractAmountWon(primaryAmt)}
+                    </div>
+                    {showThtmSub && (
+                      <div style={{ fontSize: "0.72rem", color: "var(--color-text-desc)", marginTop: "2px" }}>
+                        금차 {formatContractAmountWon(item.thtmCntrctAmt)}
+                      </div>
+                    )}
+                  </td>
+
+                  <td
+                    style={{
+                      padding: "13px 14px",
+                      textAlign: "right",
+                      whiteSpace: "nowrap",
+                      color: "var(--color-text-desc)",
+                      fontWeight: 600,
+                      fontVariantNumeric: "tabular-nums",
+                    }}
+                  >
+                    {formatContractDate(item.cntrctCnclsDate)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// 7. 조달청 공공계약·입찰 · 특허(IP) 섹션 + 미제공 공공데이터 통합 컴팩트 요약 카드
 export async function PublicRecordsAndSummarySection({
   companyNm,
   pNm,
@@ -864,6 +1304,8 @@ export async function PublicRecordsAndSummarySection({
   hasNpsData,
   hasFinanceData,
   hasDartData,
+  totalPatentCount,
+  publicContracts = [],
 }: {
   companyNm: string;
   pNm: string;
@@ -871,36 +1313,81 @@ export async function PublicRecordsAndSummarySection({
   hasNpsData: boolean;
   hasFinanceData: boolean;
   hasDartData: boolean;
+  totalPatentCount?: number | null;
+  publicContracts?: PublicContractRecord[];
 }) {
   const [bids, patents] = await Promise.all([
     getCachedBidsByCompany(companyNm, bNo),
     getCachedPatentsByCompany(companyNm, pNm, bNo),
   ]);
 
+  const hasProcurementRecords = publicContracts.length > 0 || bids.length > 0;
+
   const unavailableItems: string[] = [];
   if (!hasNpsData) unavailableItems.push("국민연금(연봉·고용)");
   if (!hasFinanceData) unavailableItems.push("공식 재무제표");
-  if (bids.length === 0) unavailableItems.push("조달청 입찰");
-  if (patents.length === 0) unavailableItems.push("보유 특허(IP)");
+  if (!hasProcurementRecords) unavailableItems.push("조달청 입찰·공공계약");
+  if (patents.length === 0 && !(totalPatentCount && totalPatentCount > 0)) unavailableItems.push("보유 특허(IP)");
   if (!hasDartData) unavailableItems.push("DART 전자공시");
 
   return (
     <>
-      {bids.length > 0 && (
-        <div id="section-bids" style={{ marginTop: "24px", scrollMarginTop: "136px" }}>
-          <h4 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
-            🏛️ 조달청 나라장터 입찰공고 매칭 내역
-          </h4>
-          <BidsSection companyNm={companyNm} bNo={bNo} prefetchedBids={bids} />
+      {hasProcurementRecords && (
+        <div
+          id="section-bids"
+          style={{
+            marginTop: "24px",
+            scrollMarginTop: "136px",
+            display: "flex",
+            flexDirection: "column",
+            gap: "22px",
+          }}
+        >
+          {publicContracts.length > 0 && (
+            <PublicContractsSection contracts={publicContracts} />
+          )}
+
+          {bids.length > 0 && (
+            <div>
+              <h4 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
+                🏛️ 조달청 나라장터 입찰공고 매칭 내역
+              </h4>
+              <BidsSection companyNm={companyNm} bNo={bNo} prefetchedBids={bids} />
+            </div>
+          )}
         </div>
       )}
 
       {patents.length > 0 && (
         <div id="section-ip" style={{ marginTop: "24px", marginBottom: "12px", scrollMarginTop: "136px" }}>
-          <h4 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
-            💡 보유 특허 및 지식재산권(IP) 포트폴리오
-          </h4>
-          <PatentsSection companyNm={companyNm} pNm={pNm} bNo={bNo} prefetchedPatents={patents} />
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", marginBottom: "12px" }}>
+            <h4 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
+              💡 보유 특허 및 지식재산권(IP) 포트폴리오
+            </h4>
+            {totalPatentCount && totalPatentCount > patents.length && (
+              <span
+                style={{
+                  fontSize: "0.78rem",
+                  fontWeight: 800,
+                  color: "var(--color-primary)",
+                  backgroundColor: "var(--color-primary-light)",
+                  padding: "4px 10px",
+                  borderRadius: "999px",
+                  fontVariantNumeric: "tabular-nums",
+                }}
+              >
+                최근 {patents.length.toLocaleString("ko-KR")}건 표시 · 전체{" "}
+                {totalPatentCount.toLocaleString("ko-KR")}건
+              </span>
+            )}
+          </div>
+          <PatentsSection
+            companyNm={companyNm}
+            pNm={pNm}
+            bNo={bNo}
+            prefetchedPatents={patents}
+            totalPatentCount={totalPatentCount}
+          />
         </div>
       )}
 

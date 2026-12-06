@@ -43,7 +43,7 @@ const nextConfig: NextConfig = {
       {
         source: "/search",
         headers: [
-          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "X-Robots-Tag", value: "noindex, follow" },
         ],
       },
     ];

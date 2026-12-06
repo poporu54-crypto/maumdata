@@ -357,46 +357,21 @@ export function buildBusinessDetailJsonLd(params: {
     });
   }
 
-  // 화면에 실제 노출되는 정량·상태 속성
+  // 화면에 실제 노출되는 정량·상태 속성 (Organization/Corporation 표준 필드 knowsAbout·description 매핑)
   const ntsStatus = apiStatus?.b_stt || business.bStt || "계속사업자";
   const taxType = apiStatus?.tax_type || business.taxType || "";
-  const additionalProperties: Array<Record<string, unknown>> = [
-    {
-      "@type": "PropertyValue",
-      name: "국세청 납세자 상태",
-      value: ntsStatus,
-    },
-  ];
-  if (isMeaningfulText(taxType)) {
-    additionalProperties.push({
-      "@type": "PropertyValue",
-      name: "과세유형",
-      value: taxType,
-    });
-  }
+  const knowsAboutItems: string[] = [];
   if (isMeaningfulText(business.b_sector)) {
-    additionalProperties.push({
-      "@type": "PropertyValue",
-      name: "주요 업종",
-      value: business.b_sector.trim(),
-    });
+    knowsAboutItems.push(business.b_sector.trim());
   }
   if (isMeaningfulText(business.is_sme)) {
-    additionalProperties.push({
-      "@type": "PropertyValue",
-      name: "기업 규모",
-      value: business.is_sme.trim(),
-    });
+    knowsAboutItems.push(business.is_sme.trim());
   }
   if (isMeaningfulText(business.listing_status)) {
-    additionalProperties.push({
-      "@type": "PropertyValue",
-      name: "상장 구분",
-      value: business.listing_status.trim(),
-    });
+    knowsAboutItems.push(business.listing_status.trim());
   }
 
-  // 추정치가 아닌 실제 수집 결산 재무가 있을 때만 매출액 포함
+  // 추정치가 아닌 실제 수집 결산 재무가 있을 때만 매출액 요약 반영
   const latestFin =
     business.dataSource !== "estimated" &&
     Array.isArray(business.history) &&
@@ -404,13 +379,13 @@ export function buildBusinessDetailJsonLd(params: {
       ? business.history[business.history.length - 1]
       : null;
 
+  const summaryParts: string[] = [`국세청 납세자 상태: ${ntsStatus}`];
+  if (isMeaningfulText(taxType)) summaryParts.push(`과세유형: ${taxType}`);
+  if (isMeaningfulText(business.b_sector)) summaryParts.push(`주요 업종: ${business.b_sector.trim()}`);
+  if (isMeaningfulText(business.is_sme)) summaryParts.push(`기업 규모: ${business.is_sme.trim()}`);
+  if (isMeaningfulText(business.listing_status)) summaryParts.push(`상장 구분: ${business.listing_status.trim()}`);
   if (latestFin && typeof latestFin.revenue === "number" && latestFin.revenue > 0) {
-    additionalProperties.push({
-      "@type": "PropertyValue",
-      name: `${latestFin.year}년 매출액`,
-      value: latestFin.revenue,
-      unitText: "억원 (KRW 100M)",
-    });
+    summaryParts.push(`${latestFin.year}년 매출액: ${latestFin.revenue.toLocaleString("ko-KR")}억원`);
   }
 
   const rawPhone = business.enpTlno || business.telNo;
@@ -459,12 +434,12 @@ export function buildBusinessDetailJsonLd(params: {
           },
         }
       : {}),
+    ...(knowsAboutItems.length > 0 ? { knowsAbout: knowsAboutItems } : {}),
     ...(isMeaningfulText(business.description)
       ? { description: business.description.trim() }
       : {
-          description: `${business.b_nm}(사업자등록번호 ${formattedBNo})의 국세청 실시간 납세상태(${ntsStatus}), 업종, 소재지, 재무 및 국민연금 고용 분석 정보`,
+          description: `${business.b_nm}(사업자등록번호 ${formattedBNo}) 기업 분석 정보 — ${summaryParts.join(" · ")}`,
         }),
-    additionalProperty: additionalProperties,
   };
 
   const faqNode = buildFaqPageNode(pageUrl, faqs);
@@ -901,8 +876,7 @@ export function buildDirectoryHubJsonLd(params: {
         [
           { name: "홈", path: "/" },
           { name: "기업 랭킹 · 디렉토리", path: "/directory" },
-          { name: kindLabel, path: "/directory" },
-          { name: title, path },
+          { name: `${kindLabel} · ${title}`, path },
         ],
         path
       ),

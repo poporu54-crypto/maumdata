@@ -75,6 +75,7 @@ export default function AdBanner() {
         textAlign: "center",
         width: "100%",
         maxWidth: "100%",
+        minWidth: 0,
         maxHeight: isFilled ? "none" : "0px",
         opacity: isFilled ? 1 : 0,
         pointerEvents: isFilled ? "auto" : "none",
@@ -95,8 +96,10 @@ export default function AdBanner() {
           display: "block",
           width: "100%",
           maxWidth: "100%",
+          minWidth: 0,
           backgroundColor: "transparent",
           overflow: "hidden",
+          boxSizing: "border-box",
         }}
         data-ad-client="ca-pub-3713361723411048"
         data-ad-slot="2095684443"
