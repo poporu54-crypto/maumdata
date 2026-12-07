@@ -89,15 +89,20 @@ export async function GET(request: NextRequest) {
     const separator = stateInfo.returnTo.includes("?") ? "&" : "?";
 
     // 모바일 네이티브 앱 딥링크 전용: 60초 단기 교환 토큰만 전달 (장기 세션 토큰 URL 노출 차단)
+    const appReturnQuery =
+      stateInfo.returnTo && stateInfo.returnTo !== "/contracts"
+        ? `&returnTo=${encodeURIComponent(stateInfo.returnTo)}`
+        : "";
+
     if (stateInfo.source === "ios") {
       const shortExchangeToken = encodeURIComponent(createSignedUserSessionToken(userPayload, 60));
-      return NextResponse.redirect(`maumdata://oauth?oauth_session=${shortExchangeToken}`);
+      return NextResponse.redirect(`maumdata://oauth?oauth_session=${shortExchangeToken}${appReturnQuery}`);
     }
 
     if (stateInfo.source === "app") {
       const shortExchangeToken = encodeURIComponent(createSignedUserSessionToken(userPayload, 60));
       const fallbackUrl = `${baseOrigin}${stateInfo.returnTo}${separator}oauth_login=1`;
-      const appIntentUrl = `intent://oauth?oauth_session=${shortExchangeToken}#Intent;scheme=maumdata;package=com.maumdata.dataapp;S.browser_fallback_url=${encodeURIComponent(
+      const appIntentUrl = `intent://oauth?oauth_session=${shortExchangeToken}${appReturnQuery}#Intent;scheme=maumdata;package=com.maumdata.dataapp;S.browser_fallback_url=${encodeURIComponent(
         fallbackUrl
       )};end`;
       const res = NextResponse.redirect(appIntentUrl);

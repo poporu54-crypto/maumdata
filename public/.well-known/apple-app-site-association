@@ -1,0 +1,25 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appIDs": [
+          "74R9VT49S5.com.maumdata.dataapp"
+        ],
+        "components": [
+          { "/": "/admin", "exclude": true },
+          { "/": "/admin/*", "exclude": true },
+          { "/": "/api/*", "exclude": true },
+          { "/": "/sitemap*.xml", "exclude": true },
+          { "/": "/rss*.xml", "exclude": true },
+          { "/": "/*" }
+        ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": [
+      "74R9VT49S5.com.maumdata.dataapp"
+    ]
+  }
+}

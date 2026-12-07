@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.maumdata.dataapp",
+      "sha256_cert_fingerprints": [
+        "79:97:4A:11:CB:14:B4:25:51:E9:4F:C0:A2:31:39:A5:CE:52:D8:BC:F8:A0:46:BC:15:41:AE:59:66:D3:5A:62"
+      ]
+    }
+  }
+]

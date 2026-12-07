@@ -23,6 +23,7 @@ declare global {
     AndroidBridge?: {
       isNativeApp?: () => boolean;
       getAppVersion?: () => string;
+      getPlatform?: () => string;
       sharePdf?: (title: string, base64Data: string, filename: string) => void;
       shareText?: (title: string, text: string, url: string) => void;
       saveOrShareFile?: (
@@ -513,7 +514,12 @@ export function startSocialLogin(provider: "kakao" | "google"): void {
 
   if (isAppEnvironment()) {
     const sourceTag = isIOSAppEnvironment() ? "ios" : "app";
-    const appAuthUrl = `${origin}/api/auth/${provider}?source=${sourceTag}`;
+    const currentPath = `${window.location.pathname}${window.location.search}`;
+    const returnToParam =
+      currentPath && currentPath !== "/contracts"
+        ? `&returnTo=${encodeURIComponent(currentPath)}`
+        : "";
+    const appAuthUrl = `${origin}/api/auth/${provider}?source=${sourceTag}${returnToParam}`;
     if (window.AndroidBridge?.openExternalAuth) {
       try {
         window.AndroidBridge.openExternalAuth(appAuthUrl);
