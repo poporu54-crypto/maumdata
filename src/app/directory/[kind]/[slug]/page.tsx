@@ -15,7 +15,7 @@ import { buildDirectoryHubJsonLd } from "@/lib/structuredData";
 import { buildPageMetadata } from "@/lib/seoMetadata";
 import { formatEokToKorean } from "@/lib/statFormatters";
 
-export const revalidate = 3600;
+export const revalidate = 604800;
 
 export async function generateStaticParams() {
   return [];

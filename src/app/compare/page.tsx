@@ -9,7 +9,7 @@ import JsonLd from "@/components/JsonLd";
 import { ORG_ID, SITE_URL, WEBSITE_ID, buildBreadcrumbNode } from "@/lib/structuredData";
 import { buildPageMetadata } from "@/lib/seoMetadata";
 
-export const revalidate = 3600;
+export const revalidate = 86400;
 
 export const metadata: Metadata = buildPageMetadata({
   title: "기업 1:1 스펙 비교기 (연봉 · 임직원 · 입퇴사율 · 매출 맞대결)",

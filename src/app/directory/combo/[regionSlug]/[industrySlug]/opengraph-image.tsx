@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const alt = "마음데이타 지역·업종 기업 순위 리포트";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
-export const revalidate = 3600;
+export const revalidate = 604800;
 
 function truncateText(text: string, maxLen: number): string {
   const trimmed = text.trim();

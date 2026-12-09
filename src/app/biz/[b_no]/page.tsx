@@ -66,7 +66,7 @@ import {
   estimateAnnualSalaryManwon,
 } from "@/lib/directoryConfig";
 
-export const revalidate = 3600;
+export const revalidate = 604800;
 export const dynamicParams = true;
 
 export async function generateStaticParams() {

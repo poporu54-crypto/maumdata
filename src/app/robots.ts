@@ -14,16 +14,10 @@ const DISALLOWED_PATHS = [
 const AI_SEARCH_BOTS = [
   "OAI-SearchBot",
   "ChatGPT-User",
-  "GPTBot",
-  "PerplexityBot",
   "Perplexity-User",
-  "ClaudeBot",
   "Claude-User",
   "Claude-SearchBot",
-  "Google-Extended",
-  "Applebot-Extended",
   "DuckAssistBot",
-  "MistralAI-User",
 ];
 
 const BLOCKED_BOTS = [
@@ -46,6 +40,14 @@ const BLOCKED_BOTS = [
   "CCBot",
   "Diffbot",
   "ImagesiftBot",
+  "GPTBot",
+  "ClaudeBot",
+  "Google-Extended",
+  "Applebot-Extended",
+  "MistralAI-User",
+  "PerplexityBot",
+  "Meta-ExternalAgent",
+  "FacebookBot",
 ];
 
 export default function robots(): MetadataRoute.Robots {

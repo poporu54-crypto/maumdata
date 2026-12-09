@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export const alt = "마음데이타 기업 분석 리포트";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
-export const revalidate = 3600;
+export const revalidate = 604800;
 
 interface BizOgRow {
   b_nm: string | null;
