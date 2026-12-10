@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/cron/enrich-tier1?limit=12",
-      "schedule": "30 22 * * *"
+      "schedule": "0 5 * * *"
     },
     {
       "path": "/api/cron/discover-businesses?corpLimit=6&ftcLimit=10",
