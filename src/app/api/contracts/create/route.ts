@@ -3,6 +3,7 @@ import { createContract } from "@/lib/db";
 import { uploadContractSnapshotToR2 } from "@/lib/r2";
 import crypto from "crypto";
 import {
+  checkRateLimit,
   getAuthenticatedContractUser,
   getClientIp,
   getSafeBaseOrigin,
@@ -11,11 +12,33 @@ import { guardApiRequest } from "@/lib/apiBotGuard";
 
 export const dynamic = "force-dynamic";
 
-function isValidDataImageUrl(val: unknown): boolean {
-  if (!val) return true;
-  if (typeof val !== "string") return false;
-  if (val.length > 700_000) return false;
-  return /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=\s]+$/.test(val);
+const DANGEROUS_FORM_DATA_KEYS = new Set([
+  "signatureImage",
+  "stampImage",
+  "partyBSignatureImage",
+  "brandLogo",
+  "partyASignature",
+  "partyBSignature",
+  "__proto__",
+  "constructor",
+  "prototype",
+]);
+
+function isValidRequiredSignatureDataUrl(val: unknown): val is string {
+  if (typeof val !== "string" || val.length < 32 || val.length > 700_000) {
+    return false;
+  }
+  return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=\s]+$/.test(val);
+}
+
+function sanitizeIncomingFormData(raw: Record<string, any>): Record<string, any> {
+  const cleaned: Record<string, any> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (!DANGEROUS_FORM_DATA_KEYS.has(k)) {
+      cleaned[k] = v;
+    }
+  }
+  return cleaned;
 }
 
 export async function POST(request: NextRequest) {
@@ -30,6 +53,26 @@ export async function POST(request: NextRequest) {
     if (blocked) return blocked;
 
     const ip = getClientIp(request);
+    const authUser = getAuthenticatedContractUser(request);
+
+    // 비로그인 게스트의 대량 계약 생성·스토리지 남용 차단 (10분당 5건)
+    if (!authUser) {
+      const guestLimit = checkRateLimit(`contract_create_guest:${ip}`, 5, 10 * 60 * 1000);
+      if (!guestLimit.allowed) {
+        return NextResponse.json(
+          {
+            error: `비회원 계약서 생성 횟수를 초과했습니다. 로그인하시거나 ${guestLimit.retryAfterSec}초 후 다시 시도해 주세요.`,
+          },
+          {
+            status: 429,
+            headers: {
+              "Cache-Control": "private, no-store, max-age=0",
+              "Retry-After": String(guestLimit.retryAfterSec),
+            },
+          }
+        );
+      }
+    }
 
     const body = await request.json();
     const {
@@ -57,8 +100,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // formData 내 위조 가능한 서명·도장·로고 이미지 키 제거 (H-3 차단)
+    const sanitizedFormData = sanitizeIncomingFormData(formData);
+
     // JSONB / R2 스토리지 폭탄(DoS) 차단: 본문 데이터 최대 150KB 제한
-    const serializedFormSize = Buffer.byteLength(JSON.stringify(formData), "utf8");
+    const serializedFormSize = Buffer.byteLength(JSON.stringify(sanitizedFormData), "utf8");
     if (serializedFormSize > 150_000) {
       return NextResponse.json(
         { error: "계약서 본문 데이터 용량이 허용 범위(150KB)를 초과했습니다." },
@@ -66,19 +112,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!isValidDataImageUrl(partyASignature)) {
+    if (!isValidRequiredSignatureDataUrl(partyASignature)) {
       return NextResponse.json(
-        { error: "유효하지 않거나 용량이 초과된 서명 이미지입니다." },
+        { error: "유효한 발송자 전자서명 이미지(PNG/JPEG/WebP)를 먼저 날인해 주세요." },
         { status: 400 }
       );
     }
 
-    const authUser = getAuthenticatedContractUser(request);
     const verifiedPartyAUserId = authUser ? authUser.id : "";
 
     const enrichedFormData = {
-      ...formData,
-      partyAEmail: (authUser?.email || partyAEmail || formData?.email || "").trim().toLowerCase(),
+      ...sanitizedFormData,
+      partyAEmail: (authUser?.email || partyAEmail || sanitizedFormData?.email || "").trim().toLowerCase(),
       partyBEmail: (partyBEmail || "").trim().toLowerCase(),
     };
 
@@ -116,7 +161,7 @@ export async function POST(request: NextRequest) {
       partyACompany: String(partyACompany || "").slice(0, 120),
       partyABno: String(partyABno || "").slice(0, 32),
       partyAPhone: String(partyAPhone || "").slice(0, 32),
-      partyASignature: partyASignature || "",
+      partyASignature,
       partyAIp: ip,
       partyAUserId: verifiedPartyAUserId,
       partyBName: String(partyBName || "").slice(0, 120),

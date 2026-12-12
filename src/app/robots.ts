@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 
 const DISALLOWED_PATHS = [
   "/api/",
-  "/admin/",
+  "/admin",
   "/sign/",
   "/search",
   "/compare?*",
@@ -50,8 +50,23 @@ const BLOCKED_BOTS = [
   "FacebookBot",
 ];
 
+function resolveCanonicalSiteUrl(): string {
+  const raw = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.maumdata.com")
+    .trim()
+    .replace(/\/+$/, "");
+  try {
+    const parsed = new URL(raw);
+    if (parsed.hostname === "maumdata.com") {
+      parsed.hostname = "www.maumdata.com";
+    }
+    return parsed.origin;
+  } catch {
+    return "https://www.maumdata.com";
+  }
+}
+
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.maumdata.com").replace(/\/$/, "");
+  const baseUrl = resolveCanonicalSiteUrl();
 
   return {
     rules: [

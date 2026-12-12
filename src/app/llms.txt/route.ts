@@ -1,18 +1,19 @@
 import { NextResponse } from "next/server";
 import { getRealPortalStats } from "@/lib/statApi";
 import { getQualifyingRegionIndustryCombos } from "@/lib/directoryApi";
-import { TEMPLATES } from "@/app/form/templatesData";
+import { getAllTemplateSummariesServer } from "@/lib/formSummaries";
 import { SITE_URL } from "@/lib/structuredData";
 
 export const revalidate = 86400;
 
 export async function GET() {
-  const [portalStats, combos] = await Promise.all([
+  const [portalStats, combos, allTemplates] = await Promise.all([
     getRealPortalStats().catch(() => null),
     getQualifyingRegionIndustryCombos(10).catch(() => []),
+    getAllTemplateSummariesServer().catch(() => []),
   ]);
 
-  const templateCount = TEMPLATES.length;
+  const templateCount = allTemplates.length;
   const summary = portalStats?.summary ?? null;
 
   const lines: string[] = [
@@ -89,6 +90,22 @@ export async function GET() {
       }
       lines.push(
         `- [${c.regionName} · ${c.industryName}](${SITE_URL}/directory/combo/${c.regionSlug}/${c.industrySlug}): ${details.join(" · ")}`
+      );
+    }
+  }
+
+  const popularTemplates = allTemplates.filter((t) => t.popular);
+  const representativeTemplates = (
+    popularTemplates.length >= 10
+      ? popularTemplates
+      : [...popularTemplates, ...allTemplates.filter((t) => !t.popular)]
+  ).slice(0, 10);
+
+  if (representativeTemplates.length > 0) {
+    lines.push("", "## Representative Free Form Templates", "");
+    for (const tpl of representativeTemplates) {
+      lines.push(
+        `- [${tpl.title}](${SITE_URL}/form/${tpl.id}): ${tpl.category} 표준 서식`
       );
     }
   }

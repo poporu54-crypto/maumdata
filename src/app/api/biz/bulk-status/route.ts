@@ -4,6 +4,8 @@ import { validateBizrNo } from "@/lib/bizValidation";
 import { getNtsBatchCompanyStatus, type NtsCompanyStatus } from "@/lib/ntsApi";
 import { query } from "@/lib/db";
 import { ingestNewBusinessesFromBulkCheck } from "@/lib/newBizDiscoverer";
+import { consumeExternalApiBudget } from "@/lib/externalApiBudget";
+import { isAdminRequest } from "@/lib/sessionAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -148,6 +150,31 @@ export async function POST(req: NextRequest) {
         { error: "유효한 10자리 사업자등록번호를 1개 이상 입력해 주세요." },
         { status: 400 }
       );
+    }
+
+    // 분산 IP 봇의 국세청 공용 API 쿼터 소진 방어 (전역 슬라이딩 윈도우 한도)
+    if (!isAdminRequest(req)) {
+      const globalBudget = consumeExternalApiBudget("api_biz_bulk_status_global", {
+        maxPerMinute: 120,
+        maxPerHour: 1500,
+      });
+      if (!globalBudget.allowed) {
+        console.warn(
+          `[/api/biz/bulk-status] Global external API budget exhausted (retryAfter=${globalBudget.retryAfterSec}s)`
+        );
+        return NextResponse.json(
+          {
+            error: `실시간 대량 조회 전체 요청 한도가 일시적으로 초과되었습니다. ${globalBudget.retryAfterSec}초 후 다시 시도해 주세요.`,
+          },
+          {
+            status: 429,
+            headers: {
+              "Cache-Control": "private, no-store, max-age=0",
+              "Retry-After": String(globalBudget.retryAfterSec),
+            },
+          }
+        );
+      }
     }
 
     const checksumValidList: string[] = [];

@@ -2,11 +2,25 @@
 
 import React, { useEffect, useRef, useState } from "react";
 
-export default function AdBanner() {
+interface AdBannerProps {
+  /**
+   * 상단/초기 뷰포트 영역에서 광고 미충전 시에도 예약 높이를 유지해 CLS를 0에 가깝게 고정합니다.
+   * 하단/비핵심 영역에서만 false로 지정하면 unfilled 시 부드럽게 접힙니다.
+   */
+  reserveSpace?: boolean;
+  /** 기본 가로 배너 예약 높이(px) */
+  minHeight?: number;
+}
+
+type AdStatus = "loading" | "filled" | "unfilled";
+
+export default function AdBanner({
+  reserveSpace = true,
+  minHeight = 100,
+}: AdBannerProps = {}) {
   const insRef = useRef<HTMLModElement>(null);
   const pushedRef = useRef(false);
-  const [isUnfilled, setIsUnfilled] = useState(false);
-  const [isFilled, setIsFilled] = useState(false);
+  const [status, setStatus] = useState<AdStatus>("loading");
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -16,11 +30,11 @@ export default function AdBanner() {
     const checkStatus = () => {
       const adStatus = insEl.getAttribute("data-ad-status");
       if (adStatus === "unfilled") {
-        setIsUnfilled(true);
+        setStatus("unfilled");
         return true;
       }
       if (adStatus === "filled") {
-        setIsFilled(true);
+        setStatus("filled");
         return true;
       }
       return false;
@@ -39,22 +53,22 @@ export default function AdBanner() {
         ((window as unknown as { adsbygoogle?: unknown[] }).adsbygoogle =
           (window as unknown as { adsbygoogle?: unknown[] }).adsbygoogle || []).push({});
       } catch {
-        setIsUnfilled(true);
+        setStatus("unfilled");
         observer.disconnect();
         return;
       }
     }
 
-    // 애드블록·네트워크 차단 등으로 애드센스 스크립트가 응답하지 않으면 빈 박스를 깔끔하게 접음
+    // lazyOnload 전략을 고려해 충분한 대기 시간(8초) 후 응답 없는 슬롯을 unfilled로 전환
     const fallbackTimer = window.setTimeout(() => {
       const currentStatus = insEl.getAttribute("data-ad-status");
       const hasIframe = Boolean(insEl.querySelector("iframe"));
       if (currentStatus === "unfilled" || (currentStatus !== "filled" && !hasIframe)) {
-        setIsUnfilled(true);
+        setStatus("unfilled");
       } else if (currentStatus === "filled" || hasIframe) {
-        setIsFilled(true);
+        setStatus("filled");
       }
-    }, 3000);
+    }, 8000);
 
     return () => {
       window.clearTimeout(fallbackTimer);
@@ -62,31 +76,33 @@ export default function AdBanner() {
     };
   }, []);
 
-  if (isUnfilled) {
-    return null;
-  }
+  const shouldCollapse = status === "unfilled" && !reserveSpace;
+  const reservedPx = `${minHeight}px`;
 
   return (
     <div
-      className="ad-wrapper ad-container no-print"
+      className={`ad-wrapper ad-container no-print ${reserveSpace ? "ad-reserve-space" : "ad-collapsible"}`}
+      aria-hidden={status === "unfilled" ? true : undefined}
       style={{
-        margin: isFilled ? "24px 0" : "0",
+        margin: shouldCollapse ? "0" : "20px 0",
         padding: 0,
         textAlign: "center",
         width: "100%",
         maxWidth: "100%",
         minWidth: 0,
-        maxHeight: isFilled ? "none" : "0px",
-        opacity: isFilled ? 1 : 0,
-        pointerEvents: isFilled ? "auto" : "none",
+        minHeight: shouldCollapse ? 0 : reservedPx,
+        maxHeight: shouldCollapse ? "0px" : "none",
+        opacity: shouldCollapse ? 0 : 1,
+        pointerEvents: status === "unfilled" ? "none" : "auto",
         backgroundColor: "transparent",
-        overflow: "hidden",
+        overflow: shouldCollapse ? "hidden" : "visible",
         boxSizing: "border-box",
         position: "relative",
         zIndex: 1,
         isolation: "isolate",
-        minHeight: 0,
-        transition: "opacity 0.2s ease",
+        transition: shouldCollapse
+          ? "max-height 0.25s ease, margin 0.25s ease, opacity 0.2s ease"
+          : "opacity 0.2s ease",
       }}
     >
       <ins
@@ -97,8 +113,8 @@ export default function AdBanner() {
           width: "100%",
           maxWidth: "100%",
           minWidth: 0,
+          minHeight: shouldCollapse ? 0 : reservedPx,
           backgroundColor: "transparent",
-          overflow: "hidden",
           boxSizing: "border-box",
         }}
         data-ad-client="ca-pub-3713361723411048"

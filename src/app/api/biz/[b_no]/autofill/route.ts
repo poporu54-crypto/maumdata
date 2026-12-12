@@ -4,6 +4,8 @@ import { validateBizrNo } from "@/lib/bizValidation";
 import { query } from "@/lib/db";
 import { getNtsCompanyStatus } from "@/lib/ntsApi";
 import { getCorpBasicOutline } from "@/lib/corpApi";
+import { consumeExternalApiBudget } from "@/lib/externalApiBudget";
+import { isAdminRequest } from "@/lib/sessionAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +55,18 @@ function cleanValue(raw: unknown): string {
   const trimmed = String(raw ?? "").trim();
   if (!trimmed || PLACEHOLDER_STRINGS.has(trimmed)) return "";
   return trimmed;
+}
+
+function maskEmailPii(raw: unknown): string {
+  const cleaned = cleanValue(raw);
+  if (!cleaned) return "";
+  const atIdx = cleaned.indexOf("@");
+  if (atIdx <= 0 || atIdx === cleaned.length - 1) return "";
+  const local = cleaned.slice(0, atIdx);
+  const domain = cleaned.slice(atIdx + 1);
+  if (!domain.includes(".")) return "";
+  const visiblePrefix = local.length <= 2 ? local.slice(0, 1) : local.slice(0, 2);
+  return `${visiblePrefix}***@${domain}`;
 }
 
 function cleanCrno(raw: unknown): string {
@@ -159,7 +173,7 @@ export async function GET(
           sector,
           bizType,
           tel,
-          email: cleanValue(row.rep_email),
+          email: maskEmailPii(row.rep_email),
           crno: cleanCrno(row.crno),
           bStt,
           bSttCd,
@@ -172,6 +186,31 @@ export async function GET(
     }
 
     // 2. DB 미등재 사업자는 국세청 실시간 상태 + 금융위 법인개요 읽기 전용 병렬 조회 (5초 타임아웃)
+    if (!isAdminRequest(request)) {
+      const externalBudget = consumeExternalApiBudget("api_biz_autofill_external", {
+        maxPerMinute: 60,
+        maxPerHour: 800,
+      });
+      if (!externalBudget.allowed) {
+        console.warn(
+          `[/api/biz/[b_no]/autofill] Global external API budget exhausted (retryAfter=${externalBudget.retryAfterSec}s)`
+        );
+        return NextResponse.json(
+          {
+            found: false,
+            error: `실시간 외부 공공기관 조회 한도가 일시적으로 초과되었습니다. ${externalBudget.retryAfterSec}초 후 다시 시도해 주세요.`,
+          } satisfies BizAutofillResponse,
+          {
+            status: 429,
+            headers: {
+              "Cache-Control": "private, no-store",
+              "Retry-After": String(externalBudget.retryAfterSec),
+            },
+          }
+        );
+      }
+    }
+
     const [nts, corp] = await Promise.all([
       withTimeout(getNtsCompanyStatus(cleanBNo), 5000, null),
       withTimeout(getCorpBasicOutline(cleanBNo), 5000, null),

@@ -19,11 +19,30 @@ import {
 } from "@/lib/structuredData";
 import { buildPageMetadata } from "@/lib/seoMetadata";
 import { formatBizNo, formatEokToKorean } from "@/lib/statFormatters";
+import { NPS_CONTRIBUTION_RATE_PCT, NPS_SHORT_CAP_LABEL } from "@/lib/npsConstants";
 
 export const revalidate = 604800;
 
 export async function generateStaticParams() {
   return [];
+}
+
+function pickJosa(word: string, type: "은는" | "이가" | "과와"): string {
+  const trimmed = word.trim();
+  if (!trimmed) return "";
+  const lastChar = trimmed.charAt(trimmed.length - 1);
+  const code = lastChar.charCodeAt(0);
+  let hasBatchim = false;
+  if (code >= 0xac00 && code <= 0xd7a3) {
+    hasBatchim = (code - 0xac00) % 28 > 0;
+  } else if (/[0-9]/.test(lastChar)) {
+    hasBatchim = /[136780]/.test(lastChar);
+  } else if (/[a-zA-Z]/.test(lastChar)) {
+    hasBatchim = /[lmnrx]/i.test(lastChar);
+  }
+  if (type === "은는") return hasBatchim ? "은" : "는";
+  if (type === "이가") return hasBatchim ? "이" : "가";
+  return hasBatchim ? "과" : "와";
 }
 
 function resolveCanonicalPairSlug(bNoA: string, bNoB: string): {
@@ -72,23 +91,21 @@ export async function generateMetadata({ params }: ComparePairPageProps): Promis
   const { slug: canonicalSlug, isFeatured } = resolveCanonicalPairSlug(a.bNo, b.bNo);
   const canonicalPath = `/compare/${canonicalSlug}`;
 
-  const invalidNames = new Set(["", "-", "상호 정보 없음", "상호 미등록 사업자"]);
+  const invalidNames = new Set([
+    "",
+    "-",
+    "상호 정보 없음",
+    "상호 미등록 사업자",
+    "불러오는 중...",
+    "정보 조회 중...",
+  ]);
   const hasValidNameA = !invalidNames.has(a.name.trim());
   const hasValidNameB = !invalidNames.has(b.name.trim());
-  const hasRichDataA =
-    hasValidNameA &&
-    (a.employees > 0 ||
-      Boolean(a.fscAvgSalaryManwon) ||
-      Boolean(a.latestFinance && a.latestFinance.revenueEok > 0));
-  const hasRichDataB =
-    hasValidNameB &&
-    (b.employees > 0 ||
-      Boolean(b.fscAvgSalaryManwon) ||
-      Boolean(b.latestFinance && b.latestFinance.revenueEok > 0));
-  const shouldNoIndex = !isFeatured && (!hasRichDataA || !hasRichDataB);
+  // 무한 조합(O(N^2)) 색인 폭탄 방지를 위해 공식 큐레이션 빅매치(FEATURED_RIVALRIES)만 색인 허용
+  const shouldNoIndex = !isFeatured || !hasValidNameA || !hasValidNameB;
 
   const title = `${a.name} vs ${b.name} 연봉·임직원·매출·입퇴사율 1:1 비교`;
-  const description = `${a.name}와(과) ${b.name}의 금융위 공시 평균급여·근속연수, 국민연금 추정 평균연봉, 상시 임직원 규모, 당월 입퇴사율, 최근 결산 매출액·영업이익률·부채비율 및 외부감사·공공신뢰 실데이터 정밀 비교 리포트입니다.`;
+  const description = `${a.name}${pickJosa(a.name, "과와")} ${b.name}의 금융위 공시 평균급여·근속연수, 국민연금 추정 평균연봉, 상시 임직원 규모, 당월 입퇴사율, 최근 결산 매출액·영업이익률·부채비율 및 외부감사·공공신뢰 실데이터 정밀 비교 리포트입니다.`;
 
   return buildPageMetadata({
     title,
@@ -155,7 +172,7 @@ function DualBarRow({
           style={{
             fontSize: "1rem",
             fontWeight: winner === "A" ? 900 : 700,
-            color: winner === "A" ? "#2563eb" : "var(--color-text-main)",
+            color: winner === "A" ? "var(--color-info-text)" : "var(--color-text-main)",
           }}
         >
           {valAText} {winner === "A" && <span style={{ fontSize: "0.78rem" }}>👑</span>}
@@ -179,7 +196,7 @@ function DualBarRow({
           style={{
             fontSize: "1rem",
             fontWeight: winner === "B" ? 900 : 700,
-            color: winner === "B" ? "#0d9488" : "var(--color-text-main)",
+            color: winner === "B" ? "var(--color-success-text)" : "var(--color-text-main)",
             textAlign: "right",
           }}
         >
@@ -219,24 +236,6 @@ function DualBarRow({
   );
 }
 
-function pickJosa(word: string, type: "은는" | "이가" | "과와"): string {
-  const trimmed = word.trim();
-  if (!trimmed) return "";
-  const lastChar = trimmed.charAt(trimmed.length - 1);
-  const code = lastChar.charCodeAt(0);
-  let hasBatchim = false;
-  if (code >= 0xac00 && code <= 0xd7a3) {
-    hasBatchim = (code - 0xac00) % 28 > 0;
-  } else if (/[0-9]/.test(lastChar)) {
-    hasBatchim = /[136780]/.test(lastChar);
-  } else if (/[a-zA-Z]/.test(lastChar)) {
-    hasBatchim = /[lmnrx]/i.test(lastChar);
-  }
-  if (type === "은는") return hasBatchim ? "은" : "는";
-  if (type === "이가") return hasBatchim ? "이" : "가";
-  return hasBatchim ? "과" : "와";
-}
-
 function buildCompareFaqs(a: CompanyCompareProfile, b: CompanyCompareProfile): FaqItem[] {
   const faqs: FaqItem[] = [];
 
@@ -274,13 +273,13 @@ function buildCompareFaqs(a: CompanyCompareProfile, b: CompanyCompareProfile): F
     const diff = a.estimatedSalaryManwon - b.estimatedSalaryManwon;
     if (diff === 0) {
       salaryParts.push(
-        `국민연금 고지금액(9% 요율) 역산 추정 평균연봉 기준으로는 두 기업 모두 ${a.estimatedSalaryLabel}으로 동일합니다.`
+        `국민연금 고지금액(${NPS_CONTRIBUTION_RATE_PCT}% 요율, ${NPS_SHORT_CAP_LABEL}) 역산 추정 평균연봉 기준으로는 두 기업 모두 ${a.estimatedSalaryLabel}으로 동일합니다.`
       );
     } else {
       const hi = diff > 0 ? a : b;
       const lo = diff > 0 ? b : a;
       salaryParts.push(
-        `국민연금 고지금액(9% 요율) 역산 추정 평균연봉 기준으로는 ${hi.name}(${hi.estimatedSalaryLabel})${pickJosa(hi.name, "이가")} ${lo.name}(${lo.estimatedSalaryLabel})보다 약 ${Math.abs(diff).toLocaleString("ko-KR")}만원 높습니다.`
+        `국민연금 고지금액(${NPS_CONTRIBUTION_RATE_PCT}% 요율, ${NPS_SHORT_CAP_LABEL}) 역산 추정 평균연봉 기준으로는 ${hi.name}(${hi.estimatedSalaryLabel})${pickJosa(hi.name, "이가")} ${lo.name}(${lo.estimatedSalaryLabel})보다 약 ${Math.abs(diff).toLocaleString("ko-KR")}만원 높습니다.`
       );
     }
   } else if (a.estimatedSalaryLabel) {
@@ -295,7 +294,7 @@ function buildCompareFaqs(a: CompanyCompareProfile, b: CompanyCompareProfile): F
 
   if (salaryParts.length > 0) {
     faqs.push({
-      q: `${a.name}와(과) ${b.name} 중 평균연봉이 더 높은 곳은 어디인가요?`,
+      q: `${a.name}${pickJosa(a.name, "과와")} ${b.name} 중 평균연봉이 더 높은 곳은 어디인가요?`,
       a: salaryParts.join(" "),
     });
   }
@@ -349,7 +348,7 @@ function buildCompareFaqs(a: CompanyCompareProfile, b: CompanyCompareProfile): F
 
   if (scaleParts.length > 0) {
     faqs.push({
-      q: `${a.name}와(과) ${b.name}의 임직원 수와 매출 규모 차이는 어떻게 되나요?`,
+      q: `${a.name}${pickJosa(a.name, "과와")} ${b.name}의 임직원 수와 매출 규모 차이는 어떻게 되나요?`,
       a: scaleParts.join(" "),
     });
   }
@@ -437,7 +436,7 @@ function buildCompareFaqs(a: CompanyCompareProfile, b: CompanyCompareProfile): F
     }
 
     faqs.push({
-      q: `${a.name}와(과) ${b.name}의 외부감사인·상장 구분 등 기업 신뢰 지표 차이는?`,
+      q: `${a.name}${pickJosa(a.name, "과와")} ${b.name}의 외부감사인·상장 구분 등 기업 신뢰 지표 차이는?`,
       a: trustParts.join(" "),
     });
   }
@@ -469,7 +468,7 @@ function buildCompareFaqs(a: CompanyCompareProfile, b: CompanyCompareProfile): F
   }
   if (retentionParts.length > 0) {
     faqs.push({
-      q: `${a.name}와(과) ${b.name}의 평균 근속연수와 인력 유지율 차이는 어떤가요?`,
+      q: `${a.name}${pickJosa(a.name, "과와")} ${b.name}의 평균 근속연수와 인력 유지율 차이는 어떤가요?`,
       a: retentionParts.join(" "),
     });
   }
@@ -497,9 +496,9 @@ function renderKrxPriceCell(
   const hasRate = changeRate !== null && Number.isFinite(changeRate);
   const rateColor =
     hasRate && (changeRate as number) > 0
-      ? "#e11d48"
+      ? "var(--color-danger-text)"
       : hasRate && (changeRate as number) < 0
-        ? "#2563eb"
+        ? "var(--color-info-text)"
         : "var(--color-text-desc)";
   const rateArrow =
     hasRate && (changeRate as number) > 0
@@ -649,7 +648,7 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
         "@id": `${canonicalUrl}#webpage`,
         url: canonicalUrl,
         name: `${a.name} vs ${b.name} 연봉·임직원·매출 1:1 비교 리포트`,
-        description: `${a.name}와 ${b.name}의 공공데이터 기반 연봉·고용·재무 비교 분석`,
+        description: `${a.name}${pickJosa(a.name, "과와")} ${b.name}의 공공데이터 기반 연봉·고용·재무 비교 분석`,
         isPartOf: { "@id": WEBSITE_ID },
         publisher: { "@id": ORG_ID },
         inLanguage: "ko-KR",
@@ -793,9 +792,9 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
                     marginTop: "5px",
                     color:
                       hl.winner === "A"
-                        ? "#2563eb"
+                        ? "var(--color-info-text)"
                         : hl.winner === "B"
-                          ? "#0d9488"
+                          ? "var(--color-success-text)"
                           : "var(--color-text-main)",
                     wordBreak: "keep-all",
                   }}
@@ -831,7 +830,7 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
             }}
           >
             <div>
-              <div style={{ fontSize: "0.74rem", fontWeight: 800, color: "#2563eb" }}>🅰️ 기업 A</div>
+              <div style={{ fontSize: "0.74rem", fontWeight: 800, color: "var(--color-info-text)" }}>🅰️ 기업 A</div>
               <Link
                 href={`/biz/${a.bNo}`}
                 prefetch={false}
@@ -864,7 +863,7 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
             </div>
 
             <div style={{ textAlign: "right" }}>
-              <div style={{ fontSize: "0.74rem", fontWeight: 800, color: "#0d9488" }}>🅱️ 기업 B</div>
+              <div style={{ fontSize: "0.74rem", fontWeight: 800, color: "var(--color-success-text)" }}>🅱️ 기업 B</div>
               <Link
                 href={`/biz/${b.bNo}`}
                 prefetch={false}
@@ -1397,7 +1396,7 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
                         width: "38%",
                         textAlign: "left",
                         fontWeight: 800,
-                        color: "#2563eb",
+                        color: "var(--color-info-text)",
                         fontSize: "0.82rem",
                       }}
                     >
@@ -1421,7 +1420,7 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
                         width: "38%",
                         textAlign: "right",
                         fontWeight: 800,
-                        color: "#0d9488",
+                        color: "var(--color-success-text)",
                         fontSize: "0.82rem",
                       }}
                     >
@@ -1438,7 +1437,7 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
                           fontWeight: 700,
                           color:
                             row.isAuditOpinion && row.va.includes("적정")
-                              ? "#059669"
+                              ? "var(--color-success-text)"
                               : row.va === "-"
                                 ? "var(--color-text-desc)"
                                 : "var(--color-text-main)",
@@ -1464,7 +1463,7 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
                           fontWeight: 700,
                           color:
                             row.isAuditOpinion && row.vb.includes("적정")
-                              ? "#059669"
+                              ? "var(--color-success-text)"
                               : row.vb === "-"
                                 ? "var(--color-text-desc)"
                                 : "var(--color-text-main)",

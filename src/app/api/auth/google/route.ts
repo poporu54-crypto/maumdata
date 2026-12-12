@@ -1,8 +1,10 @@
 import { NextResponse, NextRequest } from "next/server";
 import {
+  createOAuthNonce,
   createSignedOAuthState,
   getSafeBaseOrigin,
   sanitizeReturnToPath,
+  setOAuthNonceCookie,
 } from "@/lib/sessionAuth";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +22,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${baseOrigin}/contracts?auth_error=google_not_configured`);
   }
 
-  const signedState = createSignedOAuthState({ source, returnTo });
+  const nonce = createOAuthNonce();
+  const signedState = createSignedOAuthState({ source, returnTo, nonce });
   const googleAuthUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(
     clientId
   )}&redirect_uri=${encodeURIComponent(
@@ -29,5 +32,7 @@ export async function GET(request: NextRequest) {
     "openid email profile"
   )}&state=${encodeURIComponent(signedState)}`;
 
-  return NextResponse.redirect(googleAuthUrl);
+  const res = NextResponse.redirect(googleAuthUrl);
+  setOAuthNonceCookie(res, nonce);
+  return res;
 }

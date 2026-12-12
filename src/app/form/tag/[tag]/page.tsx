@@ -1,6 +1,7 @@
 import React, { cache } from "react";
 import Link from "next/link";
 import { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { getTagTemplateSummariesServer } from "@/lib/formSummaries";
 import AdSpace from "@/components/AdSpace";
 import JsonLd from "@/components/JsonLd";
@@ -35,6 +36,9 @@ export async function generateMetadata(props: TagPageProps): Promise<Metadata> {
   const canonicalPath = `/form/tag/${encodeURIComponent(decodedTag)}`;
   const matched = await loadTagSummariesCached(decodedTag);
   const isCanonicalTag = CANONICAL_FORM_TAGS.includes(decodedTag);
+  if (!isCanonicalTag && matched.length === 0) {
+    notFound();
+  }
   const shouldNoIndex = matched.length === 0 || !isCanonicalTag;
 
   return buildPageMetadata({
@@ -59,6 +63,10 @@ export default async function TagPage(props: TagPageProps) {
   const { tag } = await props.params;
   const decodedTag = safeDecodeTag(tag);
   const matchedTemplates = await loadTagSummariesCached(decodedTag);
+  const isCanonicalTag = CANONICAL_FORM_TAGS.includes(decodedTag);
+  if (!isCanonicalTag && matchedTemplates.length === 0) {
+    notFound();
+  }
   const tagJsonLd = buildFormTagJsonLd(decodedTag, matchedTemplates);
 
   return (

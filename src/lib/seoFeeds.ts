@@ -37,7 +37,7 @@ const SEO_SNAPSHOT_STALE_MS = 24 * 60 * 60 * 1000; // 24시간
 const SEO_MEMORY_TTL_MS = 60 * 60 * 1000; // 프로세스 메모리 1시간
 
 const SEO_SNAP_KEYS = {
-  sitemapIndex: "seo_feed_v1:sitemap_index",
+  sitemapIndex: "seo_feed_v2:sitemap_index",
   sitemapCore: "seo_feed_v2:sitemap_core",
   sitemapDirectory: "seo_feed_v2:sitemap_directory",
   sitemapForms: "seo_feed_v1:sitemap_forms",
@@ -189,6 +189,31 @@ export function toW3CDate(raw: unknown): string | undefined {
   return valid ? valid.toISOString() : undefined;
 }
 
+function pickLatestIsoDate(
+  ...candidates: Array<unknown>
+): string | undefined {
+  let bestMs = 0;
+  for (const c of candidates) {
+    const d = parseValidDate(c);
+    if (d && d.getTime() > bestMs) {
+      bestMs = d.getTime();
+    }
+  }
+  return bestMs > 0 ? new Date(bestMs).toISOString() : undefined;
+}
+
+function extractLatestLastmod(entries: SitemapEntry[]): string | undefined {
+  let bestMs = 0;
+  for (const e of entries) {
+    if (!e.lastmod) continue;
+    const d = parseValidDate(e.lastmod);
+    if (d && d.getTime() > bestMs) {
+      bestMs = d.getTime();
+    }
+  }
+  return bestMs > 0 ? new Date(bestMs).toISOString() : undefined;
+}
+
 /**
  * RSS 2.0 표준 RFC 822(1123) 날짜 포맷 변환
  */
@@ -224,55 +249,76 @@ const MARKET_AREA_DONG_CODES = [
 
 /**
  * Sitemap Index(/sitemap.xml)용 하위 사이트맵 목록 및 각 섹션별 실제 최신 수정일 계산
+ * - businesses.has_disclosures 영속 컬럼 + system_settings 스냅샷 갱신 시각 활용 (125K business_disclosures 풀스캔 제거)
  */
 async function computeSitemapIndexEntries(): Promise<SitemapEntry[]> {
   let coreLastmod: string | undefined;
+  let directoryLastmod: string | undefined;
   let formsLastmod: string | undefined;
   let companiesLastmod: string | undefined;
 
   try {
-    const res = await query(`
-      WITH disc AS (
-        SELECT DISTINCT b_no FROM business_disclosures
-      )
-      SELECT
-        (SELECT MAX(created_at) FROM document_templates WHERE created_at >= '2020-01-01'::timestamptz) AS max_tpl_dt,
-        (
-          SELECT MAX(
-            GREATEST(
-              CASE WHEN b.nts_last_sync_at >= '2020-01-01'::timestamptz THEN b.nts_last_sync_at ELSE NULL END,
-              CASE WHEN b.nps_last_sync_at >= '2020-01-01'::timestamptz THEN b.nps_last_sync_at ELSE NULL END,
-              CASE WHEN b.dart_last_sync_at >= '2020-01-01'::timestamptz THEN b.dart_last_sync_at ELSE NULL END
+    const [dbRes, snapMetaRes] = await Promise.all([
+      query(`
+        SELECT
+          (SELECT MAX(created_at) FROM public.document_templates WHERE created_at >= '2020-01-01'::timestamptz AND created_at <= NOW() + INTERVAL '2 days') AS max_tpl_dt,
+          (
+            SELECT MAX(
+              GREATEST(
+                CASE WHEN b.nts_last_sync_at >= '2020-01-01'::timestamptz AND b.nts_last_sync_at <= NOW() + INTERVAL '2 days' THEN b.nts_last_sync_at ELSE NULL END,
+                CASE WHEN b.nps_last_sync_at >= '2020-01-01'::timestamptz AND b.nps_last_sync_at <= NOW() + INTERVAL '2 days' THEN b.nps_last_sync_at ELSE NULL END,
+                CASE WHEN b.dart_last_sync_at >= '2020-01-01'::timestamptz AND b.dart_last_sync_at <= NOW() + INTERVAL '2 days' THEN b.dart_last_sync_at ELSE NULL END,
+                CASE WHEN b.fin_last_sync_at >= '2020-01-01'::timestamptz AND b.fin_last_sync_at <= NOW() + INTERVAL '2 days' THEN b.fin_last_sync_at ELSE NULL END
+              )
             )
-          )
-          FROM businesses b
-          LEFT JOIN disc ON b.b_no = disc.b_no
-          WHERE b.b_stt_cd = '01'
-            AND b.b_nm IS NOT NULL
-            AND b.b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
-            AND (
-              COALESCE(b.nps_sbscrb_nmps, 0) > 0
-              OR b.market_board IN ('KOSPI', 'KOSDAQ')
-              OR b.listing_status IN ('유가', '코스닥', '코넥스', '상장')
-              OR COALESCE(b.latest_revenue, 0) > 0
-              OR disc.b_no IS NOT NULL
-            )
-        ) AS max_biz_dt
-    `);
+            FROM public.businesses b
+            WHERE b.b_stt_cd = '01'
+              AND b.b_nm IS NOT NULL
+              AND b.b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자', '불러오는 중...', '정보 조회 중...')
+              AND (
+                b.nps_sbscrb_nmps > 0
+                OR b.market_board IN ('KOSPI', 'KOSDAQ')
+                OR b.listing_status IN ('유가', '코스닥', '코넥스', '상장')
+                OR b.latest_revenue > 0
+                OR b.has_disclosures = true
+              )
+              AND NOT EXISTS (SELECT 1 FROM public.invalid_businesses inv WHERE inv.b_no = b.b_no)
+          ) AS max_biz_dt
+      `),
+      query(
+        `SELECT key, updated_at
+         FROM public.system_settings
+         WHERE key = ANY($1::text[])`,
+        [[
+          SEO_SNAP_KEYS.sitemapCore,
+          SEO_SNAP_KEYS.sitemapDirectory,
+          SEO_SNAP_KEYS.sitemapForms,
+          SEO_SNAP_KEYS.sitemapCompanies,
+        ]]
+      ),
+    ]);
 
-    const row = res.rows[0];
-    if (row) {
-      formsLastmod = toW3CDate(row.max_tpl_dt);
-      companiesLastmod = toW3CDate(row.max_biz_dt);
-      coreLastmod = companiesLastmod || formsLastmod;
+    const snapUpdatedMap = new Map<string, string>();
+    for (const r of snapMetaRes.rows) {
+      const iso = toW3CDate(r.updated_at);
+      if (iso) snapUpdatedMap.set(String(r.key), iso);
     }
+
+    const row = dbRes.rows[0];
+    const maxTplDt = toW3CDate(row?.max_tpl_dt);
+    const maxBizDt = toW3CDate(row?.max_biz_dt);
+
+    formsLastmod = pickLatestIsoDate(maxTplDt, snapUpdatedMap.get(SEO_SNAP_KEYS.sitemapForms));
+    companiesLastmod = pickLatestIsoDate(maxBizDt, snapUpdatedMap.get(SEO_SNAP_KEYS.sitemapCompanies));
+    directoryLastmod = pickLatestIsoDate(maxBizDt, snapUpdatedMap.get(SEO_SNAP_KEYS.sitemapDirectory));
+    coreLastmod = pickLatestIsoDate(maxBizDt, maxTplDt, snapUpdatedMap.get(SEO_SNAP_KEYS.sitemapCore));
   } catch (err) {
     console.error("[seoFeeds] Failed to query sitemap index timestamps:", err);
   }
 
   return [
     { loc: `${SITE_URL}/sitemap/core.xml`, lastmod: coreLastmod },
-    { loc: `${SITE_URL}/sitemap/directory.xml`, lastmod: companiesLastmod },
+    { loc: `${SITE_URL}/sitemap/directory.xml`, lastmod: directoryLastmod || companiesLastmod },
     { loc: `${SITE_URL}/sitemap/forms.xml`, lastmod: formsLastmod },
     { loc: `${SITE_URL}/sitemap/companies.xml`, lastmod: companiesLastmod },
   ];
@@ -291,12 +337,13 @@ async function computeDirectorySitemapEntries(): Promise<SitemapEntry[]> {
     const res = await query(`
       SELECT MAX(
         GREATEST(
-          CASE WHEN nts_last_sync_at >= '2020-01-01'::timestamptz THEN nts_last_sync_at ELSE NULL END,
-          CASE WHEN nps_last_sync_at >= '2020-01-01'::timestamptz THEN nps_last_sync_at ELSE NULL END,
-          CASE WHEN dart_last_sync_at >= '2020-01-01'::timestamptz THEN dart_last_sync_at ELSE NULL END
+          CASE WHEN nts_last_sync_at >= '2020-01-01'::timestamptz AND nts_last_sync_at <= NOW() + INTERVAL '2 days' THEN nts_last_sync_at ELSE NULL END,
+          CASE WHEN nps_last_sync_at >= '2020-01-01'::timestamptz AND nps_last_sync_at <= NOW() + INTERVAL '2 days' THEN nps_last_sync_at ELSE NULL END,
+          CASE WHEN dart_last_sync_at >= '2020-01-01'::timestamptz AND dart_last_sync_at <= NOW() + INTERVAL '2 days' THEN dart_last_sync_at ELSE NULL END,
+          CASE WHEN fin_last_sync_at >= '2020-01-01'::timestamptz AND fin_last_sync_at <= NOW() + INTERVAL '2 days' THEN fin_last_sync_at ELSE NULL END
         )
       ) AS max_dt
-      FROM businesses
+      FROM public.businesses
       WHERE b_stt_cd = '01'
     `);
     bizLastmod = toW3CDate(res.rows[0]?.max_dt);
@@ -351,15 +398,16 @@ async function computeCoreSitemapEntries(): Promise<SitemapEntry[]> {
         (
           SELECT MAX(
             GREATEST(
-              CASE WHEN nts_last_sync_at >= '2020-01-01'::timestamptz THEN nts_last_sync_at ELSE NULL END,
-              CASE WHEN nps_last_sync_at >= '2020-01-01'::timestamptz THEN nps_last_sync_at ELSE NULL END,
-              CASE WHEN dart_last_sync_at >= '2020-01-01'::timestamptz THEN dart_last_sync_at ELSE NULL END
+              CASE WHEN nts_last_sync_at >= '2020-01-01'::timestamptz AND nts_last_sync_at <= NOW() + INTERVAL '2 days' THEN nts_last_sync_at ELSE NULL END,
+              CASE WHEN nps_last_sync_at >= '2020-01-01'::timestamptz AND nps_last_sync_at <= NOW() + INTERVAL '2 days' THEN nps_last_sync_at ELSE NULL END,
+              CASE WHEN dart_last_sync_at >= '2020-01-01'::timestamptz AND dart_last_sync_at <= NOW() + INTERVAL '2 days' THEN dart_last_sync_at ELSE NULL END,
+              CASE WHEN fin_last_sync_at >= '2020-01-01'::timestamptz AND fin_last_sync_at <= NOW() + INTERVAL '2 days' THEN fin_last_sync_at ELSE NULL END
             )
           )
-          FROM businesses
+          FROM public.businesses
           WHERE b_stt_cd = '01'
         ) AS max_biz_sync_dt,
-        (SELECT MAX(created_at) FROM document_templates WHERE created_at >= '2020-01-01'::timestamptz) AS max_tpl_dt
+        (SELECT MAX(created_at) FROM public.document_templates WHERE created_at >= '2020-01-01'::timestamptz AND created_at <= NOW() + INTERVAL '2 days') AS max_tpl_dt
     `);
     const row = res.rows[0];
     if (row) {
@@ -490,33 +538,31 @@ export async function getFormsSitemapEntries(): Promise<SitemapEntry[]> {
 
 /**
  * 3) /sitemap/companies.xml: 실데이터(국민연금 가입자 > 0, 매출 재무제표, DART 공시, 상장 여부)가
- * 검증된 계속사업자 Tier 1 알짜 기업만 엄선하여 수록
+ * 검증된 계속사업자 Tier 1 알짜 기업만 엄선하여 수록 (/biz/[b_no] 품질 게이트 100% 정렬, has_disclosures 영속 컬럼 직결)
  */
 async function computeTier1CompanySitemapEntries(): Promise<SitemapEntry[]> {
   try {
     const res = await query(`
-      WITH disc AS (
-        SELECT DISTINCT b_no FROM business_disclosures
-      )
       SELECT
         b.b_no,
         GREATEST(
-          CASE WHEN b.nts_last_sync_at >= '2020-01-01'::timestamptz THEN b.nts_last_sync_at ELSE NULL END,
-          CASE WHEN b.nps_last_sync_at >= '2020-01-01'::timestamptz THEN b.nps_last_sync_at ELSE NULL END,
-          CASE WHEN b.dart_last_sync_at >= '2020-01-01'::timestamptz THEN b.dart_last_sync_at ELSE NULL END
+          CASE WHEN b.nts_last_sync_at >= '2020-01-01'::timestamptz AND b.nts_last_sync_at <= NOW() + INTERVAL '2 days' THEN b.nts_last_sync_at ELSE NULL END,
+          CASE WHEN b.nps_last_sync_at >= '2020-01-01'::timestamptz AND b.nps_last_sync_at <= NOW() + INTERVAL '2 days' THEN b.nps_last_sync_at ELSE NULL END,
+          CASE WHEN b.dart_last_sync_at >= '2020-01-01'::timestamptz AND b.dart_last_sync_at <= NOW() + INTERVAL '2 days' THEN b.dart_last_sync_at ELSE NULL END,
+          CASE WHEN b.fin_last_sync_at >= '2020-01-01'::timestamptz AND b.fin_last_sync_at <= NOW() + INTERVAL '2 days' THEN b.fin_last_sync_at ELSE NULL END
         ) AS last_sync_at
-      FROM businesses b
-      LEFT JOIN disc ON b.b_no = disc.b_no
+      FROM public.businesses b
       WHERE b.b_stt_cd = '01'
         AND b.b_nm IS NOT NULL
-        AND b.b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
+        AND b.b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자', '불러오는 중...', '정보 조회 중...')
         AND (
-          COALESCE(b.nps_sbscrb_nmps, 0) > 0
+          b.nps_sbscrb_nmps > 0
           OR b.market_board IN ('KOSPI', 'KOSDAQ')
           OR b.listing_status IN ('유가', '코스닥', '코넥스', '상장')
-          OR COALESCE(b.latest_revenue, 0) > 0
-          OR disc.b_no IS NOT NULL
+          OR b.latest_revenue > 0
+          OR b.has_disclosures = true
         )
+        AND NOT EXISTS (SELECT 1 FROM public.invalid_businesses inv WHERE inv.b_no = b.b_no)
       ORDER BY b.nps_sbscrb_nmps DESC NULLS LAST, b.b_no ASC
       LIMIT 45000
     `);
@@ -605,13 +651,10 @@ async function computeRssFeedItems(): Promise<RssFeedItem[]> {
     console.error("[seoFeeds] Failed to query recent templates for RSS:", err);
   }
 
-  // 최근 실제 공공데이터 동기화가 수행된 Tier 1 알짜 기업 25건
+  // 최근 실제 공공데이터 동기화가 수행된 Tier 1 알짜 기업 25건 (has_disclosures 영속 컬럼 직결)
   try {
     const bizRes = await query(`
-      WITH disc AS (
-        SELECT DISTINCT b_no FROM business_disclosures
-      ),
-      ranked AS (
+      WITH ranked AS (
         SELECT
           b.b_no,
           b.b_nm,
@@ -619,22 +662,23 @@ async function computeRssFeedItems(): Promise<RssFeedItem[]> {
           b.b_adr,
           b.nps_sbscrb_nmps,
           GREATEST(
-            CASE WHEN b.nts_last_sync_at >= '2020-01-01'::timestamptz THEN b.nts_last_sync_at ELSE NULL END,
-            CASE WHEN b.nps_last_sync_at >= '2020-01-01'::timestamptz THEN b.nps_last_sync_at ELSE NULL END,
-            CASE WHEN b.dart_last_sync_at >= '2020-01-01'::timestamptz THEN b.dart_last_sync_at ELSE NULL END
+            CASE WHEN b.nts_last_sync_at >= '2020-01-01'::timestamptz AND b.nts_last_sync_at <= NOW() + INTERVAL '2 days' THEN b.nts_last_sync_at ELSE NULL END,
+            CASE WHEN b.nps_last_sync_at >= '2020-01-01'::timestamptz AND b.nps_last_sync_at <= NOW() + INTERVAL '2 days' THEN b.nps_last_sync_at ELSE NULL END,
+            CASE WHEN b.dart_last_sync_at >= '2020-01-01'::timestamptz AND b.dart_last_sync_at <= NOW() + INTERVAL '2 days' THEN b.dart_last_sync_at ELSE NULL END,
+            CASE WHEN b.fin_last_sync_at >= '2020-01-01'::timestamptz AND b.fin_last_sync_at <= NOW() + INTERVAL '2 days' THEN b.fin_last_sync_at ELSE NULL END
           ) AS last_sync_at
-        FROM businesses b
-        LEFT JOIN disc ON b.b_no = disc.b_no
+        FROM public.businesses b
         WHERE b.b_stt_cd = '01'
           AND b.b_nm IS NOT NULL
-          AND b.b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
+          AND b.b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자', '불러오는 중...', '정보 조회 중...')
           AND (
-            COALESCE(b.nps_sbscrb_nmps, 0) > 0
+            b.nps_sbscrb_nmps > 0
             OR b.market_board IN ('KOSPI', 'KOSDAQ')
             OR b.listing_status IN ('유가', '코스닥', '코넥스', '상장')
-            OR COALESCE(b.latest_revenue, 0) > 0
-            OR disc.b_no IS NOT NULL
+            OR b.latest_revenue > 0
+            OR b.has_disclosures = true
           )
+          AND NOT EXISTS (SELECT 1 FROM public.invalid_businesses inv WHERE inv.b_no = b.b_no)
       )
       SELECT b_no, b_nm, b_sector, b_adr, nps_sbscrb_nmps, last_sync_at
       FROM ranked
@@ -702,26 +746,62 @@ export async function refreshRssFeedSnapshot(): Promise<number> {
 
 /**
  * CLI 시딩 및 24시간 주기 스냅샷 전체 강제 갱신 헬퍼
+ * - Neon 0.25 CU RAM/CPU 피크 보호를 위해 6개 무거운 피드를 순차(1건씩) 재구축·저장
+ * - sitemap.xml <lastmod>는 방금 재구축된 하위 스냅샷의 최신 유효 ISO 시각을 직접 반영
  */
 export async function rebuildAllSeoFeedSnapshots() {
-  const [sitemapIndex, sitemapCore, sitemapDirectory, sitemapForms, sitemapCompanies, rss] =
-    await Promise.all([
-      computeSitemapIndexEntries(),
-      computeCoreSitemapEntries(),
-      computeDirectorySitemapEntries(),
-      computeFormsSitemapEntries(),
-      computeTier1CompanySitemapEntries(),
-      computeRssFeedItems(),
-    ]);
+  const sitemapCore = await computeCoreSitemapEntries();
+  await saveSeoSnapshot(SEO_SNAP_KEYS.sitemapCore, sitemapCore);
+  memSeoCache.set(SEO_SNAP_KEYS.sitemapCore, {
+    data: sitemapCore,
+    expiresAt: Date.now() + SEO_MEMORY_TTL_MS,
+  });
 
-  await Promise.all([
-    saveSeoSnapshot(SEO_SNAP_KEYS.sitemapIndex, sitemapIndex),
-    saveSeoSnapshot(SEO_SNAP_KEYS.sitemapCore, sitemapCore),
-    saveSeoSnapshot(SEO_SNAP_KEYS.sitemapDirectory, sitemapDirectory),
-    saveSeoSnapshot(SEO_SNAP_KEYS.sitemapForms, sitemapForms),
-    saveSeoSnapshot(SEO_SNAP_KEYS.sitemapCompanies, sitemapCompanies),
-    saveSeoSnapshot(SEO_SNAP_KEYS.rss, rss),
-  ]);
+  const sitemapDirectory = await computeDirectorySitemapEntries();
+  await saveSeoSnapshot(SEO_SNAP_KEYS.sitemapDirectory, sitemapDirectory);
+  memSeoCache.set(SEO_SNAP_KEYS.sitemapDirectory, {
+    data: sitemapDirectory,
+    expiresAt: Date.now() + SEO_MEMORY_TTL_MS,
+  });
+
+  const sitemapForms = await computeFormsSitemapEntries();
+  await saveSeoSnapshot(SEO_SNAP_KEYS.sitemapForms, sitemapForms);
+  memSeoCache.set(SEO_SNAP_KEYS.sitemapForms, {
+    data: sitemapForms,
+    expiresAt: Date.now() + SEO_MEMORY_TTL_MS,
+  });
+
+  const sitemapCompanies = await computeTier1CompanySitemapEntries();
+  await saveSeoSnapshot(SEO_SNAP_KEYS.sitemapCompanies, sitemapCompanies);
+  memSeoCache.set(SEO_SNAP_KEYS.sitemapCompanies, {
+    data: sitemapCompanies,
+    expiresAt: Date.now() + SEO_MEMORY_TTL_MS,
+  });
+
+  const rss = await computeRssFeedItems();
+  await saveSeoSnapshot(SEO_SNAP_KEYS.rss, rss);
+  memSeoCache.set(SEO_SNAP_KEYS.rss, {
+    data: rss,
+    expiresAt: Date.now() + SEO_MEMORY_TTL_MS,
+  });
+
+  const rebuiltIso = new Date().toISOString();
+  const companiesLastmod = pickLatestIsoDate(extractLatestLastmod(sitemapCompanies), rebuiltIso);
+  const directoryLastmod = pickLatestIsoDate(extractLatestLastmod(sitemapDirectory), companiesLastmod, rebuiltIso);
+  const formsLastmod = pickLatestIsoDate(extractLatestLastmod(sitemapForms), rebuiltIso);
+  const coreLastmod = pickLatestIsoDate(extractLatestLastmod(sitemapCore), companiesLastmod, formsLastmod, rebuiltIso);
+
+  const sitemapIndex: SitemapEntry[] = [
+    { loc: `${SITE_URL}/sitemap/core.xml`, lastmod: coreLastmod },
+    { loc: `${SITE_URL}/sitemap/directory.xml`, lastmod: directoryLastmod },
+    { loc: `${SITE_URL}/sitemap/forms.xml`, lastmod: formsLastmod },
+    { loc: `${SITE_URL}/sitemap/companies.xml`, lastmod: companiesLastmod },
+  ];
+  await saveSeoSnapshot(SEO_SNAP_KEYS.sitemapIndex, sitemapIndex);
+  memSeoCache.set(SEO_SNAP_KEYS.sitemapIndex, {
+    data: sitemapIndex,
+    expiresAt: Date.now() + SEO_MEMORY_TTL_MS,
+  });
 
   return {
     sitemapIndex: sitemapIndex.length,

@@ -35,7 +35,6 @@ export const metadata: Metadata = {
   openGraph: {
     title: "마음데이타(MaumData)",
     description: "국세청 실시간 사업자 상태 조회 및 트렌드, 기업분석, 업종분석, 통계, 무료제공 사업자 정보조회 사이트.",
-    url: "https://www.maumdata.com",
     siteName: "마음데이타",
     locale: "ko_KR",
     type: "website",
@@ -65,13 +64,19 @@ export default function RootLayout({
     <html lang="ko" suppressHydrationWarning>
       <head>
         <script
-          async
-          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3713361723411048"
-          crossOrigin="anonymous"
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem("theme")||localStorage.getItem("maumdata-theme");if(t!=="light"&&t!=="dark"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}if(t==="dark"){document.documentElement.setAttribute("data-theme","dark");}}catch(e){}})();`,
+          }}
         />
       </head>
       <body>
         <JsonLd data={buildSiteGraphJsonLd()} />
+        <Script
+          id="adsense-init"
+          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3713361723411048"
+          strategy="lazyOnload"
+          crossOrigin="anonymous"
+        />
         <Script
           src="https://www.googletagmanager.com/gtag/js?id=G-4ZZ8NXRY9B"
           strategy="afterInteractive"
@@ -120,7 +125,7 @@ export default function RootLayout({
                     마음데이타 독자 기업 정밀 분석 엔진을 바탕으로 구축된 대한민국 대표 민간 기업 데이터 포털 사이트입니다.
                   </p>
                 </div>
-                <div style={{ display: "flex", gap: "48px" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "24px 48px" }}>
                   <div>
                     <div style={{ fontWeight: 600, color: "var(--color-text-sub)", marginBottom: "8px" }}>서비스</div>
                     <ul style={{ listStyle: "none", display: "flex", flexDirection: "column", gap: "6px" }}>

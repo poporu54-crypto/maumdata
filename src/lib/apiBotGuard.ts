@@ -43,10 +43,39 @@ function extractUrlHostname(rawUrl: string | null): string | null {
   const trimmed = rawUrl.trim();
   if (!trimmed) return null;
   try {
-    return new URL(trimmed).hostname.toLowerCase();
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    return parsed.hostname.toLowerCase();
   } catch {
     return null;
   }
+}
+
+const EXTENSION_ORIGIN_PATTERNS: readonly RegExp[] = [
+  /^chrome-extension:\/\/([a-p]{32})$/i,
+  /^edge-extension:\/\/([a-p]{32})$/i,
+  /^moz-extension:\/\/([0-9a-f-]{36})$/i,
+  /^safari-web-extension:\/\/([0-9a-f-]{36})$/i,
+];
+
+function getAllowedExtensionIds(): Set<string> | null {
+  const raw = (process.env.MAUMDATA_EXTENSION_IDS || "").trim();
+  if (!raw) return null;
+  const ids = raw
+    .split(",")
+    .map((id) => id.trim().toLowerCase())
+    .filter(Boolean);
+  return ids.length > 0 ? new Set(ids) : null;
+}
+
+function extractExtensionOrigin(rawUrl: string | null): string | null {
+  if (!rawUrl) return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  const match = trimmed.match(/^((?:chrome|edge|moz|safari-web)-extension:\/\/[^/?#]+)/i);
+  return match ? match[1] : null;
 }
 
 export function isAutomatedApiBot(userAgent: string | null): boolean {
@@ -59,13 +88,24 @@ export function isAutomatedApiBot(userAgent: string | null): boolean {
 
 export function isExtensionOrigin(origin: string | null): boolean {
   if (!origin) return false;
-  const lower = origin.trim().toLowerCase();
-  return (
-    lower.startsWith("chrome-extension://") ||
-    lower.startsWith("moz-extension://") ||
-    lower.startsWith("safari-web-extension://") ||
-    lower.startsWith("edge-extension://")
-  );
+  const trimmed = origin.trim();
+  if (!trimmed) return false;
+
+  let matchedId: string | null = null;
+  for (const pattern of EXTENSION_ORIGIN_PATTERNS) {
+    const match = trimmed.match(pattern);
+    if (match && match[1]) {
+      matchedId = match[1].toLowerCase();
+      break;
+    }
+  }
+  if (!matchedId) return false;
+
+  const allowlist = getAllowedExtensionIds();
+  if (allowlist && !allowlist.has(matchedId)) {
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -84,7 +124,8 @@ export function isTrustedExtensionOrFirstPartyRequest(req: NextRequest): boolean
   }
 
   if (referer) {
-    if (isExtensionOrigin(referer)) return true;
+    const refererExtOrigin = extractExtensionOrigin(referer);
+    if (refererExtOrigin && isExtensionOrigin(refererExtOrigin)) return true;
     const refererHost = extractUrlHostname(referer);
     if (!refererHost || !isTrustedFirstPartyHost(refererHost)) {
       return false;
@@ -152,12 +193,14 @@ export function buildExtensionCorsHeaders(
   const origin = req?.headers.get("origin")?.trim() || "";
   let allowOrigin = "https://www.maumdata.com";
 
-  if (!origin || isExtensionOrigin(origin)) {
-    allowOrigin = origin || "*";
-  } else {
-    const host = extractUrlHostname(origin);
-    if (host && isTrustedFirstPartyHost(host)) {
+  if (origin) {
+    if (isExtensionOrigin(origin)) {
       allowOrigin = origin;
+    } else {
+      const host = extractUrlHostname(origin);
+      if (host && isTrustedFirstPartyHost(host)) {
+        allowOrigin = origin;
+      }
     }
   }
 

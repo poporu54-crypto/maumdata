@@ -1,8 +1,14 @@
 import React from "react";
 import Link from "next/link";
-import { getIndustryAnalysis } from "@/lib/db";
+import { getIndustryAnalysis, type IndustryAnalysisPreloaded } from "@/lib/db";
 import { formatMoney } from "../utils/helpers";
 import { BusinessData } from "../utils/dataLoader";
+import {
+  NPS_ANNUAL_CAP_MANWON,
+  NPS_CONTRIBUTION_RATE_PCT,
+  NPS_STANDARD_LABEL,
+  estimateAnnualSalaryManwonFromNps,
+} from "@/lib/npsConstants";
 
 // 1. 예상 연봉/HR 지표 분석 컴포넌트
 export function SalarySection({
@@ -30,27 +36,18 @@ export function SalarySection({
   const emps = business.npsSbscrbNmps;
   const chrgAmt = business.npsChrgAmt; // 당월 고지 보험료 총액
   const perPersonChrg = chrgAmt / emps;
-  
-  // 국민연금 보험료율 9% (근로자 4.5% + 회사 4.5% = 총 9% 고지)
-  let avgMonthlySalary = perPersonChrg / 0.09;
-  let isCapped = false;
-  let isMinified = false;
 
-  // 국민연금 기준 상/하한액 보정 (월 기준소득월액 상한 617만원)
-  if (avgMonthlySalary >= 6170000) {
-    isCapped = true;
-    avgMonthlySalary = 6170000;
-  } else if (avgMonthlySalary <= 370000) {
-    isMinified = true;
-    avgMonthlySalary = 370000;
+  const salaryInfo = estimateAnnualSalaryManwonFromNps(chrgAmt, emps, 1);
+  if (!salaryInfo) {
+    if (hideWhenEmpty) return null;
+    return null;
   }
 
-  const avgYearlySalary = Math.round((avgMonthlySalary * 12) / 10000); // 만원 단위
-  const formattedSalary = isCapped 
-    ? "7,400만원 이상 (국민연금 상한액 도달)" 
-    : isMinified 
-      ? "2,400만원 미만 (최저임금 수준)" 
-      : `${avgYearlySalary.toLocaleString()}만원`;
+  const formattedSalary = salaryInfo.isCapped
+    ? `${NPS_ANNUAL_CAP_MANWON.toLocaleString("ko-KR")}만원 이상 (국민연금 상한액 도달)`
+    : salaryInfo.isMinified
+      ? "2,400만원 미만 (최저임금 수준)"
+      : `${salaryInfo.yearlyManwon.toLocaleString("ko-KR")}만원`;
 
   const exits = business.lossSbscrbNmps || 0;
   const exitRate = ((exits / emps) * 100).toFixed(1);
@@ -59,9 +56,9 @@ export function SalarySection({
     <div className="card" style={{ padding: "32px", display: "flex", flexDirection: "column", gap: "24px" }}>
       <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
         <span style={{ fontSize: "1.2rem" }}>💳</span>
-        <h4 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
+        <h2 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
           예상 평균 연봉 및 고용 HR 지표
-        </h4>
+        </h2>
       </div>
 
       <div style={{
@@ -87,7 +84,7 @@ export function SalarySection({
             </span>
           </div>
           <span style={{ fontSize: "0.75rem", color: "var(--color-text-desc)", lineHeight: 1.4 }}>
-            * 당월 국민연금 고지총액({Math.round(chrgAmt / 10000).toLocaleString()}만원)과 상시 가입자수({emps}명)의 9% 요율 역산 추정치입니다.
+            * 당월 국민연금 고지총액({Math.round(chrgAmt / 10000).toLocaleString()}만원)과 상시 가입자수({emps}명)의 {NPS_CONTRIBUTION_RATE_PCT}% 요율 역산 추정치입니다. ({NPS_STANDARD_LABEL})
           </span>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "6px" }}>
             <a
@@ -156,7 +153,7 @@ export function SalarySection({
             <span>HR 안정성 등급</span>
             <span style={{
               fontWeight: 700,
-              color: parseFloat(exitRate) > 10 ? "var(--color-danger)" : "var(--color-success)"
+              color: parseFloat(exitRate) > 10 ? "var(--color-danger-text)" : "var(--color-success-text)"
             }}>
               {parseFloat(exitRate) > 10 ? "인력 유출 주의" : "고용 안정 기업"}
             </span>
@@ -174,14 +171,16 @@ export async function IndustrySection({
   employees = 0,
   latestFinanceYear = null,
   hasFinanceData = true,
+  preloaded,
 }: {
   bSector: string;
   bNo: string;
   employees?: number;
   latestFinanceYear?: number | null;
   hasFinanceData?: boolean;
+  preloaded?: IndustryAnalysisPreloaded;
 }) {
-  const analysis = await getIndustryAnalysis(bSector, bNo);
+  const analysis = await getIndustryAnalysis(bSector, bNo, preloaded);
   
   if (analysis.totalCompanies === 0) {
     return null;
@@ -201,6 +200,12 @@ export async function IndustrySection({
     return "#718096";
   };
 
+  const getMetricTextColor = (pct: number) => {
+    if (pct >= 55) return "var(--color-info-text)";
+    if (pct >= 30) return "var(--color-success-text)";
+    return "var(--color-text-sub)";
+  };
+
   const currentYear = new Date().getFullYear();
   const isStaleFinanceYear = Boolean(latestFinanceYear && currentYear - latestFinanceYear > 3);
 
@@ -216,31 +221,31 @@ export async function IndustrySection({
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
           <span style={{ fontSize: "1.2rem" }}>🏢</span>
-          <h4 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
+          <h2 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
             동종 업종 분석 및 업계 순위
-          </h4>
+          </h2>
         </div>
         {latestFinanceYear ? (
           <span
             style={
               isStaleFinanceYear
                 ? {
-                    backgroundColor: "rgba(245, 158, 11, 0.14)",
-                    color: "#d97706",
+                    backgroundColor: "var(--color-warning-bg)",
+                    color: "var(--color-warning-text)",
                     fontSize: "0.8rem",
                     fontWeight: 700,
                     padding: "4px 12px",
                     borderRadius: "30px",
-                    border: "1px solid rgba(245, 158, 11, 0.35)",
+                    border: "1px solid var(--color-warning-border)",
                   }
                 : {
-                    backgroundColor: "rgba(49, 130, 246, 0.08)",
-                    color: "var(--color-primary)",
+                    backgroundColor: "var(--color-info-bg)",
+                    color: "var(--color-info-text)",
                     fontSize: "0.8rem",
                     fontWeight: 700,
                     padding: "4px 12px",
                     borderRadius: "30px",
-                    border: "1px solid rgba(49, 130, 246, 0.2)",
+                    border: "1px solid var(--color-info-border)",
                   }
             }
           >
@@ -265,20 +270,20 @@ export async function IndustrySection({
 
       <div style={{
         display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
+        gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))",
         gap: "32px"
       }}>
         <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-          <h5 style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--color-text-sub)", margin: 0 }}>
+          <h3 style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--color-text-sub)", margin: 0 }}>
             📊 동종 업종 내 상대적 위치 (백분위)
-          </h5>
+          </h3>
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
             {metrics.map((m) => (
               <div key={m.name} style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82rem", fontWeight: 700 }}>
                   <span style={{ color: "var(--color-text-sub)" }}>{m.name}</span>
                   {m.available ? (
-                    <span style={{ color: getBarColor(m.val) }}>
+                    <span style={{ color: getMetricTextColor(m.val) }}>
                       {getPositionText(m.val)} (상위 {Math.max(1, 100 - m.val)}%)
                     </span>
                   ) : (
@@ -312,9 +317,9 @@ export async function IndustrySection({
         <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
           {analysis.leaders.length > 0 && (
             <div>
-              <h5 style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--color-text-sub)", margin: "0 0 14px 0" }}>
+              <h3 style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--color-text-sub)", margin: "0 0 14px 0" }}>
                 🏆 {analysis.groupTitle || bSector} 매출액 순위
-              </h5>
+              </h3>
               <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                 {analysis.leaders.map((l, index) => (
                   <Link
@@ -339,7 +344,7 @@ export async function IndustrySection({
                     <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                       <span style={{
                         fontWeight: 900,
-                        color: index === 0 ? "#ffd700" : index === 1 ? "#c0c0c0" : "#cd7f32"
+                        color: index === 0 ? "var(--color-warning-text)" : index === 1 ? "var(--color-text-sub)" : "var(--color-text-desc)"
                       }}>
                         {index + 1}위
                       </span>
@@ -386,9 +391,9 @@ export async function IndustrySection({
           )}
 
           <div>
-            <h5 style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--color-text-sub)", margin: "0 0 12px 0" }}>
+            <h3 style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--color-text-sub)", margin: "0 0 12px 0" }}>
               ⚠️ 산업별 거시 위험 통계
-            </h5>
+            </h3>
             <div style={{
               display: "grid",
               gridTemplateColumns: "repeat(2, 1fr)",
@@ -404,7 +409,7 @@ export async function IndustrySection({
                 <span style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", fontWeight: 600, display: "block", marginBottom: "4px" }}>
                   업종 평균 폐업률
                 </span>
-                <span style={{ fontSize: "1.3rem", fontWeight: 900, color: analysis.closeRate > 5 ? "var(--color-danger)" : "var(--color-success)" }}>
+                <span style={{ fontSize: "1.3rem", fontWeight: 900, color: analysis.closeRate > 5 ? "var(--color-danger-text)" : "var(--color-success-text)" }}>
                   {analysis.closeRate}%
                 </span>
               </div>
@@ -531,9 +536,9 @@ export function InsightSection({ business }: { business: BusinessData }) {
 
   return (
     <div className="card" style={{ padding: "32px" }}>
-      <h3 style={{ fontSize: "1.3rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
+      <h2 style={{ fontSize: "1.3rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
         {business.history && business.history.length > 0 ? "📊 마음데이타 분석 인사이트" : "📊 마음데이타 고용 분석 인사이트"}
-      </h3>
+      </h2>
       <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", marginBottom: "28px" }}>
         {business.history && business.history.length > 0 
           ? "수집된 재무 및 고용 데이터를 바탕으로 분석된 핵심 트렌드입니다." 
@@ -544,7 +549,7 @@ export function InsightSection({ business }: { business: BusinessData }) {
         <>
           <div style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))",
             gap: "32px",
             marginBottom: "32px",
             alignItems: "stretch"
@@ -622,21 +627,25 @@ export function InsightSection({ business }: { business: BusinessData }) {
                   const exitRate = parseFloat(((exits / emps) * 100).toFixed(1));
 
                   let alertBadge = "✅ 고용 안정 상태";
-                  let alertColor = "#10b981";
-                  let alertBg = "rgba(16, 185, 129, 0.1)";
+                  let alertColor = "var(--color-success-text)";
+                  let alertBg = "var(--color-success-bg)";
+                  let alertBorder = "var(--color-success-border)";
 
                   if (exitRate > 15 && exits > hires) {
                     alertBadge = "⚠️ 인력 급격 유출 경보";
-                    alertColor = "#ef4444";
-                    alertBg = "rgba(239, 68, 68, 0.1)";
+                    alertColor = "var(--color-danger-text)";
+                    alertBg = "var(--color-danger-bg)";
+                    alertBorder = "var(--color-danger-border)";
                   } else if (exitRate > 8 && exits > hires) {
                     alertBadge = "🚨 인력 유출 주의";
-                    alertColor = "#f59e0b";
-                    alertBg = "rgba(245, 158, 11, 0.1)";
+                    alertColor = "var(--color-warning-text)";
+                    alertBg = "var(--color-warning-bg)";
+                    alertBorder = "var(--color-warning-border)";
                   } else if (hireRate > 15 && hires > exits) {
                     alertBadge = "🚀 인력 급성장 중";
-                    alertColor = "#3182f6";
-                    alertBg = "rgba(49, 130, 246, 0.1)";
+                    alertColor = "var(--color-info-text)";
+                    alertBg = "var(--color-info-bg)";
+                    alertBorder = "var(--color-info-border)";
                   }
 
                   let stabilityScore = 85;
@@ -649,11 +658,11 @@ export function InsightSection({ business }: { business: BusinessData }) {
 
                   return (
                     <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
                         <span style={{
                           backgroundColor: alertBg,
                           color: alertColor,
-                          border: `1px solid ${alertColor}33`,
+                          border: `1px solid ${alertBorder}`,
                           padding: "4px 12px",
                           borderRadius: "30px",
                           fontSize: "0.78rem",
@@ -747,10 +756,10 @@ export function InsightSection({ business }: { business: BusinessData }) {
                 fontSize: isCapitalImpaired ? "1.35rem" : "1.6rem",
                 fontWeight: 800,
                 color: isCapitalImpaired
-                  ? "var(--color-danger)"
+                  ? "var(--color-danger-text)"
                   : debtRatio !== null && debtRatio > 150
-                    ? "var(--color-danger)"
-                    : "var(--color-success)"
+                    ? "var(--color-danger-text)"
+                    : "var(--color-success-text)"
               }}>
                 {isCapitalImpaired ? "완전자본잠식" : debtRatio !== null ? `${debtRatio}%` : "-"}
               </div>
@@ -769,7 +778,7 @@ export function InsightSection({ business }: { business: BusinessData }) {
               <div style={{
                 fontSize: "1.6rem",
                 fontWeight: 800,
-                color: isOperatingLoss ? "var(--color-danger)" : "var(--color-primary)"
+                color: isOperatingLoss ? "var(--color-danger-text)" : "var(--color-info-text)"
               }}>
                 {operatingMargin}%
               </div>
@@ -789,21 +798,25 @@ export function InsightSection({ business }: { business: BusinessData }) {
               const exitRate = parseFloat(((exits / emps) * 100).toFixed(1));
 
               let alertBadge = "✅ 고용 안정 상태";
-              let alertColor = "#10b981";
-              let alertBg = "rgba(16, 185, 129, 0.1)";
+              let alertColor = "var(--color-success-text)";
+              let alertBg = "var(--color-success-bg)";
+              let alertBorder = "var(--color-success-border)";
 
               if (exitRate > 15 && exits > hires) {
                 alertBadge = "⚠️ 인력 급격 유출";
-                alertColor = "#ef4444";
-                alertBg = "rgba(239, 68, 68, 0.1)";
+                alertColor = "var(--color-danger-text)";
+                alertBg = "var(--color-danger-bg)";
+                alertBorder = "var(--color-danger-border)";
               } else if (exitRate > 8 && exits > hires) {
                 alertBadge = "🚨 인력 유출 주의";
-                alertColor = "#f59e0b";
-                alertBg = "rgba(245, 158, 11, 0.1)";
+                alertColor = "var(--color-warning-text)";
+                alertBg = "var(--color-warning-bg)";
+                alertBorder = "var(--color-warning-border)";
               } else if (hireRate > 15 && hires > exits) {
                 alertBadge = "🚀 인력 급성장 중";
-                alertColor = "#3182f6";
-                alertBg = "rgba(49, 130, 246, 0.1)";
+                alertColor = "var(--color-info-text)";
+                alertBg = "var(--color-info-bg)";
+                alertBorder = "var(--color-info-border)";
               }
 
               let stabilityScore = 85;
@@ -814,7 +827,7 @@ export function InsightSection({ business }: { business: BusinessData }) {
               return (
                 <div style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))",
                   gap: "24px",
                   backgroundColor: "var(--bg-color-main)",
                   border: "1px solid var(--color-border)",
@@ -823,12 +836,12 @@ export function InsightSection({ business }: { business: BusinessData }) {
                   boxShadow: "var(--shadow-sm)"
                 }}>
                   <div style={{ display: "flex", flexDirection: "column", gap: "10px", justifyContent: "center" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
                       <span style={{ fontSize: "0.85rem", color: "var(--color-text-sub)", fontWeight: 700 }}>실시간 국민연금 고용 지표</span>
                       <span style={{
                         backgroundColor: alertBg,
                         color: alertColor,
-                        border: `1px solid ${alertColor}33`,
+                        border: `1px solid ${alertBorder}`,
                         padding: "2px 8px",
                         borderRadius: "30px",
                         fontSize: "0.72rem",
@@ -837,7 +850,7 @@ export function InsightSection({ business }: { business: BusinessData }) {
                         {alertBadge}
                       </span>
                     </div>
-                    <div style={{ display: "flex", gap: "20px", marginTop: "8px", alignItems: "baseline" }}>
+                    <div style={{ display: "flex", gap: "20px", marginTop: "8px", alignItems: "baseline", flexWrap: "wrap" }}>
                       <div>
                         <span style={{ fontSize: "2.1rem", fontWeight: 900, color: "var(--color-text-main)" }}>
                           {emps.toLocaleString()}
@@ -845,9 +858,9 @@ export function InsightSection({ business }: { business: BusinessData }) {
                         <span style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", fontWeight: 700, marginLeft: "4px" }}>명</span>
                       </div>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 10px", fontSize: "0.8rem", color: "var(--color-text-sub)", fontWeight: 600 }}>
-                        <span style={{ whiteSpace: "nowrap" }}>당월 입사 <span style={{ color: "#3182f6", fontWeight: 700 }}>+{hires.toLocaleString("ko-KR")}명</span></span>
+                        <span style={{ whiteSpace: "nowrap" }}>당월 입사 <span style={{ color: "var(--color-info-text)", fontWeight: 700 }}>+{hires.toLocaleString("ko-KR")}명</span></span>
                         <span style={{ color: "var(--color-border)" }}>|</span>
-                        <span style={{ whiteSpace: "nowrap" }}>퇴사 <span style={{ color: "#ef4444", fontWeight: 700 }}>-{exits.toLocaleString("ko-KR")}명</span></span>
+                        <span style={{ whiteSpace: "nowrap" }}>퇴사 <span style={{ color: "var(--color-danger-text)", fontWeight: 700 }}>-{exits.toLocaleString("ko-KR")}명</span></span>
                       </div>
                     </div>
                   </div>
@@ -919,30 +932,30 @@ export function FinancialTableSection({
         <>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "8px" }}>
             <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-              <h4 style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
+              <h2 style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
                 📋 3개년 주요 재무 상태표 &amp; 손익계산서 요약
-              </h4>
+              </h2>
               {latestYear && (
                 <span
                   style={
                     isStaleYear
                       ? {
-                          backgroundColor: "rgba(245, 158, 11, 0.14)",
-                          color: "#d97706",
+                          backgroundColor: "var(--color-warning-bg)",
+                          color: "var(--color-warning-text)",
                           fontSize: "0.76rem",
                           fontWeight: 700,
                           padding: "3px 10px",
                           borderRadius: "20px",
-                          border: "1px solid rgba(245, 158, 11, 0.35)",
+                          border: "1px solid var(--color-warning-border)",
                         }
                       : {
-                          backgroundColor: "rgba(49, 130, 246, 0.08)",
-                          color: "var(--color-primary)",
+                          backgroundColor: "var(--color-info-bg)",
+                          color: "var(--color-info-text)",
                           fontSize: "0.76rem",
                           fontWeight: 700,
                           padding: "3px 10px",
                           borderRadius: "20px",
-                          border: "1px solid rgba(49, 130, 246, 0.2)",
+                          border: "1px solid var(--color-info-border)",
                         }
                   }
                 >
@@ -1003,13 +1016,13 @@ export function FinancialTableSection({
                 <tr style={{ borderBottom: "1px solid var(--color-border)" }}>
                   <td style={{ padding: "12px 16px", textAlign: "left", color: "var(--color-text-sub)" }}>자본 총계</td>
                   {business.history.map((h, i) => (
-                    <td key={i} style={{ padding: "12px 16px", color: h.totalEquity <= 0 ? "var(--color-danger)" : "var(--color-text-sub)", fontWeight: h.totalEquity <= 0 ? 600 : 400 }}>{formatMoney(h.totalEquity)}</td>
+                    <td key={i} style={{ padding: "12px 16px", color: h.totalEquity <= 0 ? "var(--color-danger-text)" : "var(--color-text-sub)", fontWeight: h.totalEquity <= 0 ? 600 : 400 }}>{formatMoney(h.totalEquity)}</td>
                   ))}
                 </tr>
                 <tr style={{ borderBottom: "1px solid var(--color-border)", backgroundColor: "rgba(49, 130, 246, 0.02)" }}>
-                  <td style={{ padding: "12px 16px", textAlign: "left", fontWeight: 600, color: "var(--color-primary)" }}>매출액 (영업수익)</td>
+                  <td style={{ padding: "12px 16px", textAlign: "left", fontWeight: 600, color: "var(--color-info-text)" }}>매출액 (영업수익)</td>
                   {business.history.map((h, i) => (
-                    <td key={i} style={{ padding: "12px 16px", fontWeight: 700, color: "var(--color-primary)" }}>
+                    <td key={i} style={{ padding: "12px 16px", fontWeight: 700, color: "var(--color-info-text)" }}>
                       {formatMoney(h.revenue)}
                     </td>
                   ))}
@@ -1017,7 +1030,7 @@ export function FinancialTableSection({
                 <tr style={{ borderBottom: "1px solid var(--color-border)" }}>
                   <td style={{ padding: "12px 16px", textAlign: "left", fontWeight: 600 }}>영업이익</td>
                   {business.history.map((h, i) => (
-                    <td key={i} style={{ padding: "12px 16px", color: h.operatingIncome >= 0 ? "var(--color-success)" : "var(--color-danger)", fontWeight: 600 }}>
+                    <td key={i} style={{ padding: "12px 16px", color: h.operatingIncome >= 0 ? "var(--color-success-text)" : "var(--color-danger-text)", fontWeight: 600 }}>
                       {formatMoney(h.operatingIncome)}
                     </td>
                   ))}
@@ -1025,7 +1038,7 @@ export function FinancialTableSection({
                 <tr>
                   <td style={{ padding: "12px 16px", textAlign: "left", color: "var(--color-text-sub)" }}>당기순이익</td>
                   {business.history.map((h, i) => (
-                    <td key={i} style={{ padding: "12px 16px", color: h.netIncome >= 0 ? "var(--color-text-main)" : "var(--color-danger)" }}>
+                    <td key={i} style={{ padding: "12px 16px", color: h.netIncome >= 0 ? "var(--color-text-main)" : "var(--color-danger-text)" }}>
                       {formatMoney(h.netIncome)}
                     </td>
                   ))}

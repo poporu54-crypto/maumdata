@@ -1,6 +1,8 @@
 import React from "react";
 import { Metadata } from "next";
+import JsonLd from "@/components/JsonLd";
 import { buildPageMetadata } from "@/lib/seoMetadata";
+import { ORG_ID, SITE_URL, WEBSITE_ID, buildBreadcrumbNode } from "@/lib/structuredData";
 
 export const revalidate = 86400;
 
@@ -10,9 +12,34 @@ export const metadata: Metadata = buildPageMetadata({
   path: "/privacy",
 });
 
+const PRIVACY_JSON_LD = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": `${SITE_URL}/privacy#webpage`,
+      url: `${SITE_URL}/privacy`,
+      name: "개인정보처리방침 | 마음데이타",
+      description: "지윤 주식회사가 운영하는 마음데이타(MaumData) 서비스의 개인정보처리방침입니다.",
+      isPartOf: { "@id": WEBSITE_ID },
+      publisher: { "@id": ORG_ID },
+      inLanguage: "ko-KR",
+      dateModified: "2026-11-02",
+    },
+    buildBreadcrumbNode(
+      [
+        { name: "홈", path: "/" },
+        { name: "개인정보처리방침", path: "/privacy" },
+      ],
+      "/privacy"
+    ),
+  ],
+};
+
 export default function PrivacyPage() {
   return (
     <div className="animate-fade-in" style={{ padding: "40px 0 80px 0" }}>
+      <JsonLd data={PRIVACY_JSON_LD} />
       <div className="container" style={{ maxWidth: "800px" }}>
         <div className="card" style={{ padding: "40px", display: "flex", flexDirection: "column", gap: "28px" }}>
           <div>
@@ -239,9 +266,9 @@ export default function PrivacyPage() {
               gap: "6px",
             }}
           >
-            <h3 style={{ fontWeight: 800, color: "var(--color-text-sub)", fontSize: "0.9rem", marginBottom: "8px" }}>
+            <h2 style={{ fontWeight: 800, color: "var(--color-text-sub)", fontSize: "0.9rem", marginBottom: "8px" }}>
               사업자 및 서비스 운영 정보
-            </h3>
+            </h2>
             <div>• 상호명: 지윤 주식회사</div>
             <div>• 대표자: 박상욱</div>
             <div>• 사업자등록번호: 137-86-51839</div>

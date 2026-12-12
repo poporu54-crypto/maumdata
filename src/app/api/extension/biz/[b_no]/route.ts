@@ -5,6 +5,8 @@ import { getRecentBidsByCompany } from "@/lib/procurementApi";
 import { getPatentsByCompany } from "@/lib/patentApi";
 import { validateBizrNo } from "@/lib/bizValidation";
 import { buildExtensionCorsHeaders, guardApiRequest } from "@/lib/apiBotGuard";
+import { consumeExternalApiBudget } from "@/lib/externalApiBudget";
+import { isAdminRequest } from "@/lib/sessionAuth";
 
 export async function GET(
   request: NextRequest,
@@ -35,11 +37,39 @@ export async function GET(
   }
 
   try {
-    let { apiStatus, business, isInvalid, isNew } = await getUnifiedBusinessData(bNo, { skipViewRecord: true });
+    let { apiStatus, business, isInvalid, isNew } = await getUnifiedBusinessData(bNo, {
+      skipViewRecord: true,
+      includeRelated: false,
+    });
 
     // DB 미등록 신규 사업자는 확장 프로그램 팝업에서 "불러오는 중..."으로 고착되지 않도록
     // 5.5초 타임아웃 가드 하에 실시간 국세청/금융위/공정위 동기화를 즉시 수행합니다.
     if (isNew && !isInvalid) {
+      if (!isAdminRequest(request)) {
+        const syncBudget = consumeExternalApiBudget("ext_biz_live_sync", {
+          maxPerMinute: 30,
+          maxPerHour: 400,
+        });
+        if (!syncBudget.allowed) {
+          console.warn(
+            `[Extension API] Global live sync budget exhausted for ${bNo} (retryAfter=${syncBudget.retryAfterSec}s)`
+          );
+          return NextResponse.json(
+            {
+              error: `신규 기업 실시간 외부 조회 한도가 일시적으로 초과되었습니다. ${syncBudget.retryAfterSec}초 후 다시 시도해 주세요.`,
+            },
+            {
+              status: 429,
+              headers: {
+                ...corsHeaders,
+                "Cache-Control": "private, no-store",
+                "Retry-After": String(syncBudget.retryAfterSec),
+              },
+            }
+          );
+        }
+      }
+
       let syncTimer: ReturnType<typeof setTimeout> | null = null;
       try {
         const synced = await Promise.race([

@@ -88,6 +88,19 @@ const FALLBACK_KOREAN_LABELS: Record<string, string> = {
 
 const NOOP = () => {};
 
+function sanitizeSignatureDataUrl(val: unknown): string | null {
+  if (typeof val !== "string") return null;
+  const trimmed = val.trim();
+  if (
+    trimmed.startsWith("data:image/png;base64,") ||
+    trimmed.startsWith("data:image/jpeg;base64,") ||
+    trimmed.startsWith("data:image/webp;base64,")
+  ) {
+    return trimmed;
+  }
+  return null;
+}
+
 export default function SignContractPage({ params }: { params: Promise<{ token: string }> }) {
   const resolvedParams = use(params);
   const token = resolvedParams.token;
@@ -153,18 +166,18 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
         cache: "no-store",
       });
       const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || "계약서를 불러올 수 없습니다.");
-      }
-
-      if (data.requiresPin) {
+      if (data.requiresPin || data.pinRequired) {
         setRequiresPin(true);
-        setContract(data.contract);
-        if (data.pinError) {
-          setPinError(data.pinError);
+        setContract(data.contract || { id: "", title: "전자계약서", status: "WAITING_PARTY_B" });
+        if (data.pinError || data.error) {
+          setPinError(data.pinError || data.error);
           clearPinFromSession();
         }
         return;
+      }
+
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "계약서를 불러올 수 없습니다.");
       }
 
       setRequiresPin(false);
@@ -384,9 +397,9 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
     return (
       <div className="container" style={{ maxWidth: "600px", padding: "80px 20px", textAlign: "center" }}>
         <div style={{ fontSize: "3rem", marginBottom: "16px" }}>⚠️</div>
-        <h2 style={{ fontSize: "1.4rem", fontWeight: 800, color: "var(--color-text-main)" }}>
+        <h1 style={{ fontSize: "1.4rem", fontWeight: 800, color: "var(--color-text-main)" }}>
           계약서를 열 수 없습니다
-        </h2>
+        </h1>
         <p style={{ color: "var(--color-text-sub)", margin: "8px 0 24px 0" }}>
           {error || "만료되었거나 유효하지 않은 서명 링크입니다."}
         </p>
@@ -417,19 +430,30 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
             style={{
               fontSize: "0.75rem",
               fontWeight: 800,
-              color: "#2563eb",
-              backgroundColor: "rgba(37, 99, 235, 0.1)",
+              color: "var(--color-info-text)",
+              backgroundColor: "var(--color-info-bg)",
+              border: "1px solid var(--color-info-border)",
               padding: "3px 10px",
               borderRadius: "6px",
             }}
           >
             비대면 전자계약서 열람 보호
           </span>
-          <h2 style={{ margin: "10px 0 6px 0", fontSize: "1.3rem", fontWeight: 800, color: "var(--color-text-main)" }}>
+          <h1 style={{ margin: "10px 0 6px 0", fontSize: "1.3rem", fontWeight: 800, color: "var(--color-text-main)" }}>
             {contract.title}
-          </h2>
+          </h1>
           <p style={{ margin: "0 0 20px 0", fontSize: "0.85rem", color: "var(--color-text-sub)", lineHeight: 1.5 }}>
-            <strong>{contract.partyACompany || contract.partyAName}</strong>님께서 보낸 계약서입니다.<br />
+            {contract.partyACompany || contract.partyAName ? (
+              <>
+                <strong>{contract.partyACompany || contract.partyAName}</strong>님께서 보낸 계약서입니다.
+                <br />
+              </>
+            ) : (
+              <>
+                열람 보호가 설정된 비대면 전자계약서입니다.
+                <br />
+              </>
+            )}
             함께 전달받으신 <strong>임시 비밀번호</strong>를 입력해 주세요.
           </p>
 
@@ -457,7 +481,7 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
             />
 
             {pinError && (
-              <div style={{ fontSize: "0.82rem", color: "#dc2626", fontWeight: 700 }}>
+              <div style={{ fontSize: "0.82rem", color: "var(--color-danger-text)", fontWeight: 700 }}>
                 ⚠️ {pinError}
               </div>
             )}
@@ -506,7 +530,7 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
           style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px", flexWrap: "wrap", gap: "8px" }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <span style={{ fontSize: "0.8rem", color: "#2563eb", fontWeight: 700, backgroundColor: "rgba(37, 99, 235, 0.08)", padding: "3px 10px", borderRadius: "6px" }}>
+            <span style={{ fontSize: "0.8rem", color: "var(--color-info-text)", fontWeight: 700, backgroundColor: "var(--color-info-bg)", border: "1px solid var(--color-info-border)", padding: "3px 10px", borderRadius: "6px" }}>
               안전한 단일 링크 전자계약
             </span>
           </div>
@@ -517,7 +541,7 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
               style={{
                 fontSize: "0.82rem",
                 fontWeight: 700,
-                color: "#2563eb",
+                color: "var(--color-info-text)",
                 textDecoration: "none",
               }}
             >
@@ -533,8 +557,8 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
             style={{
               padding: "20px 24px",
               borderRadius: "16px",
-              background: "linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(5, 150, 105, 0.05) 100%)",
-              border: "1.5px solid rgba(16, 185, 129, 0.3)",
+              background: "var(--color-success-bg)",
+              border: "1.5px solid var(--color-success-border)",
               marginBottom: "24px",
               display: "flex",
               alignItems: "center",
@@ -546,10 +570,10 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
             <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
               <span style={{ fontSize: "2rem" }}>🎉</span>
               <div>
-                <h3 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 800, color: "#065f46" }}>
+                <h2 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 800, color: "var(--color-success-text)" }}>
                   계약 체결 및 클라우드 영구 보관이 완료되었습니다
-                </h3>
-                <p style={{ margin: "4px 0 0 0", fontSize: "0.84rem", color: "#047857" }}>
+                </h2>
+                <p style={{ margin: "4px 0 0 0", fontSize: "0.84rem", color: "var(--color-success-text)" }}>
                   서로 파일을 다시 주고받을 필요 없이, 양측 모두 이 주소와 <strong>내 계약 보관함(/contracts)</strong>에서 언제든 열람하실 수 있습니다.
                 </p>
               </div>
@@ -582,9 +606,9 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
                   style={{
                     padding: "9px 16px",
                     fontSize: "0.88rem",
-                    backgroundColor: "#ffffff",
-                    color: "#065f46",
-                    border: "1px solid #10b981",
+                    backgroundColor: "var(--bg-color-card)",
+                    color: "var(--color-success-text)",
+                    border: "1px solid var(--color-success-border)",
                     borderRadius: "10px",
                     fontWeight: 800,
                     textDecoration: "none",
@@ -597,7 +621,7 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
                 onClick={handlePrint}
                 type="button"
                 className="btn-primary"
-                style={{ padding: "9px 16px", fontSize: "0.88rem", backgroundColor: "#059669", borderRadius: "10px" }}
+                style={{ padding: "9px 16px", fontSize: "0.88rem", backgroundColor: "#047857", borderRadius: "10px" }}
               >
                 🖨️ 체결본 PDF 인쇄/저장
               </button>
@@ -609,8 +633,8 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
             style={{
               padding: "18px 22px",
               borderRadius: "16px",
-              backgroundColor: "rgba(37, 99, 235, 0.08)",
-              border: "1px solid rgba(37, 99, 235, 0.2)",
+              backgroundColor: "var(--color-info-bg)",
+              border: "1px solid var(--color-info-border)",
               marginBottom: "24px",
               display: "flex",
               alignItems: "center",
@@ -622,10 +646,10 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
             <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
               <span style={{ fontSize: "1.6rem" }}>✍️</span>
               <div>
-                <div style={{ fontSize: "1rem", fontWeight: 800, color: "#1e40af" }}>
+                <div style={{ fontSize: "1rem", fontWeight: 800, color: "var(--color-info-text)" }}>
                   {contract.partyACompany || contract.partyAName}님께서 작성한 계약서입니다
                 </div>
-                <div style={{ fontSize: "0.82rem", color: "#2563eb" }}>
+                <div style={{ fontSize: "0.82rem", color: "var(--color-info-text)" }}>
                   아래 계약 조항 전문을 확인하시고 하단 <strong>[서명하기]</strong> 버튼을 누르면 즉시 체결됩니다.
                 </div>
               </div>
@@ -698,8 +722,11 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
                   templateId={contract.templateId}
                   data={{
                     ...formData,
-                    signatureImage: contract.partyASignature || formData.signatureImage,
-                    partyBSignatureImage: contract.partyBSignature || formData.partyBSignatureImage,
+                    signatureImage: sanitizeSignatureDataUrl(contract.partyASignature),
+                    stampImage: null,
+                    partyBSignatureImage: sanitizeSignatureDataUrl(
+                      partyBSignature || contract.partyBSignature
+                    ),
                   }}
                   readOnly={true}
                   handleFieldInputDirect={NOOP}
@@ -716,19 +743,19 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
                   }
                   if (el.type === "subtitle") {
                     return (
-                      <h3
+                      <h2
                         key={idx}
                         style={{
                           fontSize: "1.02rem",
                           fontWeight: 800,
                           color: "#0f172a",
-                          borderLeft: "4px solid #2563eb",
+                          borderLeft: "4px solid #1d4ed8",
                           paddingLeft: "10px",
                           margin: "16px 0 6px 0",
                         }}
                       >
                         {bindTemplateText(el.value)}
-                      </h3>
+                      </h2>
                     );
                   }
                   if (el.type === "paragraph") {
@@ -834,9 +861,9 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
               </div>
             ) : (
               <>
-                <h3 style={{ fontSize: "1.05rem", fontWeight: 800, borderLeft: "4px solid #2563eb", paddingLeft: "10px", marginBottom: "14px" }}>
+                <h2 style={{ fontSize: "1.05rem", fontWeight: 800, borderLeft: "4px solid #1d4ed8", paddingLeft: "10px", marginBottom: "14px" }}>
                   주요 계약 조건 및 약정 내역
-                </h3>
+                </h2>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.88rem", border: "1px solid #e2e8f0" }}>
                   <tbody>
                     {Object.entries(formData)
@@ -906,10 +933,12 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
                   <span>{contract.partyACompany} {contract.partyAName}</span>
                   <span style={{ position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center", marginLeft: "6px" }}>
                     <span>(인)</span>
-                    {contract.partyASignature && (
+                    {sanitizeSignatureDataUrl(contract.partyASignature) && (
                       <img
-                        src={contract.partyASignature}
+                        src={sanitizeSignatureDataUrl(contract.partyASignature)!}
                         alt="갑 서명"
+                        width={58}
+                        height={58}
                         style={{
                           position: "absolute",
                           top: "50%",
@@ -940,10 +969,12 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
                   <span>{contract.partyBCompany || ""} {contract.partyBName || ""}</span>
                   <span style={{ position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center", marginLeft: "6px" }}>
                     <span>(인)</span>
-                    {partyBSignature && (
+                    {sanitizeSignatureDataUrl(partyBSignature) && (
                       <img
-                        src={partyBSignature}
+                        src={sanitizeSignatureDataUrl(partyBSignature)!}
                         alt="을 서명"
+                        width={58}
+                        height={58}
                         style={{
                           position: "absolute",
                           top: "50%",

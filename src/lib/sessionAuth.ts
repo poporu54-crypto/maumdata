@@ -1,8 +1,17 @@
 import crypto from "crypto";
+import { promisify } from "util";
 import { NextRequest, NextResponse } from "next/server";
+
+const scryptAsync = promisify(crypto.scrypt) as (
+  password: crypto.BinaryLike,
+  salt: crypto.BinaryLike,
+  keylen: number
+) => Promise<Buffer>;
 
 export const ADMIN_COOKIE_NAME = "admin_session";
 export const USER_COOKIE_NAME = "md_user_session";
+export const OAUTH_NONCE_COOKIE_NAME = "maumdata_oauth_nonce";
+export const MAX_PASSWORD_BYTES = 128;
 
 export interface SessionUserPayload {
   id: string;
@@ -12,27 +21,41 @@ export interface SessionUserPayload {
   provider: "kakao" | "google" | "quick";
 }
 
-function getSigningSecret(namespace: "admin" | "user" | "oauth"): string {
-  const base =
-    process.env.SESSION_SECRET ||
-    process.env.ADMIN_SESSION_SECRET ||
+function getSigningSecret(
+  namespace: "admin" | "user" | "oauth" | "oauth_exchange"
+): string {
+  const primary = (process.env.SESSION_SECRET || process.env.ADMIN_SESSION_SECRET || "").trim();
+  if (primary) {
+    return crypto
+      .createHmac("sha256", primary)
+      .update(`maumdata-session-v2:${namespace}`)
+      .digest("hex");
+  }
+
+  const fallback = (
+    process.env.ADMIN_API_KEY ||
     process.env.ADMIN_PASSWORD ||
     process.env.GOOGLE_CLIENT_SECRET ||
     process.env.KAKAO_CLIENT_SECRET ||
     process.env.DATABASE_URL ||
-    "";
-  if (!base) {
+    ""
+  ).trim();
+  if (!fallback) {
     if (process.env.NODE_ENV === "production") {
       throw new Error("Missing required signing secret environment variable in production");
     }
     return crypto
       .createHash("sha256")
-      .update(`maumdata::${namespace}::dev-only::local`)
+      .update(`maumdata-session-v2:${namespace}:dev-only:local`)
       .digest("hex");
   }
-  return crypto
+  const derivedFallback = crypto
     .createHash("sha256")
-    .update(`maumdata::${namespace}::v2::${base}`)
+    .update(`maumdata-session-v2:${fallback}`)
+    .digest("hex");
+  return crypto
+    .createHmac("sha256", derivedFallback)
+    .update(`maumdata-ns:${namespace}`)
     .digest("hex");
 }
 
@@ -91,13 +114,23 @@ export function verifyAdminPassword(inputKey: string | null | undefined): boolea
   return safeStringEqual(inputKey.trim(), configured);
 }
 
-export function isAdminRequest(req: NextRequest): boolean {
+export function verifyAdminApiKey(inputKey: string | null | undefined): boolean {
+  const configured = (process.env.ADMIN_API_KEY || "").trim();
+  if (configured.length < 32 || !inputKey) return false;
+  return safeStringEqual(inputKey.trim(), configured);
+}
+
+export function isAdminCookieRequest(req: NextRequest): boolean {
   const cookieToken = req.cookies.get(ADMIN_COOKIE_NAME)?.value;
-  if (verifyAdminSessionToken(cookieToken)) {
+  return verifyAdminSessionToken(cookieToken);
+}
+
+export function isAdminRequest(req: NextRequest): boolean {
+  if (isAdminCookieRequest(req)) {
     return true;
   }
   const headerKey = req.headers.get("x-admin-key");
-  if (headerKey && verifyAdminPassword(headerKey)) {
+  if (headerKey && verifyAdminApiKey(headerKey)) {
     return true;
   }
   return false;
@@ -161,7 +194,13 @@ export function verifySignedUserSessionToken(
   try {
     const parsed = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
     const now = Math.floor(Date.now() / 1000);
-    if (!parsed?.id || !parsed?.email || typeof parsed?.exp !== "number" || parsed.exp < now) {
+    if (
+      parsed?.purpose === "oauth_exchange" ||
+      !parsed?.id ||
+      !parsed?.email ||
+      typeof parsed?.exp !== "number" ||
+      parsed.exp < now
+    ) {
       return null;
     }
     return {
@@ -274,20 +313,49 @@ export function isTrustedAdminOrigin(req: NextRequest): boolean {
 
   if (origin) return checkHost(origin);
   if (referer) return checkHost(referer);
-  // x-admin-key CLI 호출은 허용, 쿠키 전용 브라우저 요청은 same-origin/none만 허용
-  if (req.headers.get("x-admin-key")) return true;
+  // 유효한 고엔트로피 ADMIN_API_KEY CLI 호출은 허용, 쿠키 전용 브라우저 요청은 same-origin/none만 허용
+  if (verifyAdminApiKey(req.headers.get("x-admin-key"))) return true;
   return secFetchSite === "same-origin" || secFetchSite === "same-site" || secFetchSite === "";
+}
+
+export function createOAuthNonce(): string {
+  return crypto.randomBytes(16).toString("hex");
+}
+
+export function setOAuthNonceCookie(res: NextResponse, nonce: string): void {
+  res.cookies.set(OAUTH_NONCE_COOKIE_NAME, nonce, {
+    path: "/api/auth",
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 600,
+  });
+}
+
+export function clearOAuthNonceCookie(res: NextResponse): void {
+  res.cookies.set(OAUTH_NONCE_COOKIE_NAME, "", {
+    path: "/api/auth",
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 0,
+  });
 }
 
 export function createSignedOAuthState(params: {
   source?: string;
   returnTo?: string;
+  nonce?: string;
 }): string {
   const now = Math.floor(Date.now() / 1000);
+  const nonce =
+    typeof params.nonce === "string" && params.nonce.trim().length > 0
+      ? params.nonce.trim()
+      : createOAuthNonce();
   const payload = {
     s: params.source === "app" || params.source === "ios" ? params.source : "web",
     r: sanitizeReturnToPath(params.returnTo),
-    n: crypto.randomBytes(10).toString("hex"),
+    n: nonce,
     exp: now + 60 * 15,
   };
   const payloadB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
@@ -295,58 +363,170 @@ export function createSignedOAuthState(params: {
   return `${payloadB64}.${sig}`;
 }
 
-export function verifySignedOAuthState(rawState: string | null | undefined): {
+export function verifySignedOAuthState(
+  rawState: string | null | undefined,
+  expectedNonce?: string | null
+): {
   valid: boolean;
+  nonceValid: boolean;
   source: "web" | "app" | "ios";
   returnTo: string;
 } {
   if (!rawState) {
-    return { valid: false, source: "web", returnTo: "/contracts" };
+    return { valid: false, nonceValid: false, source: "web", returnTo: "/contracts" };
   }
   if (rawState === "app" || rawState === "ios") {
-    return { valid: false, source: rawState, returnTo: "/contracts" };
+    return { valid: false, nonceValid: false, source: rawState, returnTo: "/contracts" };
   }
   const parts = rawState.split(".");
   if (parts.length !== 2) {
-    return { valid: false, source: "web", returnTo: "/contracts" };
+    return { valid: false, nonceValid: false, source: "web", returnTo: "/contracts" };
   }
   const [payloadB64, sig] = parts;
   const expectedSig = hmacSign(payloadB64, getSigningSecret("oauth"));
   if (!safeStringEqual(sig, expectedSig)) {
-    return { valid: false, source: "web", returnTo: "/contracts" };
+    return { valid: false, nonceValid: false, source: "web", returnTo: "/contracts" };
   }
   try {
     const parsed = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
     const now = Math.floor(Date.now() / 1000);
     if (typeof parsed?.exp !== "number" || parsed.exp < now) {
-      return { valid: false, source: "web", returnTo: "/contracts" };
+      return { valid: false, nonceValid: false, source: "web", returnTo: "/contracts" };
     }
     const source = parsed.s === "app" || parsed.s === "ios" ? parsed.s : "web";
+    const stateNonce = typeof parsed?.n === "string" ? parsed.n.trim() : "";
+    const hasExpected = typeof expectedNonce === "string" && expectedNonce.trim().length >= 16;
+    const nonceValid =
+      stateNonce.length >= 16 &&
+      hasExpected &&
+      safeStringEqual(stateNonce, expectedNonce.trim());
+    const requireNonce = arguments.length >= 2 || expectedNonce !== undefined;
+    const valid = requireNonce ? nonceValid : true;
     return {
-      valid: true,
+      valid,
+      nonceValid,
       source,
       returnTo: sanitizeReturnToPath(parsed.r),
     };
   } catch {
-    return { valid: false, source: "web", returnTo: "/contracts" };
+    return { valid: false, nonceValid: false, source: "web", returnTo: "/contracts" };
+  }
+}
+
+const MAX_USED_OAUTH_JTI = 5000;
+const globalOAuthJtiStore = globalThis as unknown as {
+  __maumdataUsedOAuthJtis?: Map<string, number>;
+};
+
+export function createOAuthExchangeToken(
+  user: SessionUserPayload,
+  ttlSeconds = 60
+): string {
+  const now = Math.floor(Date.now() / 1000);
+  const payload = {
+    purpose: "oauth_exchange" as const,
+    jti: crypto.randomBytes(12).toString("hex"),
+    id: String(user.id || ""),
+    email: String(user.email || "").trim().toLowerCase(),
+    name: String(user.name || ""),
+    company: String(user.company || ""),
+    provider: user.provider || "quick",
+    iat: now,
+    exp: now + ttlSeconds,
+  };
+  const payloadB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = hmacSign(payloadB64, getSigningSecret("oauth_exchange"));
+  return `${payloadB64}.${sig}`;
+}
+
+export function verifyAndConsumeOAuthExchangeToken(
+  token: string | undefined | null
+): SessionUserPayload | null {
+  if (!token || typeof token !== "string") return null;
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [payloadB64, sig] = parts;
+  if (!payloadB64 || !sig) return null;
+
+  const expectedSig = hmacSign(payloadB64, getSigningSecret("oauth_exchange"));
+  if (!safeStringEqual(sig, expectedSig)) return null;
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (
+      parsed?.purpose !== "oauth_exchange" ||
+      typeof parsed?.jti !== "string" ||
+      parsed.jti.length < 16 ||
+      !parsed?.id ||
+      !parsed?.email ||
+      typeof parsed?.exp !== "number" ||
+      parsed.exp < nowSec
+    ) {
+      return null;
+    }
+
+    if (!globalOAuthJtiStore.__maumdataUsedOAuthJtis) {
+      globalOAuthJtiStore.__maumdataUsedOAuthJtis = new Map();
+    }
+    const usedMap = globalOAuthJtiStore.__maumdataUsedOAuthJtis;
+    const nowMs = Date.now();
+
+    for (const [k, expMs] of usedMap.entries()) {
+      if (expMs <= nowMs) usedMap.delete(k);
+    }
+
+    if (usedMap.has(parsed.jti)) {
+      return null;
+    }
+
+    if (usedMap.size >= MAX_USED_OAUTH_JTI) {
+      for (const k of usedMap.keys()) {
+        usedMap.delete(k);
+        if (usedMap.size < MAX_USED_OAUTH_JTI) break;
+      }
+    }
+
+    usedMap.set(parsed.jti, parsed.exp * 1000);
+
+    return {
+      id: String(parsed.id),
+      email: String(parsed.email).trim().toLowerCase(),
+      name: String(parsed.name || ""),
+      company: String(parsed.company || ""),
+      provider:
+        parsed.provider === "google" || parsed.provider === "kakao"
+          ? parsed.provider
+          : "quick",
+    };
+  } catch {
+    return null;
   }
 }
 
 // ============================================================================
-// 4. 비밀번호 해싱 (scrypt + 레거시 SHA-256 호환 마이그레이션)
+// 4. 비밀번호 해싱 (비동기 scrypt + 레거시 SHA-256 호환 마이그레이션)
 // ============================================================================
 
-export function hashPasswordScrypt(password: string): string {
+export async function hashPasswordScrypt(password: string): Promise<string> {
+  if (Buffer.byteLength(password, "utf8") > MAX_PASSWORD_BYTES) {
+    throw new Error("Password exceeds maximum allowed length");
+  }
   const salt = crypto.randomBytes(16).toString("hex");
-  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  const derived = (await scryptAsync(password, salt, 64)).toString("hex");
   return `scrypt$${salt}$${derived}`;
 }
 
-export function verifyUserPassword(
+export async function verifyUserPassword(
   password: string,
   storedHash: string | null | undefined
-): { valid: boolean; needsUpgrade: boolean } {
-  if (!storedHash || typeof storedHash !== "string" || storedHash.trim().length === 0) {
+): Promise<{ valid: boolean; needsUpgrade: boolean }> {
+  if (
+    !storedHash ||
+    typeof storedHash !== "string" ||
+    storedHash.trim().length === 0 ||
+    Buffer.byteLength(password, "utf8") > MAX_PASSWORD_BYTES
+  ) {
     return { valid: false, needsUpgrade: false };
   }
 
@@ -355,7 +535,7 @@ export function verifyUserPassword(
     if (parts.length !== 3) return { valid: false, needsUpgrade: false };
     const [, salt, hashHex] = parts;
     try {
-      const derived = crypto.scryptSync(password, salt, 64);
+      const derived = await scryptAsync(password, salt, 64);
       const storedBuf = Buffer.from(hashHex, "hex");
       if (derived.length !== storedBuf.length) {
         return { valid: false, needsUpgrade: false };
@@ -390,22 +570,29 @@ interface RateBucket {
   resetAt: number;
 }
 
+const MAX_RATE_BUCKETS = 5000;
+
 const globalRateStore = globalThis as unknown as {
   __maumdataRateBuckets?: Map<string, RateBucket>;
 };
 
 export function getClientIp(req: NextRequest | Request): string {
+  const cfRay = req.headers.get("cf-ray")?.trim();
   const cfIp = req.headers.get("cf-connecting-ip")?.trim();
-  if (cfIp) {
-    return cfIp;
+  if (cfRay && cfIp) {
+    return cfIp.slice(0, 64);
+  }
+  const vercelForwarded = req.headers.get("x-vercel-forwarded-for")?.trim();
+  if (vercelForwarded) {
+    return (vercelForwarded.split(",")[0].trim() || "127.0.0.1").slice(0, 64);
   }
   const realIp = req.headers.get("x-real-ip")?.trim();
   if (realIp) {
-    return realIp;
+    return realIp.slice(0, 64);
   }
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) {
-    return forwarded.split(",")[0].trim() || "127.0.0.1";
+    return (forwarded.split(",")[0].trim() || "127.0.0.1").slice(0, 64);
   }
   return "127.0.0.1";
 }
@@ -421,26 +608,35 @@ export function checkRateLimit(
   const store = globalRateStore.__maumdataRateBuckets;
   const now = Date.now();
 
-  if (store.size > 2500) {
+  const existing = store.get(key);
+  if (existing && existing.resetAt > now) {
+    if (existing.count >= maxRequests) {
+      return {
+        allowed: false,
+        retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
+      };
+    }
+    existing.count += 1;
+    return { allowed: true, retryAfterSec: 0 };
+  }
+
+  if (existing) {
+    store.delete(key);
+  }
+
+  if (store.size >= MAX_RATE_BUCKETS) {
     for (const [k, v] of store.entries()) {
       if (v.resetAt <= now) store.delete(k);
     }
   }
-
-  const existing = store.get(key);
-  if (!existing || existing.resetAt <= now) {
-    store.set(key, { count: 1, resetAt: now + windowMs });
-    return { allowed: true, retryAfterSec: 0 };
+  if (store.size >= MAX_RATE_BUCKETS) {
+    for (const k of store.keys()) {
+      store.delete(k);
+      if (store.size < MAX_RATE_BUCKETS) break;
+    }
   }
 
-  if (existing.count >= maxRequests) {
-    return {
-      allowed: false,
-      retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
-    };
-  }
-
-  existing.count += 1;
+  store.set(key, { count: 1, resetAt: now + windowMs });
   return { allowed: true, retryAfterSec: 0 };
 }
 

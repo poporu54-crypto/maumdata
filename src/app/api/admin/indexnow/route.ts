@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isAdminRequest, isTrustedAdminOrigin } from "@/lib/sessionAuth";
+import { isAdminRequest, isTrustedAdminOrigin, safeStringEqual } from "@/lib/sessionAuth";
 import { query } from "@/lib/db";
 import {
   INDEXNOW_HOST,
@@ -15,7 +15,7 @@ function isAuthorized(req: NextRequest): boolean {
   const secret = (process.env.CRON_SECRET || "").trim();
   if (!secret) return false;
   const auth = req.headers.get("authorization") || "";
-  return auth === `Bearer ${secret}`;
+  return safeStringEqual(auth, `Bearer ${secret}`);
 }
 
 export async function GET(req: NextRequest) {

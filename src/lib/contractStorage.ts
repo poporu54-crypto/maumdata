@@ -20,6 +20,13 @@ export interface ContractUser {
   sessionToken?: string;
 }
 
+export function isNativeAppWebView(): boolean {
+  if (typeof navigator === "undefined" || typeof navigator.userAgent !== "string") {
+    return false;
+  }
+  return /MAUMDATA_APP|MAUMDATA_IOS/i.test(navigator.userAgent);
+}
+
 export function getLoggedInUser(): ContractUser | null {
   if (typeof window === "undefined") return null;
   try {
@@ -28,6 +35,16 @@ export function getLoggedInUser(): ContractUser | null {
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed.id !== "string" || typeof parsed.email !== "string") {
       return null;
+    }
+    if (!isNativeAppWebView() && Object.prototype.hasOwnProperty.call(parsed, "sessionToken")) {
+      const { sessionToken: _omit, ...safeUser } = parsed as ContractUser;
+      void _omit;
+      try {
+        localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(safeUser));
+      } catch {
+        // 프라이빗 모드 등 저장소 쓰기 불가 환경 안전 무시
+      }
+      return safeUser;
     }
     return parsed;
   } catch {
@@ -39,7 +56,13 @@ export function setLoggedInUser(user: ContractUser | null): void {
   if (typeof window === "undefined") return;
   try {
     if (user) {
-      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+      let payloadToStore: ContractUser = user;
+      if (!isNativeAppWebView() && Object.prototype.hasOwnProperty.call(user, "sessionToken")) {
+        const { sessionToken: _omit, ...safeUser } = user;
+        void _omit;
+        payloadToStore = safeUser;
+      }
+      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(payloadToStore));
     } else {
       localStorage.removeItem(USER_STORAGE_KEY);
     }
@@ -52,7 +75,7 @@ export function setLoggedInUser(user: ContractUser | null): void {
 export function getContractAuthHeaders(extra?: Record<string, string>): Record<string, string> {
   const headers: Record<string, string> = { ...(extra || {}) };
   const user = getLoggedInUser();
-  if (user?.sessionToken) {
+  if (isNativeAppWebView() && user?.sessionToken) {
     headers["Authorization"] = `Bearer ${user.sessionToken}`;
   }
   return headers;

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   createAdminSessionToken,
-  isAdminRequest,
+  isAdminCookieRequest,
   setAdminSessionCookie,
   verifyAdminPassword,
 } from "@/lib/sessionAuth";
@@ -10,8 +10,16 @@ import { guardApiRequest } from "@/lib/apiBotGuard";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
+  const blocked = guardApiRequest(req, {
+    bucket: "admin_login_check",
+    maxRequests: 60,
+    windowMs: 60_000,
+    mode: "same-origin",
+  });
+  if (blocked) return blocked;
+
   return NextResponse.json(
-    { authenticated: isAdminRequest(req) },
+    { authenticated: isAdminCookieRequest(req) },
     {
       headers: {
         "Cache-Control": "private, no-store, max-age=0",

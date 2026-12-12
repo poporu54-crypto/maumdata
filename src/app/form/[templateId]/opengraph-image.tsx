@@ -1,13 +1,19 @@
 import { ImageResponse } from "next/og";
-import { pool } from "@/lib/db";
 import { getKoreanOgFonts } from "@/lib/ogFont";
-import { getTemplateById } from "../templatesData";
+import { getTemplateSummaryByIdServer } from "@/lib/formSummaries";
 
 export const runtime = "nodejs";
 export const alt = "마음데이타 무료 표준 문서 서식";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const revalidate = 86400;
+
+const OG_CACHE_HEADERS = {
+  "Cache-Control": "public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000",
+};
+const NOT_FOUND_HEADERS = {
+  "Cache-Control": "public, s-maxage=3600",
+};
 
 function truncateText(text: string, maxLen: number): string {
   const cleaned = text.replace(/\s+/g, " ").trim();
@@ -22,39 +28,19 @@ export default async function FormOpenGraphImage({
 }) {
   const { templateId } = await params;
 
-  let title = "무료 표준 문서 서식";
-  let category = "비즈니스";
-  let description =
-    "회원가입이나 프로그램 설치 없이 웹에서 바로 작성하고 A4 규격 PDF로 즉시 저장·인쇄할 수 있는 표준 양식입니다.";
-
-  const localTpl = getTemplateById(templateId);
-  if (localTpl) {
-    title = localTpl.title;
-    category = localTpl.category || "행정";
-    if (localTpl.desc) description = localTpl.desc;
-  } else if (templateId) {
-    try {
-      const res = await pool.query<{
-        title: string | null;
-        category: string | null;
-        description: string | null;
-      }>(
-        `SELECT title, category, description
-         FROM public.document_templates
-         WHERE id = $1
-         LIMIT 1`,
-        [templateId]
-      );
-      const row = res.rows[0];
-      if (row?.title) {
-        title = row.title;
-        category = row.category || "행정";
-        if (row.description) description = row.description;
-      }
-    } catch (err) {
-      console.warn("[form/opengraph-image] DB query failed:", err);
-    }
+  const tpl = await getTemplateSummaryByIdServer(templateId);
+  if (!tpl) {
+    return new Response("Not Found", {
+      status: 404,
+      headers: NOT_FOUND_HEADERS,
+    });
   }
+
+  const title = tpl.title || "무료 표준 문서 서식";
+  const category = tpl.category || "행정";
+  const description =
+    tpl.desc ||
+    "회원가입이나 프로그램 설치 없이 웹에서 바로 작성하고 A4 규격 PDF로 즉시 저장·인쇄할 수 있는 표준 양식입니다.";
 
   const displayTitle = truncateText(title, 24);
   const displayDesc = truncateText(description, 88);
@@ -349,6 +335,7 @@ export default async function FormOpenGraphImage({
     {
       ...size,
       ...(fonts.length > 0 ? { fonts } : {}),
+      headers: OG_CACHE_HEADERS,
     }
   );
 }

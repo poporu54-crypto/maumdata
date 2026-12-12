@@ -49,16 +49,16 @@ function getBoardBadgeStyle(board: string): { color: string; bg: string; border:
   const upper = board.toUpperCase();
   if (upper === "KOSPI") {
     return {
-      color: "#2563eb",
-      bg: "rgba(37, 99, 235, 0.1)",
-      border: "rgba(37, 99, 235, 0.24)",
+      color: "var(--color-info-text)",
+      bg: "var(--color-info-bg)",
+      border: "var(--color-info-border)",
     };
   }
   if (upper === "KOSDAQ") {
     return {
-      color: "#059669",
-      bg: "rgba(16, 185, 129, 0.1)",
-      border: "rgba(16, 185, 129, 0.24)",
+      color: "var(--color-success-text)",
+      bg: "var(--color-success-bg)",
+      border: "var(--color-success-border)",
     };
   }
   return {
@@ -107,21 +107,21 @@ export default function StockValuationCard({
       ? (stockPriceChangeRate as number)
       : 0;
 
-  // 한국 KRX 시세 관례: 상승 빨강(#e11d48), 하락 파랑(#2563eb), 보합 중립 회색
+  // 한국 KRX 시세 관례: 상승 빨강, 하락 파랑, 보합 중립 회색 (라이트/다크 WCAG AA 대비 보장)
   const changeTone =
     directionValue > 0
       ? {
           icon: "▲",
-          color: "#e11d48",
-          bg: "rgba(225, 29, 72, 0.1)",
-          border: "rgba(225, 29, 72, 0.22)",
+          color: "var(--color-danger-text)",
+          bg: "var(--color-danger-bg)",
+          border: "var(--color-danger-border)",
         }
       : directionValue < 0
         ? {
             icon: "▼",
-            color: "#2563eb",
-            bg: "rgba(37, 99, 235, 0.1)",
-            border: "rgba(37, 99, 235, 0.22)",
+            color: "var(--color-info-text)",
+            bg: "var(--color-info-bg)",
+            border: "var(--color-info-border)",
           }
         : {
             icon: "-",
@@ -203,7 +203,7 @@ export default function StockValuationCard({
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-          <h3
+          <h2
             style={{
               fontSize: "1.12rem",
               fontWeight: 850,
@@ -213,7 +213,7 @@ export default function StockValuationCard({
             }}
           >
             📈 KRX 주가 · 시가총액 · 밸류에이션
-          </h3>
+          </h2>
           {cleanBoard && boardStyle && (
             <span
               style={{

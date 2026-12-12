@@ -6,6 +6,7 @@ import { getBusinessByBNo, upsertBusiness, query } from "@/lib/db";
 import { validateBizrNo } from "@/lib/bizValidation";
 import { getCorpBasicOutline } from "@/lib/corpApi";
 import { getFtcMailOrderInfo } from "@/lib/ftcApi";
+import { isAdminRequest, isTrustedAdminOrigin } from "@/lib/sessionAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -14,11 +15,17 @@ export async function POST(
   { params }: { params: any }
 ) {
   try {
-    // 개발자 모드 가드 (프로덕션 환경에서는 강제 실시간 갱신 차단)
+    // 개발자 모드 가드 (프로덕션 환경에서는 강제 실시간 갱신 차단, 비프로덕션에서도 관리자 인증 필수)
     if (process.env.NODE_ENV === "production") {
       return NextResponse.json(
         { error: "실시간 재검증 API는 오직 개발자 모드(development)에서만 사용 가능합니다." },
         { status: 403 }
+      );
+    }
+    if (!isAdminRequest(request) || !isTrustedAdminOrigin(request)) {
+      return NextResponse.json(
+        { error: "관리자 인증이 필요합니다." },
+        { status: 401 }
       );
     }
 

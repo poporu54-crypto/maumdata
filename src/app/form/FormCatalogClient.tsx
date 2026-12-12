@@ -1,10 +1,9 @@
 "use client";
 
-import React, { useState, useRef, useMemo } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import type { TemplateSummary } from "@/lib/formSummaries";
-import { matchesTagRule } from "@/lib/tagRules";
 import AdSpace from "@/components/AdSpace";
 
 const FeedbackModal = dynamic(() => import("@/components/FeedbackModal"), {
@@ -97,73 +96,193 @@ const FORM_CATEGORIES = [
   },
 ];
 
-const INITIAL_VISIBLE_COUNT = 36;
+const LOAD_MORE_BATCH = 60;
+const FILTER_PAGE_LIMIT = 100;
+
+interface CachedQueryEntry {
+  items: TemplateSummary[];
+  total: number;
+  hasMore: boolean;
+}
+
+function getCategoryBadgeLabel(category: string): string {
+  switch (category) {
+    case "노무":
+      return "📋 노무";
+    case "행정":
+      return "📂 행정";
+    case "재무":
+      return "💰 재무";
+    case "법률":
+      return "⚖️ 법률";
+    case "정부":
+      return "🏛️ 정부";
+    default:
+      return "🤝 계약";
+  }
+}
 
 export default function FormCatalogClient({
   initialSummaries,
+  totalTemplatesCount,
+  categoryCounts,
 }: {
   initialSummaries: TemplateSummary[];
+  totalTemplatesCount: number;
+  categoryCounts: Record<string, number>;
 }) {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [showAllUnfiltered, setShowAllUnfiltered] = useState(false);
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [displayedTemplates, setDisplayedTemplates] = useState<TemplateSummary[]>(initialSummaries);
+  const [matchedTotal, setMatchedTotal] = useState<number>(totalTemplatesCount);
+  const [hasMore, setHasMore] = useState<boolean>(initialSummaries.length < totalTemplatesCount);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+
   const gridSectionRef = useRef<HTMLDivElement>(null);
+  const unfilteredLoadedRef = useRef<TemplateSummary[]>(initialSummaries);
+  const queryCacheRef = useRef<Map<string, CachedQueryEntry>>(new Map());
+  const abortRef = useRef<AbortController | null>(null);
+
+  // 검색 입력 250ms 디바운스 (최대 80자 상한)
+  useEffect(() => {
+    const trimmed = searchQuery.trim().slice(0, 80);
+    if (!trimmed) {
+      setDebouncedQuery("");
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(trimmed);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  // 카테고리 전환 또는 검색어 입력 시에만 온디맨드 조회 (초기 마운트 시 SSR 데이터 그대로 사용, 중복 fetch 0건)
+  useEffect(() => {
+    const isFiltered = Boolean(selectedCategory || debouncedQuery);
+    if (!isFiltered) {
+      abortRef.current?.abort();
+      const loaded = unfilteredLoadedRef.current;
+      setDisplayedTemplates(loaded);
+      setMatchedTotal(totalTemplatesCount);
+      setHasMore(loaded.length < totalTemplatesCount);
+      setIsLoading(false);
+      setLoadError(null);
+      return;
+    }
+
+    const cacheKey = `${selectedCategory || ""}|${debouncedQuery.toLowerCase()}`;
+    const cached = queryCacheRef.current.get(cacheKey);
+    if (cached) {
+      setDisplayedTemplates(cached.items);
+      setMatchedTotal(cached.total);
+      setHasMore(cached.hasMore);
+      setIsLoading(false);
+      setLoadError(null);
+      return;
+    }
+
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    const params = new URLSearchParams();
+    if (selectedCategory) params.set("category", selectedCategory);
+    if (debouncedQuery) params.set("q", debouncedQuery);
+    params.set("offset", "0");
+    params.set("limit", String(FILTER_PAGE_LIMIT));
+
+    setIsLoading(true);
+    setLoadError(null);
+
+    fetch(`/api/form?${params.toString()}`, { signal: controller.signal })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP_${res.status}`);
+        return res.json();
+      })
+      .then((json) => {
+        if (controller.signal.aborted) return;
+        const items: TemplateSummary[] = Array.isArray(json?.data) ? json.data : [];
+        const total = typeof json?.total === "number" ? json.total : items.length;
+        const more = Boolean(json?.hasMore);
+        queryCacheRef.current.set(cacheKey, { items, total, hasMore: more });
+        setDisplayedTemplates(items);
+        setMatchedTotal(total);
+        setHasMore(more);
+      })
+      .catch((err) => {
+        if (controller.signal.aborted || err?.name === "AbortError") return;
+        setLoadError("서식 목록을 불러오는 중 일시적인 오류가 발생했습니다. 다시 시도해 주세요.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [selectedCategory, debouncedQuery, totalTemplatesCount]);
 
   const handleSelectCategory = (catKey: string | null) => {
     if (selectedCategory === catKey) {
       setSelectedCategory(null);
     } else {
       setSelectedCategory(catKey);
-      setSelectedTag(null);
     }
     setTimeout(() => {
       gridSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 50);
   };
 
-  const handleSelectTag = (tag: string, parentCatKey?: string) => {
-    if (selectedTag === tag) {
-      setSelectedTag(null);
-    } else {
-      setSelectedTag(tag);
-      if (parentCatKey) {
-        setSelectedCategory(parentCatKey);
+  const handleLoadMore = useCallback(async () => {
+    if (isLoadingMore || !hasMore) return;
+    setIsLoadingMore(true);
+    setLoadError(null);
+
+    try {
+      const params = new URLSearchParams();
+      if (selectedCategory) params.set("category", selectedCategory);
+      if (debouncedQuery) params.set("q", debouncedQuery);
+      params.set("offset", String(displayedTemplates.length));
+      params.set("limit", String(LOAD_MORE_BATCH));
+
+      const res = await fetch(`/api/form?${params.toString()}`);
+      if (!res.ok) throw new Error(`HTTP_${res.status}`);
+      const json = await res.json();
+      const nextBatch: TemplateSummary[] = Array.isArray(json?.data) ? json.data : [];
+      const total = typeof json?.total === "number" ? json.total : matchedTotal;
+      const more = Boolean(json?.hasMore);
+
+      const seen = new Set(displayedTemplates.map((t) => t.id));
+      const merged = [...displayedTemplates, ...nextBatch.filter((t) => !seen.has(t.id))];
+
+      setDisplayedTemplates(merged);
+      setMatchedTotal(total);
+      setHasMore(more && merged.length < total);
+
+      if (!selectedCategory && !debouncedQuery) {
+        unfilteredLoadedRef.current = merged;
+      } else {
+        const cacheKey = `${selectedCategory || ""}|${debouncedQuery.toLowerCase()}`;
+        queryCacheRef.current.set(cacheKey, {
+          items: merged,
+          total,
+          hasMore: more && merged.length < total,
+        });
       }
+    } catch {
+      setLoadError("추가 서식을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    } finally {
+      setIsLoadingMore(false);
     }
-    setTimeout(() => {
-      gridSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 50);
-  };
+  }, [isLoadingMore, hasMore, selectedCategory, debouncedQuery, displayedTemplates, matchedTotal]);
 
-  const categoryCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const tpl of initialSummaries) {
-      counts[tpl.category] = (counts[tpl.category] || 0) + 1;
-    }
-    return counts;
-  }, [initialSummaries]);
-
-  const allTemplates = useMemo(() => {
-    const qLower = searchQuery.trim().toLowerCase();
-    return initialSummaries.filter((tpl) => {
-      const matchesCategory = !selectedCategory || tpl.category === selectedCategory;
-      const matchesTag = !selectedTag || matchesTagRule(tpl, selectedTag);
-      const matchesSearch =
-        !qLower ||
-        tpl.title.toLowerCase().includes(qLower) ||
-        tpl.desc.toLowerCase().includes(qLower) ||
-        tpl.tags.some((t) => t.toLowerCase().includes(qLower));
-      return matchesCategory && matchesTag && matchesSearch;
-    });
-  }, [initialSummaries, selectedCategory, selectedTag, searchQuery]);
-
-  const isFiltered = Boolean(selectedCategory || selectedTag || searchQuery.trim());
-  const visibleTemplates =
-    isFiltered || showAllUnfiltered
-      ? allTemplates
-      : allTemplates.slice(0, INITIAL_VISIBLE_COUNT);
+  const remainingCount = Math.max(0, matchedTotal - displayedTemplates.length);
 
   return (
     <div className="container animate-fade-in" style={{ padding: "40px 24px" }}>
@@ -179,13 +298,13 @@ export default function FormCatalogClient({
             fontWeight: 700,
           }}
         >
-          마음데이타 FORM - {initialSummaries.length}+종 무료 서식 빅데이터 라이브러리
+          마음데이타 FORM - {totalTemplatesCount}+종 무료 서식 빅데이터 라이브러리
         </span>
         <h1 className="hero-title" style={{ marginTop: "16px", marginBottom: "12px" }}>
           스마트 무료 서식 센터
         </h1>
         <p className="hero-subtitle" style={{ maxWidth: "650px", margin: "0 auto", fontSize: "1.05rem" }}>
-          계약·노무·법률·행정·세무 등 {initialSummaries.length}여 종의 실무 서식을 회원가입 없이 실시간 입력하고 최적화된 A4 비율의 PDF로 저장 및 즉시 인쇄하세요.
+          계약·노무·법률·행정·세무 등 {totalTemplatesCount}여 종의 실무 서식을 회원가입 없이 실시간 입력하고 최적화된 A4 비율의 PDF로 저장 및 즉시 인쇄하세요.
         </p>
       </div>
 
@@ -193,12 +312,10 @@ export default function FormCatalogClient({
       <div style={{ position: "relative", width: "100%", maxWidth: "600px", margin: "0 auto 24px auto" }}>
         <input
           type="text"
+          maxLength={80}
           placeholder="필요한 서식명 또는 카테고리 검색 (예: 사직서, 근로계약서, 지출결의서...)"
           value={searchQuery}
-          onChange={(e) => {
-            setSearchQuery(e.target.value);
-            if (selectedTag) setSelectedTag(null);
-          }}
+          onChange={(e) => setSearchQuery(e.target.value)}
           style={{
             width: "100%",
             padding: "16px 20px",
@@ -229,6 +346,7 @@ export default function FormCatalogClient({
         }}
       >
         <button
+          type="button"
           onClick={() => handleSelectCategory(null)}
           style={{
             padding: "8px 16px",
@@ -243,13 +361,14 @@ export default function FormCatalogClient({
             boxShadow: "var(--shadow-sm)",
           }}
         >
-          🌐 전체 ({initialSummaries.length})
+          🌐 전체 ({totalTemplatesCount})
         </button>
         {FORM_CATEGORIES.map((cat) => {
           const isCatActive = selectedCategory === cat.key;
           return (
             <button
               key={cat.key}
+              type="button"
               onClick={() => handleSelectCategory(cat.key)}
               style={{
                 padding: "8px 16px",
@@ -281,6 +400,7 @@ export default function FormCatalogClient({
           </h2>
           {selectedCategory && (
             <button
+              type="button"
               onClick={() => handleSelectCategory(null)}
               style={{
                 fontSize: "0.82rem",
@@ -299,15 +419,15 @@ export default function FormCatalogClient({
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))",
             gap: "24px",
           }}
         >
-          {FORM_CATEGORIES.map((cat, i) => {
+          {FORM_CATEGORIES.map((cat) => {
             const isCatActive = selectedCategory === cat.key;
             return (
               <div
-                key={i}
+                key={cat.key}
                 className="card"
                 onClick={() => handleSelectCategory(cat.key)}
                 style={{
@@ -351,34 +471,19 @@ export default function FormCatalogClient({
 
                 {/* 하부 소분류 태그 리스트 */}
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "4px" }}>
-                  {cat.subcategories.map((sub, idx) => {
-                    const isActive = selectedTag === sub.tag;
-                    return (
-                      <Link
-                        key={idx}
-                        href={`/form/tag/${encodeURIComponent(sub.tag)}`}
-                        prefetch={false}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                        }}
-                        style={{
-                          backgroundColor: isActive ? "var(--color-primary)" : "var(--bg-color-card)",
-                          color: isActive ? "#ffffff" : "var(--color-text-sub)",
-                          border: isActive ? "1px solid var(--color-primary)" : "1px solid var(--color-border)",
-                          borderRadius: "20px",
-                          padding: "6px 12px",
-                          fontSize: "0.8rem",
-                          fontWeight: 600,
-                          cursor: "pointer",
-                          textDecoration: "none",
-                          transition: "var(--transition-smooth)",
-                          boxShadow: "var(--shadow-sm)",
-                        }}
-                      >
-                        {sub.name}
-                      </Link>
-                    );
-                  })}
+                  {cat.subcategories.map((sub) => (
+                    <Link
+                      key={sub.tag}
+                      href={`/form/tag/${encodeURIComponent(sub.tag)}`}
+                      prefetch={false}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                      }}
+                      className="fc-sub-chip"
+                    >
+                      {sub.name}
+                    </Link>
+                  ))}
                 </div>
               </div>
             );
@@ -399,19 +504,21 @@ export default function FormCatalogClient({
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <h3 style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
+            <h2 style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
               📄{" "}
-              {selectedTag
-                ? `"${selectedTag}" 관련 서식 목록`
+              {debouncedQuery
+                ? `"${debouncedQuery}" 검색 결과`
                 : selectedCategory
                   ? `"${selectedCategory}" 카테고리 전체 서식`
                   : "인기 · 대표 무료 서식"}
-            </h3>
-            {(selectedTag || selectedCategory) && (
+            </h2>
+            {(selectedCategory || debouncedQuery) && (
               <button
+                type="button"
                 onClick={() => {
-                  setSelectedTag(null);
                   setSelectedCategory(null);
+                  setSearchQuery("");
+                  setDebouncedQuery("");
                 }}
                 style={{
                   backgroundColor: "var(--color-primary-light)",
@@ -432,144 +539,123 @@ export default function FormCatalogClient({
             )}
           </div>
           <div style={{ fontSize: "0.85rem", color: "var(--color-text-desc)" }}>
-            검색 결과: <strong>{allTemplates.length}</strong>개 양식
+            {isLoading ? "서식 조회 중..." : <>검색 결과: <strong>{matchedTotal}</strong>개 양식</>}
           </div>
         </div>
 
-        {visibleTemplates.length > 0 ? (
+        {loadError && (
+          <div
+            style={{
+              marginBottom: "16px",
+              padding: "12px 16px",
+              borderRadius: "12px",
+              border: "1px solid var(--color-danger)",
+              color: "var(--color-danger)",
+              fontSize: "0.86rem",
+              fontWeight: 600,
+            }}
+          >
+            {loadError}
+          </div>
+        )}
+
+        {isLoading ? (
+          <div className="docs-grid">
+            {[1, 2, 3, 4, 5, 6].map((idx) => (
+              <div key={idx} className="doc-card" style={{ minHeight: "220px" }}>
+                <div className="skeleton-pulse" style={{ width: "60px", height: "14px", borderRadius: "4px", marginBottom: "10px" }} />
+                <div className="skeleton-pulse" style={{ width: "75%", height: "20px", borderRadius: "6px", marginBottom: "12px" }} />
+                <div className="skeleton-pulse" style={{ width: "100%", height: "44px", borderRadius: "6px" }} />
+              </div>
+            ))}
+          </div>
+        ) : displayedTemplates.length > 0 ? (
           <>
             <div className="docs-grid">
-              {visibleTemplates.map((tpl) => {
-                const categoryBadge =
-                  tpl.category === "노무"
-                    ? "📋 노무"
-                    : tpl.category === "행정"
-                      ? "📂 행정"
-                      : tpl.category === "재무"
-                        ? "💰 재무"
-                        : tpl.category === "법률"
-                          ? "⚖️ 법률"
-                          : tpl.category === "정부"
-                            ? "🏛️ 정부"
-                            : "🤝 계약";
+              {displayedTemplates.map((tpl) => (
+                <div key={tpl.id} className="doc-card" style={{ position: "relative" }}>
+                  {tpl.popular && <span className="fc-pop-badge">인기</span>}
 
-                return (
-                  <div key={tpl.id} className="doc-card" style={{ position: "relative" }}>
-                      {tpl.popular && (
-                        <span
-                          style={{
-                            position: "absolute",
-                            top: "16px",
-                            right: "16px",
-                            backgroundColor: "var(--color-warning)",
-                            color: "#ffffff",
-                            fontSize: "0.7rem",
-                            fontWeight: 700,
-                            padding: "2px 8px",
-                            borderRadius: "4px",
-                          }}
-                        >
-                          인기
-                        </span>
-                      )}
+                  <span className="fc-cat-badge">{getCategoryBadgeLabel(tpl.category)}</span>
 
-                      <span
+                  <Link
+                    href={`/form/${encodeURIComponent(tpl.id)}`}
+                    prefetch={false}
+                    className="doc-card-title"
+                    style={{
+                      fontSize: "1.1rem",
+                      textDecoration: "none",
+                      display: "block",
+                      color: "var(--color-text-main)",
+                    }}
+                  >
+                    {tpl.title}
+                  </Link>
+                  <div className="doc-card-desc" style={{ minHeight: "60px", marginBottom: "16px" }}>
+                    {tpl.desc}
+                  </div>
+
+                  {tpl.fieldLabels.length > 0 && (
+                    <div style={{ marginBottom: "20px" }}>
+                      <div
                         style={{
                           fontSize: "0.75rem",
-                          color: "var(--color-primary)",
                           fontWeight: 700,
+                          color: "var(--color-text-desc)",
                           marginBottom: "6px",
-                          display: "inline-block",
                         }}
                       >
-                        {categoryBadge}
-                      </span>
-
-                      <Link
-                        href={`/form/${tpl.id}`}
-                        prefetch={false}
-                        className="doc-card-title"
-                        style={{
-                          fontSize: "1.1rem",
-                          textDecoration: "none",
-                          display: "block",
-                          color: "var(--color-text-main)",
-                        }}
-                      >
-                        {tpl.title}
-                      </Link>
-                      <div className="doc-card-desc" style={{ minHeight: "60px", marginBottom: "16px" }}>
-                        {tpl.desc}
+                        포함되는 표준 항목:
                       </div>
-
-                      {tpl.fieldLabels.length > 0 && (
-                        <div style={{ marginBottom: "20px" }}>
-                          <div
-                            style={{
-                              fontSize: "0.75rem",
-                              fontWeight: 700,
-                              color: "var(--color-text-desc)",
-                              marginBottom: "6px",
-                            }}
-                          >
-                            포함되는 표준 항목:
-                          </div>
-                          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
-                            {tpl.fieldLabels.map((label, i) => (
-                              <span
-                                key={i}
-                                style={{
-                                  backgroundColor: "var(--bg-color-main)",
-                                  border: "1px solid var(--color-border)",
-                                  color: "var(--color-text-sub)",
-                                  fontSize: "0.7rem",
-                                  padding: "1px 6px",
-                                  borderRadius: "4px",
-                                }}
-                              >
-                                {label}
-                              </span>
-                            ))}
-                            {tpl.totalFields > 4 && (
-                              <span style={{ fontSize: "0.7rem", color: "var(--color-text-desc)", padding: "1px 4px" }}>
-                                외 {tpl.totalFields - 4}개
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="doc-card-actions" style={{ marginTop: "auto" }}>
-                        <Link
-                          href={`/form/${tpl.id}`}
-                          prefetch={false}
-                          className="btn-card-action primary"
-                          style={{ display: "block" }}
-                        >
-                          웹에서 작성 &amp; PDF 저장
-                        </Link>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
+                        {tpl.fieldLabels.map((label, i) => (
+                          <span key={i} className="fc-field-chip">
+                            {label}
+                          </span>
+                        ))}
+                        {tpl.totalFields > 4 && (
+                          <span style={{ fontSize: "0.7rem", color: "var(--color-text-desc)", padding: "1px 4px" }}>
+                            외 {tpl.totalFields - 4}개
+                          </span>
+                        )}
                       </div>
+                    </div>
+                  )}
+
+                  <div className="doc-card-actions" style={{ marginTop: "auto" }}>
+                    <Link
+                      href={`/form/${encodeURIComponent(tpl.id)}`}
+                      prefetch={false}
+                      className="btn-card-action primary"
+                      style={{ display: "block" }}
+                    >
+                      웹에서 작성 &amp; PDF 저장
+                    </Link>
                   </div>
-                );
-              })}
+                </div>
+              ))}
             </div>
 
-            {!isFiltered && !showAllUnfiltered && allTemplates.length > INITIAL_VISIBLE_COUNT && (
+            {hasMore && remainingCount > 0 && (
               <div style={{ textAlign: "center", marginTop: "32px" }}>
                 <button
                   type="button"
-                  onClick={() => setShowAllUnfiltered(true)}
+                  disabled={isLoadingMore}
+                  onClick={handleLoadMore}
                   className="btn-secondary"
                   style={{
                     padding: "12px 28px",
                     fontSize: "0.95rem",
                     fontWeight: 700,
                     borderRadius: "12px",
-                    cursor: "pointer",
+                    cursor: isLoadingMore ? "wait" : "pointer",
                     border: "1.5px solid var(--color-border)",
+                    opacity: isLoadingMore ? 0.7 : 1,
                   }}
                 >
-                  📂 전체 무료 서식 {allTemplates.length}종 모두 펼쳐보기 (+{allTemplates.length - INITIAL_VISIBLE_COUNT}개)
+                  {isLoadingMore
+                    ? "서식 불러오는 중..."
+                    : `📂 무료 서식 더 보기 (+${Math.min(LOAD_MORE_BATCH, remainingCount)}종 / 남은 ${remainingCount}종)`}
                 </button>
               </div>
             )}
@@ -595,7 +681,7 @@ export default function FormCatalogClient({
                 color: "var(--color-text-main)",
               }}
             >
-              {selectedTag ? `"${selectedTag}" 관련 서식을 즉시 제작해 드립니다` : "검색 결과에 맞는 무료 서식이 없습니다"}
+              검색 결과에 맞는 무료 서식이 없습니다
             </h3>
             <p
               style={{
@@ -620,7 +706,7 @@ export default function FormCatalogClient({
                 border: "none",
               }}
             >
-              ⚡ {selectedTag ? `"${selectedTag}"` : ""} 서식 무료 제작 신청하기
+              ⚡ 서식 무료 제작 신청하기
             </button>
           </div>
         )}
@@ -636,9 +722,9 @@ export default function FormCatalogClient({
           padding: "40px 24px",
         }}
       >
-        <h3 style={{ fontSize: "1.3rem", fontWeight: 800, marginBottom: "10px" }}>
+        <h2 style={{ fontSize: "1.3rem", fontWeight: 800, marginBottom: "10px" }}>
           💡 기업 대량 맞춤 서식 구축 문의
-        </h3>
+        </h2>
         <p
           style={{
             color: "var(--color-text-sub)",

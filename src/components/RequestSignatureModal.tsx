@@ -303,11 +303,11 @@ ${createdResult.signUrl}${pinLine}`;
                   padding: "12px 14px",
                   borderRadius: "12px",
                   backgroundColor: currentSignature
-                    ? "rgba(16, 185, 129, 0.08)"
-                    : "rgba(245, 158, 11, 0.08)",
+                    ? "var(--color-success-bg)"
+                    : "var(--color-warning-bg)",
                   border: currentSignature
-                    ? "1px solid rgba(16, 185, 129, 0.25)"
-                    : "1px solid rgba(245, 158, 11, 0.25)",
+                    ? "1px solid var(--color-success-border)"
+                    : "1px solid var(--color-warning-border)",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "space-between",
@@ -377,9 +377,9 @@ ${createdResult.signUrl}${pinLine}`;
                     style={{
                       padding: "5px 10px",
                       borderRadius: "8px",
-                      border: "1px solid #2563eb",
-                      backgroundColor: "rgba(37, 99, 235, 0.08)",
-                      color: "#2563eb",
+                      border: "1px solid var(--color-info-border)",
+                      backgroundColor: "var(--color-info-bg)",
+                      color: "var(--color-info-text)",
                       fontSize: "0.75rem",
                       fontWeight: 700,
                       cursor: "pointer",
@@ -442,12 +442,12 @@ ${createdResult.signUrl}${pinLine}`;
                   style={{
                     padding: "12px",
                     borderRadius: "10px",
-                    backgroundColor: "rgba(37, 99, 235, 0.05)",
-                    border: "1px solid rgba(37, 99, 235, 0.2)",
+                    backgroundColor: "var(--color-info-bg)",
+                    border: "1px solid var(--color-info-border)",
                   }}
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-                    <label style={{ fontSize: "0.82rem", fontWeight: 800, color: "#1e40af" }}>
+                    <label style={{ fontSize: "0.82rem", fontWeight: 800, color: "var(--color-info-text)" }}>
                       🔑 진행 중 임시 비밀번호 (상대방 열람 보호용)
                     </label>
                     <button
@@ -456,7 +456,7 @@ ${createdResult.signUrl}${pinLine}`;
                       style={{
                         background: "none",
                         border: "none",
-                        color: "#2563eb",
+                        color: "var(--color-info-text)",
                         fontSize: "0.75rem",
                         fontWeight: 700,
                         cursor: "pointer",
@@ -476,9 +476,9 @@ ${createdResult.signUrl}${pinLine}`;
                       width: "100%",
                       padding: "9px 12px",
                       borderRadius: "8px",
-                      border: "1px solid #93c5fd",
-                      backgroundColor: "#ffffff",
-                      color: "#0f172a",
+                      border: "1px solid var(--color-info-border)",
+                      backgroundColor: "var(--bg-color-card)",
+                      color: "var(--color-text-main)",
                       fontSize: "1rem",
                       fontWeight: 800,
                       letterSpacing: "3px",
@@ -549,7 +549,7 @@ ${createdResult.signUrl}${pinLine}`;
                     style={{
                       fontSize: "0.84rem",
                       fontWeight: 700,
-                      color: "#2563eb",
+                      color: "var(--color-info-text)",
                       wordBreak: "break-all",
                       backgroundColor: "var(--color-card)",
                       padding: "8px 10px",
@@ -570,8 +570,9 @@ ${createdResult.signUrl}${pinLine}`;
                       style={{
                         fontSize: "1.05rem",
                         fontWeight: 900,
-                        color: "#1e40af",
-                        backgroundColor: "rgba(37, 99, 235, 0.12)",
+                        color: "var(--color-info-text)",
+                        backgroundColor: "var(--color-info-bg)",
+                        border: "1px solid var(--color-info-border)",
                         padding: "4px 12px",
                         borderRadius: "8px",
                         letterSpacing: "2px",
@@ -646,8 +647,8 @@ ${createdResult.signUrl}${pinLine}`;
                 style={{
                   fontSize: "0.76rem",
                   color: "var(--color-text-sub)",
-                  backgroundColor: "rgba(16, 185, 129, 0.08)",
-                  border: "1px solid rgba(16, 185, 129, 0.25)",
+                  backgroundColor: "var(--color-success-bg)",
+                  border: "1px solid var(--color-success-border)",
                   padding: "10px 12px",
                   borderRadius: "10px",
                   lineHeight: 1.45,

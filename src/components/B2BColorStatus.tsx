@@ -179,14 +179,14 @@ export default function B2BColorStatus({
       `}} />
 
       {/* 헤더 및 거래처 위험도 정보 */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
           <span style={{ fontSize: "1.2rem" }}>🛡️</span>
           <span style={{ fontSize: "0.9rem", fontWeight: 700, color: "#a0aec0", textTransform: "uppercase", letterSpacing: "0.05em" }}>
             B2B 거래선 전용 리스크 신호등
           </span>
         </div>
-        <div style={{ fontSize: "0.8rem", color: "#718096" }}>
+        <div style={{ fontSize: "0.8rem", color: "#94a3b8" }}>
           최근 검증: {isLoading ? "불러오는 중..." : formatSyncTime(syncTime)}
         </div>
       </div>
@@ -195,6 +195,8 @@ export default function B2BColorStatus({
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
+        flexWrap: "wrap",
+        gap: "14px 20px",
         backgroundColor: "rgba(0, 0, 0, 0.2)",
         padding: "16px 20px",
         borderRadius: "14px",
@@ -248,8 +250,8 @@ export default function B2BColorStatus({
         </div>
 
         {/* 텍스트 정보 */}
-        <div style={{ flex: 1, marginLeft: "20px", display: "flex", flexDirection: "column", gap: "4px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+        <div style={{ flex: "1 1 200px", minWidth: 0, display: "flex", flexDirection: "column", gap: "4px" }}>
+          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
             <span style={{
               fontSize: "1.1rem",
               fontWeight: 800,

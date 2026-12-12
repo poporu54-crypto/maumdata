@@ -1,8 +1,13 @@
-import React, { cache } from "react";
+import React, { Suspense, cache } from "react";
 import { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
-import { getStoreDataInDong, getDongName, resolveCanonicalDongCd } from "@/lib/marketApi";
+import {
+  getStoreDataInDong,
+  getDongName,
+  isSupportedMarketDongCd,
+  resolveCanonicalDongCd,
+} from "@/lib/marketApi";
 import ClientMapWrapper from "@/components/ClientMapWrapper";
 import NearbyDiningMapSection from "@/components/NearbyDiningMapSection";
 import JsonLd from "@/components/JsonLd";
@@ -29,34 +34,6 @@ function formatStdrYm(raw?: string): string | null {
   return trimmed || null;
 }
 
-const VALID_SIDO_PREFIXES = new Set([
-  "11", // 서울
-  "12", // 소진공 구·현행 특수 매핑 (광주/여수)
-  "26", // 부산
-  "27", // 대구
-  "28", // 인천
-  "29", // 광주
-  "30", // 대전
-  "31", // 울산
-  "36", // 세종
-  "41", // 경기
-  "42", // 강원(구)
-  "43", // 충북
-  "44", // 충남
-  "45", // 전북(구)
-  "46", // 전남(구)
-  "47", // 경북
-  "48", // 경남
-  "50", // 제주
-  "51", // 강원특별자치도
-  "52", // 전북특별자치도
-]);
-
-function isValidDongCodeFormat(dongCd: string): boolean {
-  if (!/^(\d{8}|\d{10})$/.test(dongCd)) return false;
-  return VALID_SIDO_PREFIXES.has(dongCd.slice(0, 2));
-}
-
 interface PageProps {
   params: Promise<{ dongCd: string }>;
 }
@@ -65,7 +42,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { dongCd } = await params;
   const cleanDongCd = (dongCd || "").trim();
 
-  if (!isValidDongCodeFormat(cleanDongCd)) {
+  if (!isSupportedMarketDongCd(cleanDongCd)) {
     notFound();
   }
 
@@ -78,12 +55,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const dongInfo = getDongName(canonicalDongCd);
   const { stores, totalCount, apiError } = await loadDongStoreDataCached(canonicalDongCd);
 
+  // 실시간 API와 저장 스냅샷이 모두 불가한 경우 noindex를 발행하지 않고 페이지에서 예외를 발생시켜
+  // 기존 24시간 정상 ISR 캐시 오염 및 검색엔진 색인 탈락을 원천 방지합니다.
   if (apiError) {
     return buildPageMetadata({
       title: `${dongInfo.fullName} 업종별 실시간 상권 분석 리포트`,
-      description: `${dongInfo.fullName} 지역의 소상공인시장진흥공단 상권 공공데이터 연동이 일시 지연되고 있습니다. 잠시 후 다시 확인해 주세요.`,
+      description: `${dongInfo.fullName} 지역의 소상공인시장진흥공단 상권 공공데이터 분석 리포트입니다.`,
       path: canonicalPath,
-      robots: { index: false, follow: true },
     });
   }
 
@@ -102,7 +80,7 @@ export default async function MarketAreaPage({ params }: PageProps) {
   const { dongCd: rawDongCd } = await params;
   const cleanDongCd = (rawDongCd || "").trim();
 
-  if (!isValidDongCodeFormat(cleanDongCd)) {
+  if (!isSupportedMarketDongCd(cleanDongCd)) {
     notFound();
   }
 
@@ -116,81 +94,10 @@ export default async function MarketAreaPage({ params }: PageProps) {
   // 1. 실시간 동별 상가 정보 수집 (React.cache로 generateMetadata와 1회 단일화)
   const { stores: storeList, totalCount, stdrYm, apiError } = await loadDongStoreDataCached(dongCd);
 
-  // 외부 공공 API 일시 장애/타임아웃 시 404 영구 캐시 오염을 막기 위해 안내 및 재시도 화면 렌더링 (가짜 데이터 금지)
+  // 실시간 SEMAS API와 영구 스냅샷이 모두 불가한 경우 예외를 던져 error.tsx 경계로 전환:
+  // Next.js ISR이 정상 24h 캐시를 HTTP 200 noindex 오류 화면으로 덮어쓰는 현상을 원천 차단합니다.
   if (apiError) {
-    return (
-      <div className="animate-fade-in" style={{ padding: "48px 0 84px 0" }}>
-        <div className="container" style={{ maxWidth: "680px" }}>
-          <div
-            className="card"
-            style={{
-              padding: "36px 26px",
-              textAlign: "center",
-              border: "1px solid var(--color-border)",
-              backgroundColor: "var(--bg-color-card)",
-            }}
-          >
-            <div style={{ fontSize: "2.4rem", marginBottom: "12px" }} aria-hidden="true">
-              ⏳
-            </div>
-            <h1
-              style={{
-                fontSize: "1.55rem",
-                fontWeight: 850,
-                color: "var(--color-text-main)",
-                margin: "0 0 10px 0",
-                wordBreak: "keep-all",
-              }}
-            >
-              {dongInfo.fullName} 상권 데이터 연동이 일시 지연되고 있습니다
-            </h1>
-            <p
-              style={{
-                fontSize: "0.92rem",
-                color: "var(--color-text-sub)",
-                lineHeight: 1.65,
-                maxWidth: "480px",
-                margin: "0 auto 24px auto",
-                wordBreak: "keep-all",
-              }}
-            >
-              소상공인시장진흥공단 상가(상권)정보 공공 API 응답이 일시적으로 지연되거나 제한되었습니다.
-              잠시 후 페이지를 다시 불러와 주세요.
-            </p>
-            <div style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "10px" }}>
-              <Link
-                href={`/stats/market-area/${dongCd}`}
-                prefetch={false}
-                className="btn-primary"
-                style={{
-                  padding: "11px 22px",
-                  borderRadius: "12px",
-                  fontSize: "0.9rem",
-                  fontWeight: 800,
-                  textDecoration: "none",
-                }}
-              >
-                다시 불러오기
-              </Link>
-              <Link
-                href="/stats/market-area"
-                prefetch={false}
-                className="btn-secondary"
-                style={{
-                  padding: "11px 22px",
-                  borderRadius: "12px",
-                  fontSize: "0.9rem",
-                  fontWeight: 700,
-                  textDecoration: "none",
-                }}
-              >
-                전국 상권 분석 허브
-              </Link>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
+    throw new Error("SEMAS_TEMPORARY_UNAVAILABLE");
   }
 
   if (totalCount <= 0 || storeList.length === 0) {
@@ -200,8 +107,8 @@ export default async function MarketAreaPage({ params }: PageProps) {
   const sampleCount = storeList.length;
   const stdrYmLabel = formatStdrYm(stdrYm);
 
-  // 2. 지도 마커용 데이터 매핑
-  const mapMarkers = storeList.map((store) => ({
+  // 2. 지도 마커용 데이터 매핑 (상위 40개 점포로 상한 제한하여 HTML/RSC 페이로드 및 Leaflet DOM 노드 절감)
+  const mapMarkers = storeList.slice(0, 40).map((store) => ({
     lat: store.lat,
     lng: store.lon,
     title: store.bizesNm,
@@ -350,8 +257,9 @@ export default async function MarketAreaPage({ params }: PageProps) {
               {totalCount > 0 ? `${totalCount.toLocaleString()}개소` : "-"}
             </span>
             <span style={{
-              backgroundColor: totalCount > 0 ? "rgba(16, 185, 129, 0.1)" : "rgba(148, 163, 184, 0.1)",
-              color: totalCount > 0 ? "#10b981" : "var(--color-text-desc)",
+              backgroundColor: totalCount > 0 ? "var(--color-success-bg)" : "var(--bg-color-main)",
+              color: totalCount > 0 ? "var(--color-success-text)" : "var(--color-text-desc)",
+              border: totalCount > 0 ? "1px solid var(--color-success-border)" : "1px solid var(--color-border)",
               fontSize: "0.85rem",
               fontWeight: 700,
               padding: "6px 14px",
@@ -375,9 +283,9 @@ export default async function MarketAreaPage({ params }: PageProps) {
           display: "flex",
           flexDirection: "column"
         }}>
-          <h3 style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
+          <h2 style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
             🗺️ 실시간 가동 점포 위치 분포
-          </h3>
+          </h2>
           <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", marginBottom: "20px" }}>
             해당 행정동 구역 내에서 활성화 상태인 점포들의 공간적 밀집도와 위치를 지도상에 시각화합니다.
           </p>
@@ -393,9 +301,9 @@ export default async function MarketAreaPage({ params }: PageProps) {
           backgroundColor: "var(--bg-color-card)",
           marginBottom: "32px"
         }}>
-          <h3 style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
+          <h2 style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
             📊 업종별 점유 구성비 (표본 비율)
-          </h3>
+          </h2>
           <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", marginBottom: "24px" }}>
             전체 상업시설 {totalCount.toLocaleString()}개소 중 수집된 표본({sampleCount.toLocaleString()}개 점포) 기준 주요 산업군별 분포 비율입니다.
           </p>
@@ -473,9 +381,9 @@ export default async function MarketAreaPage({ params }: PageProps) {
           backgroundColor: "var(--bg-color-card)",
           marginBottom: "32px"
         }}>
-          <h3 style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
+          <h2 style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
             📋 {dongInfo.dong} 대표 가동 점포 리스트 (상위 10선)
-          </h3>
+          </h2>
           <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", marginBottom: "20px" }}>
             도로명 주소 및 위경도 검증이 확보된 행정구역 핵심 상가 데이터입니다.
           </p>
@@ -531,13 +439,21 @@ export default async function MarketAreaPage({ params }: PageProps) {
           </div>
         </div>
 
-        {/* 카카오 로컬 실측 식음료(F&B) 맛집·카페 지도 & StayChart 출장 숙소 시너지 */}
-        <NearbyDiningMapSection
-          targetAddress={dongInfo.fullName}
-          anchorTitle={dongInfo.fullName}
-          radiusMeters={850}
-          variant="district"
-        />
+        {/* 카카오 로컬 실측 식음료(F&B) 맛집·카페 지도 & StayChart 출장 숙소 시너지 (Suspense 비블로킹 스트리밍) */}
+        <Suspense
+          fallback={
+            <div className="card" style={{ padding: "24px", minHeight: "320px", marginBottom: "24px" }}>
+              주변 상권 지도를 불러오는 중입니다...
+            </div>
+          }
+        >
+          <NearbyDiningMapSection
+            targetAddress={dongInfo.fullName}
+            anchorTitle={dongInfo.fullName}
+            radiusMeters={850}
+            variant="district"
+          />
+        </Suspense>
 
         {/* 전국 주요 핵심 상권 비교 내부 <a href> 연결망 */}
         <section
@@ -560,9 +476,9 @@ export default async function MarketAreaPage({ params }: PageProps) {
               marginBottom: "14px",
             }}
           >
-            <h3 style={{ fontSize: "1.05rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
+            <h2 style={{ fontSize: "1.05rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
               🗺️ 전국 20대 핵심 상권 비교 리포트 바로가기
-            </h3>
+            </h2>
             <Link
               href="/stats/market-area"
               prefetch={false}

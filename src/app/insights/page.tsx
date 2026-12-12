@@ -11,10 +11,13 @@ import { buildPageMetadata } from "@/lib/seoMetadata";
 export const revalidate = 600;
 
 export const metadata: Metadata = buildPageMetadata({
-  title: "대한민국 기업 실데이터 인사이트",
+  title: "대한민국 기업 실데이터 인사이트 & 매출·고용 리더보드",
   description:
-    "국세청 계속사업자 납세상태, 국민연금 가입 임직원 및 월별 채용 추이, 금융감독원 DART 결산 재무·전자공시 실데이터를 집계한 기업 빅데이터 인사이트 리포트입니다.",
+    "국세청 계속사업자 납세상태, 국민연금 가입 임직원 및 월별 채용 추이, 금융감독원 DART 결산 재무·전자공시 실데이터를 집계한 업종별·지역별 기업 분포 및 매출·고용 상위 기업 리더보드입니다.",
   path: "/insights",
+  ogTitle: "대한민국 기업 실데이터 인사이트 | 마음데이타",
+  ogDescription:
+    "추정치 없이 실제 국세청·국민연금·DART 검증 데이터를 집계한 업종·시도별 분포 및 매출·고용 상위 기업 랭킹을 확인하세요.",
 });
 
 export default async function InsightsPage() {

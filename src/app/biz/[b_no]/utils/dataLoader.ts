@@ -1,6 +1,5 @@
 import { cache } from "react";
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { after } from "next/server";
 import { getNtsCompanyStatus, NtsCompanyStatus } from "@/lib/ntsApi";
 import { getCorpBasicOutline, getCorpFinanceInfo } from "@/lib/corpApi";
@@ -22,8 +21,9 @@ import {
   query 
 } from "@/lib/db";
 import { validateBizrNo } from "@/lib/bizValidation";
-import { findDartCode } from "@/lib/dartMap";
 import { getJosa } from "./helpers";
+
+export { isPrefetchRequest, isBotOrPrefetchRequest } from "@/lib/botRequestUtils";
 
 export interface BusinessData {
   b_no: string;
@@ -131,38 +131,6 @@ export interface BusinessData {
   stockListedShares?: number | null;
   stockPriceDate?: string | null;
 }
-
-const BOT_OR_PREVIEW_UA_REGEX =
-  /bot|crawl|spider|slurp|yeti|kakaotalk-scrap|facebookexternalhit|preview|lighthouse|headlesschrome|whatsapp|telegrambot|discordbot|slackbot|gptbot|oai-searchbot|claudebot|perplexity|amazonbot|applebot|bytespider|petalbot|semrush|ahrefs|mj12|curl\/|wget\/|python-|httpx|axios\/|go-http-client/i;
-
-/**
- * 현재 요청이 브라우저/Next.js 라우터의 백그라운드 프리패치 요청 또는 봇/크롤러/미리보기 요청인지 판별합니다.
- * 프리패치·봇 요청일 때는 조회수 증가 및 외부 공공 API 백그라운드 동기화를 일체 실행하지 않습니다.
- */
-export async function isPrefetchRequest(): Promise<boolean> {
-  try {
-    const hdrs = await headers();
-    const routerPrefetch = hdrs.get("next-router-prefetch");
-    const middlewarePrefetch = hdrs.get("x-middleware-prefetch");
-    const purpose = (hdrs.get("purpose") || "").toLowerCase();
-    const secPurpose = (hdrs.get("sec-purpose") || "").toLowerCase();
-    const moz = (hdrs.get("x-moz") || "").toLowerCase();
-    const userAgent = hdrs.get("user-agent") || "";
-
-    return (
-      routerPrefetch === "1" ||
-      middlewarePrefetch === "1" ||
-      purpose.includes("prefetch") ||
-      secPurpose.includes("prefetch") ||
-      moz === "prefetch" ||
-      BOT_OR_PREVIEW_UA_REGEX.test(userAgent)
-    );
-  } catch {
-    return false;
-  }
-}
-
-export const isBotOrPrefetchRequest = isPrefetchRequest;
 
 function parsePositiveFinite(val: unknown): number | null {
   if (val === null || val === undefined || val === "") return null;
@@ -352,7 +320,8 @@ function scheduleBackgroundWork(fn: () => Promise<void>): void {
  * 동일한 DB 쿼리를 2번 중복 실행하지 않도록 React.cache()로 요청 단위 메모이제이션합니다.
  * (순수 읽기 전용: headers()/cookies()/조회수 기록/외부 API 백그라운드 동기화를 일체 실행하지 않아 1시간 ISR 캐싱을 보장합니다.)
  */
-const loadUnifiedBusinessCached = cache(async (cleanBNo: string): Promise<UnifiedBusinessResult> => {
+const loadUnifiedBusinessCached = cache(
+  async (cleanBNo: string, includeRelated: boolean = true): Promise<UnifiedBusinessResult> => {
   // 0. 체크섬 수학적 검증 (1차 방어)
   if (!validateBizrNo(cleanBNo)) {
     return {
@@ -385,11 +354,9 @@ const loadUnifiedBusinessCached = cache(async (cleanBNo: string): Promise<Unifie
       localBiz.b_nm !== "정보 조회 중..."
     );
 
-    console.log(`[Database Hit] Serving from DB cache (Pure Read-Only for ISR): ${localBiz.b_nm} (${cleanBNo})`);
-    
     // 관련 사업자 조회 (동일 대표자 후보군 먼저 경량 추출 후 상호명 유사 매칭 — 양방향 SQL 문자열 연산 제거)
     let relatedBusinesses: any[] = [];
-    if (hasValidCompanyName && localBiz.p_nm && localBiz.p_nm !== "-") {
+    if (includeRelated && hasValidCompanyName && localBiz.p_nm && localBiz.p_nm !== "-") {
       try {
         const cleanName = localBiz.b_nm.replace(/\(.*?\)/g, "").replace(/주식회사/g, "").replace(/\(주\)/g, "").trim();
         if (cleanName.length >= 2) {
@@ -433,8 +400,6 @@ const loadUnifiedBusinessCached = cache(async (cleanBNo: string): Promise<Unifie
   }
 
   // 2. DB 캐시가 없는 경우 ➔ [최초 등록 시점]으로 식별하고 "불러오는 중..." 로딩 플레이스홀더 반환 (Non-blocking)
-  console.log(`[Non-blocking ISR/SSR Serving] Unregistered business detected: ${cleanBNo}`);
-
   // 2.1. 미등록 블랙리스트 캐시 단건 PK 조회 (전체 테이블 스캔 방지)
   let blacklisted = false;
   try {
@@ -493,10 +458,11 @@ const loadUnifiedBusinessCached = cache(async (cleanBNo: string): Promise<Unifie
  */
 export async function getUnifiedBusinessData(
   bNo: string,
-  _options?: { skipViewRecord?: boolean }
+  options?: { skipViewRecord?: boolean; includeRelated?: boolean }
 ): Promise<UnifiedBusinessResult> {
   const cleanBNo = bNo.replace(/[^0-9]/g, "");
-  return loadUnifiedBusinessCached(cleanBNo);
+  const includeRelated = options?.includeRelated ?? true;
+  return loadUnifiedBusinessCached(cleanBNo, includeRelated);
 }
 
 /**
@@ -635,6 +601,7 @@ export async function triggerBackgroundBizMaintenance(bNo: string): Promise<bool
       (async () => {
         try {
           let resolvedDartCode = dartCode;
+          const { findDartCode } = await import("@/lib/dartMap");
           const correctDartCode = await findDartCode(localBiz.b_nm, stockCode);
           if (correctDartCode && correctDartCode !== resolvedDartCode) {
             console.log(`[DART Self-Healing] Correcting DART code for ${localBiz.b_nm}: ${resolvedDartCode} -> ${correctDartCode}`);
@@ -817,6 +784,7 @@ export async function syncAndCacheBusinessData(
       if (stockMatch) {
         stockCode = stockMatch[1];
       }
+      const { findDartCode } = await import("@/lib/dartMap");
       dartCode = await findDartCode(basicInfo.corpNm, stockCode);
     }
     

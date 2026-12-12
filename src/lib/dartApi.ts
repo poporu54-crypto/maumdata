@@ -218,6 +218,15 @@ export async function syncDisclosuresByCompany(bNo: string, corpCode: string): P
       );
     }
 
+    if (mergedMap.size > 0) {
+      await query(
+        `UPDATE public.businesses
+         SET has_disclosures = true
+         WHERE b_no = $1 AND has_disclosures IS NOT TRUE`,
+        [cleanBNo]
+      );
+    }
+
     return true;
   } catch (err) {
     console.error("Failed to sync DART disclosures:", err);

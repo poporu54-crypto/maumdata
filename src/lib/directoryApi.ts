@@ -28,6 +28,7 @@ import {
   type IndustryHubMeta,
 } from "@/lib/directoryConfig";
 import { extractShortRegion, sanitizeSectorLabel } from "@/lib/statFormatters";
+import { NPS_SQL_AVG_SALARY_MANWON_EXPR } from "@/lib/npsConstants";
 
 export interface DirectoryCompanyItem {
   rank: number;
@@ -216,7 +217,7 @@ export async function computeHubDetailFromIndex(
         COUNT(*) FILTER (WHERE market_board = 'KOSPI')::int AS kospi_cnt,
         COUNT(*) FILTER (WHERE market_board = 'KOSDAQ')::int AS kosdaq_cnt,
         AVG(
-          LEAST(6170000, GREATEST(370000, (nps_chrg_amt::numeric / nps_sbscrb_nmps) / 0.09)) * 12 / 10000
+          ${NPS_SQL_AVG_SALARY_MANWON_EXPR}
         ) FILTER (WHERE nps_sbscrb_nmps >= 5 AND nps_chrg_amt > 0) AS avg_sal
       FROM public.businesses
       WHERE b_stt_cd = '01'
@@ -247,7 +248,7 @@ export async function computeHubDetailFromIndex(
         COUNT(*) FILTER (WHERE market_board = 'KOSPI')::int AS kospi_cnt,
         COUNT(*) FILTER (WHERE market_board = 'KOSDAQ')::int AS kosdaq_cnt,
         AVG(
-          LEAST(6170000, GREATEST(370000, (nps_chrg_amt::numeric / nps_sbscrb_nmps) / 0.09)) * 12 / 10000
+          ${NPS_SQL_AVG_SALARY_MANWON_EXPR}
         ) FILTER (WHERE nps_sbscrb_nmps >= 5 AND nps_chrg_amt > 0) AS avg_sal
       FROM public.businesses
       WHERE b_stt_cd = '01'
@@ -278,7 +279,7 @@ export async function computeHubDetailFromIndex(
           COUNT(*) FILTER (WHERE market_board = 'KOSPI')::int AS kospi_cnt,
           COUNT(*) FILTER (WHERE market_board = 'KOSDAQ')::int AS kosdaq_cnt,
           AVG(
-            LEAST(6170000, GREATEST(370000, (nps_chrg_amt::numeric / nps_sbscrb_nmps) / 0.09)) * 12 / 10000
+            ${NPS_SQL_AVG_SALARY_MANWON_EXPR}
           ) AS avg_sal
         FROM public.businesses
         WHERE b_stt_cd = '01'
@@ -306,7 +307,7 @@ export async function computeHubDetailFromIndex(
           COUNT(*) FILTER (WHERE market_board = 'KOSPI')::int AS kospi_cnt,
           COUNT(*) FILTER (WHERE market_board = 'KOSDAQ')::int AS kosdaq_cnt,
           AVG(
-            LEAST(6170000, GREATEST(370000, (nps_chrg_amt::numeric / nps_sbscrb_nmps) / 0.09)) * 12 / 10000
+            ${NPS_SQL_AVG_SALARY_MANWON_EXPR}
           ) FILTER (WHERE nps_sbscrb_nmps >= 5 AND nps_chrg_amt > 0) AS avg_sal
         FROM public.businesses
         WHERE b_stt_cd = '01'
@@ -333,7 +334,7 @@ export async function computeHubDetailFromIndex(
           COUNT(*) FILTER (WHERE market_board = 'KOSPI')::int AS kospi_cnt,
           COUNT(*) FILTER (WHERE market_board = 'KOSDAQ')::int AS kosdaq_cnt,
           AVG(
-            LEAST(6170000, GREATEST(370000, (nps_chrg_amt::numeric / nps_sbscrb_nmps) / 0.09)) * 12 / 10000
+            ${NPS_SQL_AVG_SALARY_MANWON_EXPR}
           ) FILTER (WHERE nps_sbscrb_nmps >= 5 AND nps_chrg_amt > 0) AS avg_sal
         FROM public.businesses
         WHERE b_stt_cd = '01'
@@ -360,7 +361,7 @@ export async function computeHubDetailFromIndex(
           COUNT(*) FILTER (WHERE market_board = 'KOSPI')::int AS kospi_cnt,
           COUNT(*) FILTER (WHERE market_board = 'KOSDAQ')::int AS kosdaq_cnt,
           AVG(
-            LEAST(6170000, GREATEST(370000, (nps_chrg_amt::numeric / nps_sbscrb_nmps) / 0.09)) * 12 / 10000
+            ${NPS_SQL_AVG_SALARY_MANWON_EXPR}
           ) FILTER (WHERE nps_sbscrb_nmps >= 5 AND nps_chrg_amt > 0) AS avg_sal
         FROM public.businesses
         WHERE b_stt_cd = '01'
@@ -387,7 +388,7 @@ export async function computeHubDetailFromIndex(
           COUNT(*) FILTER (WHERE market_board = 'KOSPI')::int AS kospi_cnt,
           COUNT(*) FILTER (WHERE market_board = 'KOSDAQ')::int AS kosdaq_cnt,
           AVG(
-            LEAST(6170000, GREATEST(370000, (nps_chrg_amt::numeric / nps_sbscrb_nmps) / 0.09)) * 12 / 10000
+            ${NPS_SQL_AVG_SALARY_MANWON_EXPR}
           ) FILTER (WHERE nps_sbscrb_nmps >= 5 AND nps_chrg_amt > 0) AS avg_sal
         FROM public.businesses
         WHERE b_stt_cd = '01'
@@ -416,7 +417,7 @@ export async function computeHubDetailFromIndex(
           COUNT(*) FILTER (WHERE market_board = 'KOSPI')::int AS kospi_cnt,
           COUNT(*) FILTER (WHERE market_board = 'KOSDAQ')::int AS kosdaq_cnt,
           AVG(
-            LEAST(6170000, GREATEST(370000, (nps_chrg_amt::numeric / nps_sbscrb_nmps) / 0.09)) * 12 / 10000
+            ${NPS_SQL_AVG_SALARY_MANWON_EXPR}
           ) FILTER (WHERE nps_sbscrb_nmps >= 5 AND nps_chrg_amt > 0) AS avg_sal
         FROM public.businesses
         WHERE b_stt_cd = '01'
@@ -780,7 +781,7 @@ async function computeQualifyingCombosFromIndex(
          COALESCE(SUM(COALESCE(nps_sbscrb_nmps, 0)), 0)::bigint AS total_employees,
          ROUND(
            AVG(
-             LEAST(6170000, GREATEST(370000, (nps_chrg_amt::numeric / nps_sbscrb_nmps) / 0.09)) * 12 / 10000
+             ${NPS_SQL_AVG_SALARY_MANWON_EXPR}
            ) FILTER (WHERE nps_sbscrb_nmps >= 5 AND nps_chrg_amt > 0)
          )::int AS avg_salary_manwon
        FROM public.businesses
@@ -931,7 +932,7 @@ async function computeComboSnapshotFromIndex(
       COUNT(*) FILTER (WHERE market_board = 'KOSPI')::int AS kospi_cnt,
       COUNT(*) FILTER (WHERE market_board = 'KOSDAQ')::int AS kosdaq_cnt,
       AVG(
-        LEAST(6170000, GREATEST(370000, (nps_chrg_amt::numeric / nps_sbscrb_nmps) / 0.09)) * 12 / 10000
+        ${NPS_SQL_AVG_SALARY_MANWON_EXPR}
       ) FILTER (WHERE nps_sbscrb_nmps >= 5 AND nps_chrg_amt > 0) AS avg_sal
     FROM public.businesses
     WHERE b_stt_cd = '01'

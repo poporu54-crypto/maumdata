@@ -1,29 +1,40 @@
 import { NextResponse, NextRequest } from "next/server";
 import { upsertContractUser } from "@/lib/db";
 import {
+  clearOAuthNonceCookie,
+  createOAuthExchangeToken,
   createSignedUserSessionToken,
   getSafeBaseOrigin,
+  OAUTH_NONCE_COOKIE_NAME,
   setUserSessionCookie,
   verifySignedOAuthState,
 } from "@/lib/sessionAuth";
 
 export const dynamic = "force-dynamic";
 
+function redirectWithClearedNonce(url: string): NextResponse {
+  const res = NextResponse.redirect(url);
+  clearOAuthNonceCookie(res);
+  return res;
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
   const rawState = searchParams.get("state") || "";
+  const cookieNonce = request.cookies.get(OAUTH_NONCE_COOKIE_NAME)?.value ?? "";
   const baseOrigin = getSafeBaseOrigin(request);
   const redirectUri = `${baseOrigin}/api/auth/google/callback`;
 
-  const stateInfo = verifySignedOAuthState(rawState);
+  const stateInfo = verifySignedOAuthState(rawState, cookieNonce);
 
   if (!code) {
-    return NextResponse.redirect(`${baseOrigin}${stateInfo.returnTo}`);
+    const safeTarget = stateInfo.valid ? stateInfo.returnTo : "/contracts";
+    return redirectWithClearedNonce(`${baseOrigin}${safeTarget}`);
   }
 
   if (!stateInfo.valid) {
-    return NextResponse.redirect(`${baseOrigin}/contracts?auth_error=oauth_state_invalid`);
+    return redirectWithClearedNonce(`${baseOrigin}/contracts?auth_error=oauth_state_invalid`);
   }
 
   try {
@@ -31,7 +42,7 @@ export async function GET(request: NextRequest) {
     const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || "").trim();
 
     if (!clientId || !clientSecret) {
-      return NextResponse.redirect(`${baseOrigin}/contracts?auth_error=google_not_configured`);
+      return redirectWithClearedNonce(`${baseOrigin}/contracts?auth_error=google_not_configured`);
     }
 
     const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
@@ -61,13 +72,18 @@ export async function GET(request: NextRequest) {
       throw new Error("구글 사용자 식별자 누락");
     }
     const name = userData.name || "구글 회원";
-    const email = userData.email || `google_${googleId}@maumdata.user`;
+    const isVerifiedEmail =
+      Boolean(userData.email) && userData.verified_email !== false;
+    const email = isVerifiedEmail
+      ? String(userData.email).trim().toLowerCase()
+      : `google_${googleId}@maumdata.user`;
 
     const saved = await upsertContractUser({
       id: `google_${googleId}`,
       provider: "google",
       email,
       name,
+      verifiedEmail: isVerifiedEmail,
     });
 
     const userPayload = {
@@ -80,35 +96,37 @@ export async function GET(request: NextRequest) {
     const signedSessionToken = createSignedUserSessionToken(userPayload);
     const separator = stateInfo.returnTo.includes("?") ? "&" : "?";
 
-    // 모바일 네이티브 앱 딥링크 전용: 60초 단기 교환 토큰만 전달 (장기 세션 토큰 URL 노출 차단)
+    // 모바일 네이티브 앱 딥링크 전용: 60초 단일 사용(one-time) 교환 토큰만 전달
     const appReturnQuery =
       stateInfo.returnTo && stateInfo.returnTo !== "/contracts"
         ? `&returnTo=${encodeURIComponent(stateInfo.returnTo)}`
         : "";
 
     if (stateInfo.source === "ios") {
-      const shortExchangeToken = encodeURIComponent(createSignedUserSessionToken(userPayload, 60));
-      return NextResponse.redirect(`maumdata://oauth?oauth_session=${shortExchangeToken}${appReturnQuery}`);
+      const shortExchangeToken = encodeURIComponent(createOAuthExchangeToken(userPayload, 60));
+      return redirectWithClearedNonce(
+        `maumdata://oauth?oauth_session=${shortExchangeToken}${appReturnQuery}`
+      );
     }
 
     if (stateInfo.source === "app") {
-      const shortExchangeToken = encodeURIComponent(createSignedUserSessionToken(userPayload, 60));
+      const shortExchangeToken = encodeURIComponent(createOAuthExchangeToken(userPayload, 60));
       const fallbackUrl = `${baseOrigin}${stateInfo.returnTo}${separator}oauth_login=1`;
       const appIntentUrl = `intent://oauth?oauth_session=${shortExchangeToken}${appReturnQuery}#Intent;scheme=maumdata;package=com.maumdata.dataapp;S.browser_fallback_url=${encodeURIComponent(
         fallbackUrl
       )};end`;
-      const res = NextResponse.redirect(appIntentUrl);
+      const res = redirectWithClearedNonce(appIntentUrl);
       setUserSessionCookie(res, signedSessionToken);
       return res;
     }
 
     // 일반 웹 로그인: HttpOnly 쿠키로만 세션 전달 (URL 쿼리스트링 토큰 유출 원천 차단)
     const webTargetUrl = `${baseOrigin}${stateInfo.returnTo}${separator}oauth_login=1`;
-    const res = NextResponse.redirect(webTargetUrl);
+    const res = redirectWithClearedNonce(webTargetUrl);
     setUserSessionCookie(res, signedSessionToken);
     return res;
   } catch (err) {
     console.error("Google OAuth error:", err);
-    return NextResponse.redirect(`${baseOrigin}/contracts?auth_error=oauth_failed`);
+    return redirectWithClearedNonce(`${baseOrigin}/contracts?auth_error=oauth_failed`);
   }
 }

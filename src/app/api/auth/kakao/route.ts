@@ -1,8 +1,10 @@
 import { NextResponse, NextRequest } from "next/server";
 import {
+  createOAuthNonce,
   createSignedOAuthState,
   getSafeBaseOrigin,
   sanitizeReturnToPath,
+  setOAuthNonceCookie,
 } from "@/lib/sessionAuth";
 
 export const dynamic = "force-dynamic";
@@ -20,12 +22,15 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${baseOrigin}/contracts?auth_error=kakao_not_configured`);
   }
 
-  const signedState = createSignedOAuthState({ source, returnTo });
+  const nonce = createOAuthNonce();
+  const signedState = createSignedOAuthState({ source, returnTo, nonce });
   const kakaoAuthUrl = `https://kauth.kakao.com/oauth/authorize?client_id=${encodeURIComponent(
     clientId
   )}&redirect_uri=${encodeURIComponent(
     redirectUri
   )}&response_type=code&state=${encodeURIComponent(signedState)}`;
 
-  return NextResponse.redirect(kakaoAuthUrl);
+  const res = NextResponse.redirect(kakaoAuthUrl);
+  setOAuthNonceCookie(res, nonce);
+  return res;
 }

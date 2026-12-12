@@ -2,6 +2,8 @@ import { NextResponse, NextRequest } from "next/server";
 import { searchCorpOutline } from "@/lib/corpApi";
 import { searchBusinesses } from "@/lib/db";
 import { buildExtensionCorsHeaders, guardApiRequest } from "@/lib/apiBotGuard";
+import { consumeExternalApiBudget } from "@/lib/externalApiBudget";
+import { isAdminRequest } from "@/lib/sessionAuth";
 
 export async function GET(request: NextRequest) {
   const corsHeaders = buildExtensionCorsHeaders(request);
@@ -16,9 +18,9 @@ export async function GET(request: NextRequest) {
   if (blocked) return blocked;
 
   const { searchParams } = new URL(request.url);
-  const searchQuery = searchParams.get("query") || searchParams.get("q") || "";
+  const searchQuery = (searchParams.get("query") || searchParams.get("q") || "").trim().slice(0, 80);
 
-  if (searchQuery.trim().length < 2) {
+  if (searchQuery.length < 2) {
     return NextResponse.json(
       { error: "검색어는 2글자 이상 입력해 주세요." },
       {
@@ -47,28 +49,41 @@ export async function GET(request: NextRequest) {
     }
 
     let publicMatches: any[] = [];
+    let externalBudgetExhausted = false;
     if (localMatches.length === 0) {
-      try {
-        const publicList = await searchCorpOutline(searchQuery);
-        publicMatches = publicList.map((item) => ({
-          b_no: item.bizrNo ? item.bizrNo.replace(/[^0-9]/g, "") : "",
-          b_nm: item.corpNm || "-",
-          p_nm: item.enpRprFnm || "-",
-          b_adr: item.enpBsadr || "-",
-          b_sector: item.enpIndyNm || "-",
-          dataSource: "public",
-          is_sme: item.enpEntprScaleNm || "일반기업",
-          listing_status:
-            item.enpKoseYn === "Y"
-              ? "코스피 상장"
-              : item.enpKosdaqYn === "Y"
-                ? "코스닥 상장"
-                : item.enpKonexYn === "Y"
-                  ? "코넥스 상장"
-                  : "비상장",
-        }));
-      } catch (err) {
-        console.error("Public API Search failed for extension:", err);
+      const allowLiveFsc =
+        isAdminRequest(request) ||
+        consumeExternalApiBudget("ext_search_fsc_fallback", {
+          maxPerMinute: 35,
+          maxPerHour: 500,
+        }).allowed;
+
+      if (!allowLiveFsc) {
+        externalBudgetExhausted = true;
+        console.warn("[Extension Search] Global FSC fallback budget exhausted; returning local results only.");
+      } else {
+        try {
+          const publicList = await searchCorpOutline(searchQuery);
+          publicMatches = publicList.map((item) => ({
+            b_no: item.bizrNo ? item.bizrNo.replace(/[^0-9]/g, "") : "",
+            b_nm: item.corpNm || "-",
+            p_nm: item.enpRprFnm || "-",
+            b_adr: item.enpBsadr || "-",
+            b_sector: item.enpIndyNm || "-",
+            dataSource: "public",
+            is_sme: item.enpEntprScaleNm || "일반기업",
+            listing_status:
+              item.enpKoseYn === "Y"
+                ? "코스피 상장"
+                : item.enpKosdaqYn === "Y"
+                  ? "코스닥 상장"
+                  : item.enpKonexYn === "Y"
+                    ? "코넥스 상장"
+                    : "비상장",
+          }));
+        } catch (err) {
+          console.error("Public API Search failed for extension:", err);
+        }
       }
     }
 
@@ -93,7 +108,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(results, {
       headers: {
         ...corsHeaders,
-        "Cache-Control": "public, s-maxage=120, stale-while-revalidate=600",
+        "Cache-Control": externalBudgetExhausted
+          ? "private, no-store"
+          : "public, s-maxage=120, stale-while-revalidate=600",
       }
     });
   } catch (error: unknown) {

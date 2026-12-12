@@ -102,7 +102,7 @@ export default async function MainPage() {
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))",
             gap: "12px",
             marginTop: "-20px",
             marginBottom: "28px",
@@ -515,7 +515,7 @@ export default async function MainPage() {
 
           <div style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))",
             gap: "24px"
           }}>
             {/* 서비스 1: 지역 상권 분석 */}

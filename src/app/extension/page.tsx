@@ -321,7 +321,7 @@ export default function ExtensionPage() {
             </div>
             <div style={{ padding: "12px 14px", borderRadius: "12px", backgroundColor: "var(--bg-color-main)" }}>
               <div style={{ fontSize: "0.74rem", color: "var(--color-text-desc)", fontWeight: 700 }}>이용 요금</div>
-              <div style={{ fontSize: "0.95rem", fontWeight: 800, color: "#059669", marginTop: "3px" }}>
+              <div style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--color-success-text)", marginTop: "3px" }}>
                 전 기능 무료 (무로그인)
               </div>
             </div>
@@ -541,8 +541,9 @@ export default function ExtensionPage() {
                 display: "inline-block",
                 fontSize: "0.74rem",
                 fontWeight: 800,
-                color: "#059669",
-                backgroundColor: "rgba(16, 185, 129, 0.12)",
+                color: "var(--color-success-text)",
+                backgroundColor: "var(--color-success-bg)",
+                border: "1px solid var(--color-success-border)",
                 padding: "4px 10px",
                 borderRadius: "999px",
                 marginBottom: "8px",

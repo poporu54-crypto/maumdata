@@ -3,10 +3,11 @@ import Link from "next/link";
 import { getRecentBidsByCompany, type BidNotice } from "@/lib/procurementApi";
 import { getPatentsByCompany, type PatentInfo } from "@/lib/patentApi";
 import { getRecentDisclosures, getRecentKeyDisclosures } from "@/lib/dartApi";
-import { getRecommendedBusinesses } from "@/lib/db";
+import { getRecommendedBusinesses, query } from "@/lib/db";
 import { formatMoney, formatEventDate } from "../utils/helpers";
 import EditRequestTrigger from "@/components/EditRequestTrigger";
 import AdBanner from "@/components/AdBanner";
+import B2BDueDiligenceCard, { type B2BDueDiligenceCardProps } from "./B2BDueDiligenceCard";
 import { BusinessData } from "../utils/dataLoader";
 
 export const getCachedBidsByCompany = cache((companyNm: string, bNo: string) =>
@@ -15,6 +16,48 @@ export const getCachedBidsByCompany = cache((companyNm: string, bNo: string) =>
 
 export const getCachedPatentsByCompany = cache((companyNm: string, pNm: string, bNo?: string) =>
   getPatentsByCompany(companyNm, pNm, bNo)
+);
+
+export const getCachedPublicContracts = cache(
+  async (bNo: string): Promise<PublicContractRecord[]> => {
+    try {
+      const clean = String(bNo || "").replace(/[^0-9]/g, "");
+      if (clean.length !== 10) return [];
+      const res = await query(
+        `SELECT
+           unty_cntrct_no, bsns_div_nm, cntrct_nm, cntrct_cncls_date,
+           tot_cntrct_amt, thtm_cntrct_amt, cntrct_instt_nm, dminstt_nm,
+           cntrct_prd, cntrct_mthd_nm, detail_url
+         FROM public.business_contracts
+         WHERE b_no = $1
+         ORDER BY cntrct_cncls_date DESC NULLS LAST, tot_cntrct_amt DESC NULLS LAST
+         LIMIT 15`,
+        [clean]
+      );
+      return res.rows.map((r: any) => ({
+        untyCntrctNo: String(r.unty_cntrct_no || ""),
+        bsnsDivNm: r.bsns_div_nm ? String(r.bsns_div_nm).trim() : null,
+        cntrctNm: String(r.cntrct_nm || "").trim() || "-",
+        cntrctCnclsDate: r.cntrct_cncls_date ? String(r.cntrct_cncls_date).trim() : null,
+        totCntrctAmt:
+          r.tot_cntrct_amt != null && Number.isFinite(Number(r.tot_cntrct_amt))
+            ? Number(r.tot_cntrct_amt)
+            : null,
+        thtmCntrctAmt:
+          r.thtm_cntrct_amt != null && Number.isFinite(Number(r.thtm_cntrct_amt))
+            ? Number(r.thtm_cntrct_amt)
+            : null,
+        cntrctInsttNm: r.cntrct_instt_nm ? String(r.cntrct_instt_nm).trim() : null,
+        dminsttNm: r.dminstt_nm ? String(r.dminstt_nm).trim() : null,
+        cntrctPrd: r.cntrct_prd ? String(r.cntrct_prd).trim() : null,
+        cntrctMthdNm: r.cntrct_mthd_nm ? String(r.cntrct_mthd_nm).trim() : null,
+        detailUrl: r.detail_url ? String(r.detail_url).trim() : null,
+      }));
+    } catch (err) {
+      console.warn("[getCachedPublicContracts] Query skipped:", err);
+      return [];
+    }
+  }
 );
 
 // 1. 추천 비즈니스 연동용 비동기 컴포넌트
@@ -106,29 +149,34 @@ export async function BidsSection({
 
   let b2gGrade = "E";
   let b2gGradeDesc = "B2G 실적 없음";
-  let gradeColor = "#718096";
-  let gradeBg = "rgba(113, 128, 150, 0.1)";
+  let gradeColor = "var(--color-text-sub)";
+  let gradeBg = "var(--bg-color-card)";
+  let gradeBorder = "var(--color-border)";
 
   if (totalAmount >= 1000000000) {
     b2gGrade = "S";
     b2gGradeDesc = "B2G 선도 명가";
-    gradeColor = "#ff3366";
-    gradeBg = "rgba(255, 51, 102, 0.15)";
+    gradeColor = "var(--color-danger-text)";
+    gradeBg = "var(--color-danger-bg)";
+    gradeBorder = "var(--color-danger-border)";
   } else if (totalAmount >= 500000000) {
     b2gGrade = "A";
     b2gGradeDesc = "B2G 우수 파트너";
-    gradeColor = "#3182f6";
-    gradeBg = "rgba(49, 130, 246, 0.15)";
+    gradeColor = "var(--color-info-text)";
+    gradeBg = "var(--color-info-bg)";
+    gradeBorder = "var(--color-info-border)";
   } else if (totalAmount >= 200000000) {
     b2gGrade = "B";
     b2gGradeDesc = "B2G 유망 파트너";
-    gradeColor = "#10b981";
-    gradeBg = "rgba(16, 185, 129, 0.15)";
+    gradeColor = "var(--color-success-text)";
+    gradeBg = "var(--color-success-bg)";
+    gradeBorder = "var(--color-success-border)";
   } else if (totalAmount > 0) {
     b2gGrade = "C";
     b2gGradeDesc = "B2G 도약 파트너";
-    gradeColor = "#f59e0b";
-    gradeBg = "rgba(245, 158, 11, 0.15)";
+    gradeColor = "var(--color-warning-text)";
+    gradeBg = "var(--color-warning-bg)";
+    gradeBorder = "var(--color-warning-border)";
   }
 
   const contractTypes = bids.map(b => b.cntrctCnclMthdNm || "");
@@ -163,8 +211,8 @@ export async function BidsSection({
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              border: `1px solid ${gradeColor}33`,
-              boxShadow: `0 0 15px ${gradeColor}11`
+              border: `1px solid ${gradeBorder}`,
+              boxShadow: "var(--shadow-sm)"
             }}>
               {b2gGrade}
             </span>
@@ -194,7 +242,7 @@ export async function BidsSection({
           <span style={{ fontSize: "0.82rem", color: "var(--color-text-sub)", fontWeight: 700 }}>안정적 현금 흐름 지수</span>
           <div style={{ marginTop: "8px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "6px" }}>
-              <span style={{ fontSize: "1.7rem", fontWeight: 800, color: bids.length > 0 ? (cashFlowScore >= 80 ? "#10b981" : "#f59e0b") : "var(--color-text-desc)" }}>
+              <span style={{ fontSize: "1.7rem", fontWeight: 800, color: bids.length > 0 ? (cashFlowScore >= 80 ? "var(--color-success-text)" : "var(--color-warning-text)") : "var(--color-text-desc)" }}>
                 {bids.length > 0 ? cashFlowScore : "-"}
               </span>
               <span style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", fontWeight: 700 }}>/ 100 점</span>
@@ -235,9 +283,9 @@ export async function BidsSection({
                   <span style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", fontWeight: 700, display: "inline-block", marginBottom: "4px" }}>
                     공고번호: {bid.bidNtceNo}-{bid.bidNtceOrd} | {bid.cntrctCnclMthdNm}
                   </span>
-                  <h5 style={{ fontSize: "1.02rem", fontWeight: 800, color: "var(--color-text-main)", margin: "4px 0 0 0" }}>
+                  <h3 style={{ fontSize: "1.02rem", fontWeight: 800, color: "var(--color-text-main)", margin: "4px 0 0 0" }}>
                     {bid.bidNtceNm}
-                  </h5>
+                  </h3>
                 </div>
                 <a 
                   href={bid.detailUrl} 
@@ -374,34 +422,42 @@ export async function PatentsSection({
 
   let rndTier = "Tier 5";
   let rndTierTitle = "R&D 준비 단계";
-  let tierColor = "#a0aec0";
-  let tierBg = "rgba(160, 174, 192, 0.1)";
+  let tierColor = "var(--color-text-sub)";
+  let tierBg = "var(--bg-color-card)";
+  let tierBorder = "var(--color-border)";
+  let tierBarColor = "#718096";
 
   if (patents.length === 0) {
     rndTier = "-";
     rndTierTitle = "평가 보류 (실적 없음)";
-    tierColor = "#718096";
-    tierBg = "rgba(113, 128, 150, 0.1)";
   } else if (rndScore >= 80) {
     rndTier = "Tier 1";
     rndTierTitle = "선도 혁신 기업";
-    tierColor = "#a855f7";
-    tierBg = "rgba(168, 85, 247, 0.15)";
+    tierColor = "var(--color-accent-text)";
+    tierBg = "var(--color-accent-bg)";
+    tierBorder = "var(--color-accent-border)";
+    tierBarColor = "#a855f7";
   } else if (rndScore >= 60) {
     rndTier = "Tier 2";
     rndTierTitle = "R&D 최우수 기업";
-    tierColor = "#ff3366";
-    tierBg = "rgba(255, 51, 102, 0.15)";
+    tierColor = "var(--color-danger-text)";
+    tierBg = "var(--color-danger-bg)";
+    tierBorder = "var(--color-danger-border)";
+    tierBarColor = "#ef4444";
   } else if (rndScore >= 40) {
     rndTier = "Tier 3";
     rndTierTitle = "R&D 유망 기업";
-    tierColor = "#3182f6";
-    tierBg = "rgba(49, 130, 246, 0.15)";
+    tierColor = "var(--color-info-text)";
+    tierBg = "var(--color-info-bg)";
+    tierBorder = "var(--color-info-border)";
+    tierBarColor = "#3182f6";
   } else if (rndScore >= 20) {
     rndTier = "Tier 4";
     rndTierTitle = "R&D 성장 기업";
-    tierColor = "#10b981";
-    tierBg = "rgba(16, 185, 129, 0.15)";
+    tierColor = "var(--color-success-text)";
+    tierBg = "var(--color-success-bg)";
+    tierBorder = "var(--color-success-border)";
+    tierBarColor = "#10b981";
   }
 
   return (
@@ -430,8 +486,8 @@ export async function PatentsSection({
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              border: `1px solid ${tierColor}33`,
-              boxShadow: `0 0 15px ${tierColor}11`,
+              border: `1px solid ${tierBorder}`,
+              boxShadow: "var(--shadow-sm)",
               textAlign: "center",
               lineHeight: 1.1
             }}>
@@ -461,9 +517,9 @@ export async function PatentsSection({
               <div style={{
                 width: `${patents.length > 0 ? rndScore : 0}%`,
                 height: "100%",
-                backgroundColor: patents.length > 0 ? tierColor : "var(--color-text-desc)",
+                backgroundColor: patents.length > 0 ? tierBarColor : "var(--color-text-desc)",
                 borderRadius: "3px",
-                boxShadow: patents.length > 0 ? `0 0 8px ${tierColor}99` : "none"
+                boxShadow: patents.length > 0 ? `0 0 8px ${tierBarColor}99` : "none"
               }} />
             </div>
           </div>
@@ -475,9 +531,9 @@ export async function PatentsSection({
             {tags.length > 0 ? (
               tags.map(tag => (
                 <span key={tag} style={{
-                  backgroundColor: "rgba(168, 85, 247, 0.12)",
-                  color: "#9333ea",
-                  border: "1px solid rgba(168, 85, 247, 0.25)",
+                  backgroundColor: "var(--color-accent-bg)",
+                  color: "var(--color-accent-text)",
+                  border: "1px solid var(--color-accent-border)",
                   padding: "4px 8px",
                   borderRadius: "6px",
                   fontSize: "0.75rem",
@@ -547,10 +603,10 @@ export async function PatentsSection({
                 const ipcCode = String(ipcRaw).trim().split("|")[0]?.trim() || "";
                 const statusStyle =
                   statusLabel === "등록"
-                    ? { bg: "rgba(16, 185, 129, 0.12)", color: "#059669" }
+                    ? { bg: "var(--color-success-bg)", color: "var(--color-success-text)" }
                     : statusLabel === "공개" || statusLabel === "출원"
-                      ? { bg: "rgba(59, 130, 246, 0.12)", color: "var(--color-primary)" }
-                      : { bg: "rgba(113, 128, 150, 0.14)", color: "var(--color-text-sub)" };
+                      ? { bg: "var(--color-info-bg)", color: "var(--color-info-text)" }
+                      : { bg: "var(--bg-color-main)", color: "var(--color-text-sub)" };
 
                 return (
                   <tr key={pat.applicationNumber} style={{ borderBottom: "1px solid var(--color-border)" }}>
@@ -751,21 +807,25 @@ export async function DartKeyDisclosuresSection({ dartCode }: { dartCode: string
             <tbody>
               {keyDisclosures.map((disc) => {
                 let typeText = "정기공시";
-                let typeColor = "var(--color-primary)";
-                let typeBg = "rgba(49, 130, 246, 0.1)";
+                let typeColor = "var(--color-info-text)";
+                let typeBg = "var(--color-info-bg)";
+                let typeBorder = "var(--color-info-border)";
                 
                 if (disc.reportNm.includes("사업보고서")) {
                   typeText = "사업보고서 (연간)";
-                  typeColor = "#ef4444";
-                  typeBg = "rgba(239, 68, 68, 0.1)";
+                  typeColor = "var(--color-danger-text)";
+                  typeBg = "var(--color-danger-bg)";
+                  typeBorder = "var(--color-danger-border)";
                 } else if (disc.reportNm.includes("반기보고서")) {
                   typeText = "반기보고서";
-                  typeColor = "#f59e0b";
-                  typeBg = "rgba(245, 158, 11, 0.1)";
+                  typeColor = "var(--color-warning-text)";
+                  typeBg = "var(--color-warning-bg)";
+                  typeBorder = "var(--color-warning-border)";
                 } else if (disc.reportNm.includes("분기보고서")) {
                   typeText = "분기보고서";
-                  typeColor = "#10b981";
-                  typeBg = "rgba(16, 185, 129, 0.1)";
+                  typeColor = "var(--color-success-text)";
+                  typeBg = "var(--color-success-bg)";
+                  typeBorder = "var(--color-success-border)";
                 }
 
                 return (
@@ -779,7 +839,7 @@ export async function DartKeyDisclosuresSection({ dartCode }: { dartCode: string
                         padding: "4px 8px",
                         borderRadius: "6px",
                         fontWeight: 700,
-                        border: `1px solid ${typeColor}22`,
+                        border: `1px solid ${typeBorder}`,
                         whiteSpace: "nowrap",
                       }}>
                         {typeText}
@@ -868,9 +928,9 @@ export function TimelineSection({
       <div className="card" style={{ padding: "32px", display: "flex", flexDirection: "column", gap: "20px" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "8px" }}>
           <span style={{ fontSize: "1.3rem" }}>📅</span>
-          <h3 style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
+          <h2 style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
             주요 연혁 및 기업 히스토리
-          </h3>
+          </h2>
         </div>
         
         <div style={{
@@ -996,30 +1056,30 @@ function getContractDivisionStyle(div: string | null | undefined): {
   const s = (div || "").trim();
   if (s.includes("물품")) {
     return {
-      bg: "rgba(37, 99, 235, 0.1)",
-      color: "#2563eb",
-      border: "rgba(37, 99, 235, 0.22)",
+      bg: "var(--color-info-bg)",
+      color: "var(--color-info-text)",
+      border: "var(--color-info-border)",
     };
   }
   if (s.includes("용역")) {
     return {
-      bg: "rgba(124, 58, 237, 0.1)",
-      color: "#7c3aed",
-      border: "rgba(124, 58, 237, 0.22)",
+      bg: "var(--color-accent-bg)",
+      color: "var(--color-accent-text)",
+      border: "var(--color-accent-border)",
     };
   }
   if (s.includes("공사")) {
     return {
-      bg: "rgba(217, 119, 6, 0.1)",
-      color: "#d97706",
-      border: "rgba(217, 119, 6, 0.22)",
+      bg: "var(--color-warning-bg)",
+      color: "var(--color-warning-text)",
+      border: "var(--color-warning-border)",
     };
   }
   if (s.includes("외자")) {
     return {
-      bg: "rgba(5, 150, 105, 0.1)",
-      color: "#059669",
-      border: "rgba(5, 150, 105, 0.22)",
+      bg: "var(--color-success-bg)",
+      color: "var(--color-success-text)",
+      border: "var(--color-success-border)",
     };
   }
   return {
@@ -1058,7 +1118,7 @@ export function PublicContractsSection({
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-          <h4
+          <h2
             style={{
               fontSize: "1.2rem",
               fontWeight: 800,
@@ -1067,7 +1127,7 @@ export function PublicContractsSection({
             }}
           >
             📜 조달청 나라장터 실제 공공계약 실적
-          </h4>
+          </h2>
           <span
             style={{
               fontSize: "0.78rem",
@@ -1296,6 +1356,37 @@ export function PublicContractsSection({
   );
 }
 
+// 6-1. B2B 거래처 실사 카드 비동기 스트리밍 래퍼 (Hero TTFB 블로킹 제거 + React.cache 공유)
+export async function B2BDueDiligenceSection({
+  bNo,
+  companyNm,
+  pNm,
+  totalPatentCount,
+  ...cardProps
+}: Omit<B2BDueDiligenceCardProps, "bidsCount" | "publicContractsCount" | "patentsCount"> & {
+  bNo: string;
+  companyNm: string;
+  pNm: string;
+}) {
+  const [bids, patents, contracts] = await Promise.all([
+    getCachedBidsByCompany(companyNm, bNo),
+    getCachedPatentsByCompany(companyNm, pNm, bNo),
+    getCachedPublicContracts(bNo),
+  ]);
+
+  const effectiveTotalPatentCount = Math.max(Number(totalPatentCount || 0), patents.length);
+
+  return (
+    <B2BDueDiligenceCard
+      {...cardProps}
+      bidsCount={bids.length}
+      publicContractsCount={contracts.length}
+      patentsCount={effectiveTotalPatentCount}
+      totalPatentCount={effectiveTotalPatentCount}
+    />
+  );
+}
+
 // 7. 조달청 공공계약·입찰 · 특허(IP) 섹션 + 미제공 공공데이터 통합 컴팩트 요약 카드
 export async function PublicRecordsAndSummarySection({
   companyNm,
@@ -1305,7 +1396,7 @@ export async function PublicRecordsAndSummarySection({
   hasFinanceData,
   hasDartData,
   totalPatentCount,
-  publicContracts = [],
+  publicContracts,
 }: {
   companyNm: string;
   pNm: string;
@@ -1316,12 +1407,13 @@ export async function PublicRecordsAndSummarySection({
   totalPatentCount?: number | null;
   publicContracts?: PublicContractRecord[];
 }) {
-  const [bids, patents] = await Promise.all([
+  const [bids, patents, resolvedContracts] = await Promise.all([
     getCachedBidsByCompany(companyNm, bNo),
     getCachedPatentsByCompany(companyNm, pNm, bNo),
+    publicContracts !== undefined ? Promise.resolve(publicContracts) : getCachedPublicContracts(bNo),
   ]);
 
-  const hasProcurementRecords = publicContracts.length > 0 || bids.length > 0;
+  const hasProcurementRecords = resolvedContracts.length > 0 || bids.length > 0;
 
   const unavailableItems: string[] = [];
   if (!hasNpsData) unavailableItems.push("국민연금(연봉·고용)");
@@ -1343,15 +1435,15 @@ export async function PublicRecordsAndSummarySection({
             gap: "22px",
           }}
         >
-          {publicContracts.length > 0 && (
-            <PublicContractsSection contracts={publicContracts} />
+          {resolvedContracts.length > 0 && (
+            <PublicContractsSection contracts={resolvedContracts} />
           )}
 
           {bids.length > 0 && (
             <div>
-              <h4 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
+              <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
                 🏛️ 조달청 나라장터 입찰공고 매칭 내역
-              </h4>
+              </h2>
               <BidsSection companyNm={companyNm} bNo={bNo} prefetchedBids={bids} />
             </div>
           )}
@@ -1361,9 +1453,9 @@ export async function PublicRecordsAndSummarySection({
       {patents.length > 0 && (
         <div id="section-ip" style={{ marginTop: "24px", marginBottom: "12px", scrollMarginTop: "136px" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", marginBottom: "12px" }}>
-            <h4 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
+            <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
               💡 보유 특허 및 지식재산권(IP) 포트폴리오
-            </h4>
+            </h2>
             {totalPatentCount && totalPatentCount > patents.length && (
               <span
                 style={{

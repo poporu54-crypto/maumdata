@@ -40,171 +40,52 @@ function HubGridSection({
   title,
   desc,
   items,
+  deferRender = false,
 }: {
   id: string;
   badge: string;
   title: string;
   desc: string;
   items: DirectoryHubCardPreview[];
+  deferRender?: boolean;
 }) {
   if (items.length === 0) return null;
 
   return (
-    <section id={id} style={{ marginTop: "48px", scrollMarginTop: "100px" }}>
+    <section id={id} className={`dir-section${deferRender ? " md-cv-section" : ""}`}>
       <div style={{ marginBottom: "18px" }}>
-        <span
-          style={{
-            display: "inline-block",
-            fontSize: "0.75rem",
-            fontWeight: 800,
-            color: "var(--color-primary)",
-            backgroundColor: "var(--color-primary-light)",
-            padding: "4px 10px",
-            borderRadius: "999px",
-            marginBottom: "8px",
-          }}
-        >
-          {badge}
-        </span>
-        <h2
-          style={{
-            fontSize: "1.45rem",
-            fontWeight: 850,
-            color: "var(--color-text-main)",
-            letterSpacing: "-0.02em",
-            margin: "0 0 6px 0",
-            wordBreak: "keep-all",
-          }}
-        >
-          {title}
-        </h2>
-        <p style={{ fontSize: "0.92rem", color: "var(--color-text-desc)", margin: 0, lineHeight: 1.55 }}>
-          {desc}
-        </p>
+        <span className="dir-section-badge">{badge}</span>
+        <h2 className="dir-section-title">{title}</h2>
+        <p className="dir-section-desc">{desc}</p>
       </div>
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fill, minmax(290px, 1fr))",
-          gap: "14px",
-        }}
-      >
+      <div className="dir-hub-grid">
         {items.map((hub) => (
           <Link
             key={`${hub.kind}-${hub.slug}`}
             href={`/directory/${hub.kind}/${hub.slug}`}
             prefetch={false}
-            className="card related-card"
-            style={{
-              padding: "20px 22px",
-              border: "1px solid var(--color-border)",
-              backgroundColor: "var(--bg-color-card)",
-              textDecoration: "none",
-              color: "inherit",
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "space-between",
-              gap: "14px",
-            }}
+            className="card related-card dir-hub-card"
           >
             <div>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "8px",
-                  marginBottom: "10px",
-                }}
-              >
+              <div className="dir-hub-top">
                 <span style={{ fontSize: "1.55rem", lineHeight: 1 }}>{hub.emoji}</span>
-                <span
-                  style={{
-                    fontSize: "0.73rem",
-                    fontWeight: 700,
-                    padding: "3px 9px",
-                    borderRadius: "999px",
-                    backgroundColor: "var(--bg-color-main)",
-                    border: "1px solid var(--color-border)",
-                    color: "var(--color-text-sub)",
-                  }}
-                >
-                  검증 {hub.companyCount.toLocaleString("ko-KR")}개사
-                </span>
+                <span className="dir-hub-count">검증 {hub.companyCount.toLocaleString("ko-KR")}개사</span>
               </div>
 
-              <h3
-                style={{
-                  fontSize: "1.06rem",
-                  fontWeight: 800,
-                  color: "var(--color-text-main)",
-                  margin: "0 0 6px 0",
-                  wordBreak: "keep-all",
-                }}
-              >
-                {hub.shortTitle}
-              </h3>
-
-              <p
-                style={{
-                  fontSize: "0.82rem",
-                  color: "var(--color-text-desc)",
-                  lineHeight: 1.48,
-                  margin: 0,
-                  display: "-webkit-box",
-                  WebkitLineClamp: 2,
-                  WebkitBoxOrient: "vertical",
-                  overflow: "hidden",
-                }}
-              >
-                {hub.subtitle}
-              </p>
+              <h3 className="dir-hub-title">{hub.shortTitle}</h3>
+              <p className="dir-hub-sub">{hub.subtitle}</p>
             </div>
 
             {hub.sampleCompanies.length > 0 && (
-              <div
-                style={{
-                  borderTop: "1px solid var(--color-border)",
-                  paddingTop: "12px",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "5px",
-                }}
-              >
+              <div className="dir-hub-samples">
                 {hub.sampleCompanies.map((sc, idx) => (
-                  <div
-                    key={sc.bNo}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: "8px",
-                      fontSize: "0.79rem",
-                    }}
-                  >
-                    <span
-                      style={{
-                        color: "var(--color-text-sub)",
-                        fontWeight: 600,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      <strong style={{ color: "var(--color-primary)", marginRight: "5px" }}>{idx + 1}</strong>
+                  <div key={sc.bNo} className="dir-sample-row">
+                    <span className="dir-sample-name">
+                      <strong className="dir-sample-rank">{idx + 1}</strong>
                       {sc.name}
                     </span>
-                    <span
-                      style={{
-                        color: "var(--color-text-desc)",
-                        fontWeight: 700,
-                        fontSize: "0.74rem",
-                        flexShrink: 0,
-                      }}
-                    >
-                      {sc.metricText}
-                    </span>
+                    <span className="dir-sample-metric">{sc.metricText}</span>
                   </div>
                 ))}
               </div>
@@ -298,7 +179,7 @@ export default async function DirectoryOverviewPage() {
             marginBottom: "22px",
           }}
         >
-          <div className="card" style={{ padding: "18px 20px", border: "1px solid var(--color-border)" }}>
+          <div className="card" style={{ padding: "18px 20px" }}>
             <div style={{ fontSize: "0.76rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
               검증 계속사업자
             </div>
@@ -307,7 +188,7 @@ export default async function DirectoryOverviewPage() {
             </div>
           </div>
 
-          <div className="card" style={{ padding: "18px 20px", border: "1px solid var(--color-border)" }}>
+          <div className="card" style={{ padding: "18px 20px" }}>
             <div style={{ fontSize: "0.76rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
               상장법인 (KOSPI · KOSDAQ)
             </div>
@@ -316,7 +197,7 @@ export default async function DirectoryOverviewPage() {
             </div>
           </div>
 
-          <div className="card" style={{ padding: "18px 20px", border: "1px solid var(--color-border)" }}>
+          <div className="card" style={{ padding: "18px 20px" }}>
             <div style={{ fontSize: "0.76rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
               국민연금 추적 임직원
             </div>
@@ -325,7 +206,7 @@ export default async function DirectoryOverviewPage() {
             </div>
           </div>
 
-          <div className="card" style={{ padding: "18px 20px", border: "1px solid var(--color-border)" }}>
+          <div className="card" style={{ padding: "18px 20px" }}>
             <div style={{ fontSize: "0.76rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
               결산 재무 검증 법인
             </div>
@@ -345,65 +226,17 @@ export default async function DirectoryOverviewPage() {
             marginBottom: "16px",
           }}
         >
-          <a
-            href="#section-rankings"
-            style={{
-              padding: "8px 15px",
-              borderRadius: "999px",
-              border: "1px solid var(--color-border)",
-              backgroundColor: "var(--bg-color-card)",
-              color: "var(--color-text-main)",
-              fontSize: "0.84rem",
-              fontWeight: 700,
-              textDecoration: "none",
-            }}
-          >
+          <a href="#section-rankings" className="dir-jump-pill">
             🏆 테마별 실데이터 랭킹 ({rankingHubs.length})
           </a>
-          <a
-            href="#section-regions"
-            style={{
-              padding: "8px 15px",
-              borderRadius: "999px",
-              border: "1px solid var(--color-border)",
-              backgroundColor: "var(--bg-color-card)",
-              color: "var(--color-text-main)",
-              fontSize: "0.84rem",
-              fontWeight: 700,
-              textDecoration: "none",
-            }}
-          >
+          <a href="#section-regions" className="dir-jump-pill">
             📍 전국 업무지구별 기업 ({regionHubs.length})
           </a>
-          <a
-            href="#section-industries"
-            style={{
-              padding: "8px 15px",
-              borderRadius: "999px",
-              border: "1px solid var(--color-border)",
-              backgroundColor: "var(--bg-color-card)",
-              color: "var(--color-text-main)",
-              fontSize: "0.84rem",
-              fontWeight: 700,
-              textDecoration: "none",
-            }}
-          >
+          <a href="#section-industries" className="dir-jump-pill">
             🏭 핵심 산업·업종별 기업 ({industryHubs.length})
           </a>
           {featuredCombos.length > 0 && (
-            <a
-              href="#section-combos"
-              style={{
-                padding: "8px 15px",
-                borderRadius: "999px",
-                border: "1px solid var(--color-border)",
-                backgroundColor: "var(--bg-color-card)",
-                color: "var(--color-text-main)",
-                fontSize: "0.84rem",
-                fontWeight: 700,
-                textDecoration: "none",
-              }}
-            >
+            <a href="#section-combos" className="dir-jump-pill">
               🔀 인기 지역 × 업종 교차 허브 ({qualifyingCombos.length})
             </a>
           )}
@@ -425,6 +258,7 @@ export default async function DirectoryOverviewPage() {
           title="📍 전국 주요 업무지구 · 권역별 기업 디렉토리"
           desc="강남 테헤란로, 판교 테크노밸리, 여의도, 가산·구로 G밸리, 성수 등 주요 비즈니스 거점별 핵심 기업 목록입니다."
           items={regionHubs}
+          deferRender
         />
 
         <HubGridSection
@@ -433,130 +267,41 @@ export default async function DirectoryOverviewPage() {
           title="🏭 12대 핵심 산업군 · 업종별 기업 디렉토리"
           desc="소프트웨어·IT부터 반도체, 제약·바이오, 로봇·기계, K-뷰티·유통까지 주력 산업군별 대표 기업을 비교해 보세요."
           items={industryHubs}
+          deferRender
         />
 
         {featuredCombos.length > 0 && (
-          <section id="section-combos" style={{ marginTop: "48px", scrollMarginTop: "100px" }}>
+          <section id="section-combos" className="dir-section md-cv-section">
             <div style={{ marginBottom: "18px" }}>
-              <span
-                style={{
-                  display: "inline-block",
-                  fontSize: "0.75rem",
-                  fontWeight: 800,
-                  color: "var(--color-primary)",
-                  backgroundColor: "var(--color-primary-light)",
-                  padding: "4px 10px",
-                  borderRadius: "999px",
-                  marginBottom: "8px",
-                }}
-              >
-                REGION × INDUSTRY INTERSECTIONS
-              </span>
-              <h2
-                style={{
-                  fontSize: "1.45rem",
-                  fontWeight: 850,
-                  color: "var(--color-text-main)",
-                  letterSpacing: "-0.02em",
-                  margin: "0 0 6px 0",
-                  wordBreak: "keep-all",
-                }}
-              >
-                🔀 인기 지역 × 업종 교차 기업 허브
-              </h2>
-              <p style={{ fontSize: "0.92rem", color: "var(--color-text-desc)", margin: 0, lineHeight: 1.55 }}>
+              <span className="dir-section-badge">REGION × INDUSTRY INTERSECTIONS</span>
+              <h2 className="dir-section-title">🔀 인기 지역 × 업종 교차 기업 허브</h2>
+              <p className="dir-section-desc">
                 검증 계속사업자가 밀집한 전국 주요 업무지구와 핵심 산업군의 교차 순위를 바로 확인해 보세요.
               </p>
             </div>
 
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fill, minmax(225px, 1fr))",
-                gap: "12px",
-              }}
-            >
+            <div className="dir-combo-grid">
               {featuredCombos.map((combo) => (
                 <Link
                   key={`${combo.regionSlug}-${combo.industrySlug}`}
                   href={`/directory/combo/${combo.regionSlug}/${combo.industrySlug}`}
                   prefetch={false}
-                  className="card related-card"
-                  style={{
-                    padding: "16px 18px",
-                    border: "1px solid var(--color-border)",
-                    backgroundColor: "var(--bg-color-card)",
-                    textDecoration: "none",
-                    color: "inherit",
-                    display: "flex",
-                    flexDirection: "column",
-                    justifyContent: "space-between",
-                    gap: "10px",
-                  }}
+                  className="card related-card dir-combo-card"
                 >
                   <div>
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: "6px",
-                        marginBottom: "8px",
-                      }}
-                    >
+                    <div className="dir-combo-head">
                       <span style={{ fontSize: "1.15rem", lineHeight: 1 }}>
                         {combo.regionEmoji} {combo.industryEmoji}
                       </span>
-                      <span
-                        style={{
-                          fontSize: "0.72rem",
-                          fontWeight: 700,
-                          padding: "2px 8px",
-                          borderRadius: "999px",
-                          backgroundColor: "var(--bg-color-main)",
-                          border: "1px solid var(--color-border)",
-                          color: "var(--color-text-sub)",
-                        }}
-                      >
+                      <span className="dir-hub-count" style={{ fontSize: "0.72rem", padding: "2px 8px" }}>
                         {combo.businessCount.toLocaleString("ko-KR")}개사
                       </span>
                     </div>
-                    <h3
-                      style={{
-                        fontSize: "0.95rem",
-                        fontWeight: 800,
-                        color: "var(--color-text-main)",
-                        margin: "0 0 3px 0",
-                        wordBreak: "keep-all",
-                        lineHeight: 1.35,
-                      }}
-                    >
-                      {combo.regionName}
-                    </h3>
-                    <div
-                      style={{
-                        fontSize: "0.82rem",
-                        fontWeight: 700,
-                        color: "var(--color-primary)",
-                        wordBreak: "keep-all",
-                      }}
-                    >
-                      {combo.industryName}
-                    </div>
+                    <h3 className="dir-combo-region">{combo.regionName}</h3>
+                    <div className="dir-combo-ind">{combo.industryName}</div>
                   </div>
 
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      borderTop: "1px solid var(--color-border)",
-                      paddingTop: "8px",
-                      fontSize: "0.75rem",
-                      color: "var(--color-text-desc)",
-                      fontWeight: 600,
-                    }}
-                  >
+                  <div className="dir-combo-foot">
                     <span>
                       임직원 {combo.totalEmployees > 0 ? `${combo.totalEmployees.toLocaleString("ko-KR")}명` : "-"}
                     </span>

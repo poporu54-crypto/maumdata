@@ -212,9 +212,9 @@ export default function SearchForm({ initialQuery = "" }: { initialQuery?: strin
               setIsScannerOpen(true);
             }}
             style={{
-              background: "rgba(37, 99, 235, 0.08)",
-              border: "1px solid rgba(37, 99, 235, 0.2)",
-              color: "#2563eb",
+              background: "var(--color-info-bg)",
+              border: "1px solid var(--color-info-border)",
+              color: "var(--color-info-text)",
               cursor: "pointer",
               padding: "8px 12px",
               display: "flex",

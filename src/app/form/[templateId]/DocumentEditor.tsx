@@ -43,6 +43,93 @@ function buildInitialFormData(tpl: any): Record<string, any> | null {
 const SEAL_REGEX =
   /(\(인\)|\(서명\)|\(서명\s*또는\s*인\)|\(인\s*또는\s*서명\)|\(서명\s*\/\s*인\)|\(인\s*\/\s*서명\)|\(서명·인\)|\(인·서명\)|\(직인\)|\(날인\))/;
 
+const ALLOWED_LOGO_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const MAX_LOGO_FILE_BYTES = 2 * 1024 * 1024; // 2MB
+const SAFE_EXPORT_DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=\s]+$/i;
+const FORBIDDEN_EXPORT_TAGS_SELECTOR =
+  "script, iframe, object, embed, link, meta, base, form, svg, math, applet, frame, frameset";
+const EXPORT_URI_ATTR_NAMES = new Set([
+  "src",
+  "href",
+  "xlink:href",
+  "action",
+  "formaction",
+  "poster",
+  "background",
+  "cite",
+  "data",
+  "srcset",
+  "dynsrc",
+  "lowsrc",
+]);
+
+function isSafeExportUri(rawUrl: string, attrName: string): boolean {
+  const normalized = rawUrl.replace(/[\u0000-\u001f\u007f]+/g, "").trim();
+  if (!normalized) return false;
+  if (normalized.startsWith("#")) return true;
+  if (/^data:/i.test(normalized)) {
+    // 업로드 로고·서명 이미지(PNG/JPEG/WebP base64)만 허용 (SVG/HTML data URI 차단)
+    return attrName === "src" && SAFE_EXPORT_DATA_IMAGE_RE.test(normalized);
+  }
+  if (/^(?:javascript|vbscript|file|filesystem|blob):/i.test(normalized)) {
+    return false;
+  }
+  if (/^https?:\/\//i.test(normalized)) {
+    return true;
+  }
+  return !/^[a-z][a-z0-9+.-]*:/i.test(normalized);
+}
+
+function sanitizeExportDom(root: HTMLElement): void {
+  root.querySelectorAll(FORBIDDEN_EXPORT_TAGS_SELECTOR).forEach((el) => el.remove());
+
+  const elements: Element[] = [root, ...Array.from(root.querySelectorAll("*"))];
+  for (const el of elements) {
+    const attrs = Array.from(el.attributes);
+    for (const attr of attrs) {
+      const name = attr.name.toLowerCase();
+      const val = attr.value;
+
+      if (name.startsWith("on") || name === "srcdoc" || name === "contenteditable") {
+        el.removeAttribute(attr.name);
+        continue;
+      }
+
+      if (EXPORT_URI_ATTR_NAMES.has(name)) {
+        if (!isSafeExportUri(val, name)) {
+          el.removeAttribute(attr.name);
+        }
+        continue;
+      }
+
+      if (name === "style") {
+        if (
+          /(?:expression\s*\(|javascript\s*:|vbscript\s*:|behavior\s*:|@import|-moz-binding)/i.test(
+            val
+          )
+        ) {
+          el.removeAttribute(attr.name);
+          continue;
+        }
+        if (/url\s*\(/i.test(val)) {
+          const safeStyle = val.replace(
+            /url\s*\(\s*(['"]?)(.*?)\1\s*\)/gi,
+            (_match, _quote, innerUrl) => {
+              const cleaned = String(innerUrl || "").trim();
+              return SAFE_EXPORT_DATA_IMAGE_RE.test(cleaned) ? `url("${cleaned}")` : "none";
+            }
+          );
+          el.setAttribute(attr.name, safeStyle);
+        }
+      }
+    }
+
+    if (el.tagName === "IMG" && !el.getAttribute("src")) {
+      el.remove();
+    }
+  }
+}
+
 function applyCompanyToTemplateData(
   baseData: Record<string, any>,
   tplFields: any[] | undefined,
@@ -1432,13 +1519,30 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
 
   const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setLogoImage(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+    e.target.value = "";
+    if (!file) return;
+
+    const mimeType = (file.type || "").toLowerCase();
+    if (!ALLOWED_LOGO_MIME_TYPES.has(mimeType)) {
+      alert("로고 이미지는 PNG, JPG(JPEG), WebP 형식만 업로드할 수 있습니다. (SVG·HTML 등 스크립트 포함 가능 파일은 차단됩니다.)");
+      return;
     }
+
+    if (file.size > MAX_LOGO_FILE_BYTES) {
+      alert("로고 이미지 파일 크기는 최대 2MB까지만 업로드할 수 있습니다.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      if (!SAFE_EXPORT_DATA_IMAGE_RE.test(result)) {
+        alert("유효한 PNG, JPG, WebP 이미지 데이터만 로고로 등록할 수 있습니다.");
+        return;
+      }
+      setLogoImage(result);
+    };
+    reader.readAsDataURL(file);
   };
 
   // 오늘 날짜 및 하이브리드 데이터 로드
@@ -1739,6 +1843,9 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
       "--color-danger": "#dc2626",
     };
 
+    // 7. 내보내기 HTML 보안 정화 (스크립트/임베드 태그, on* 이벤트 핸들러, javascript:/unsafe data: URI 차단)
+    sanitizeExportDom(clone);
+
     const sanitizedBodyHtml = clone.innerHTML
       .replace(/\s+contenteditable=(?:"[^"]*"|'[^']*'|true|false)/gi, "")
       .replace(/var\(\s*(--[a-zA-Z0-9_-]+)(?:\s*,\s*([^)]+))?\s*\)/g, (_m, varName, fallback) => {
@@ -1841,6 +1948,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
               <img
                 src={logoImage}
                 alt="Logo"
+                width={120}
                 height={30}
                 style={{ maxHeight: "30px", maxWidth: "120px", height: "30px", width: "auto", objectFit: "contain", verticalAlign: "middle" }}
                 onClick={triggerLogoUpload}
@@ -1875,7 +1983,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
               </button>
             </div>
           )}
-          <input type="file" ref={logoInputRef} onChange={handleLogoFileChange} accept="image/*" style={{ display: "none" }} />
+          <input type="file" ref={logoInputRef} onChange={handleLogoFileChange} accept="image/png,image/jpeg,image/webp" style={{ display: "none" }} />
         </div>
         
         <div 

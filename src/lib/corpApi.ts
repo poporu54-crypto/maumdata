@@ -1,3 +1,5 @@
+import { consumeExternalApiBudget } from "./externalApiBudget";
+
 export interface CorpBasicOutline {
   crno: string;            // 법인등록번호
   corpNm: string;          // 법인명
@@ -172,6 +174,17 @@ export async function getCorpBasicOutline(bizrNo: string, crno?: string): Promis
     return null;
   }
 
+  const budget = consumeExternalApiBudget("fsc_data_portal", {
+    maxPerMinute: 90,
+    maxPerHour: 1500,
+  });
+  if (!budget.allowed) {
+    console.warn(
+      `[corpApi] Global FSC budget exhausted in getCorpBasicOutline (retryAfter=${budget.retryAfterSec}s)`
+    );
+    return null;
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CORP_OUTLINE_TIMEOUT_MS);
 
@@ -271,6 +284,17 @@ export async function getCorpFinanceInfo(crno: string): Promise<CorpFinanceDetai
   if (cleanCrno.length !== 13 || /^0+$/.test(cleanCrno)) return [];
 
   // 요약재무제표조회 API 활용 (V2)
+  const budget = consumeExternalApiBudget("fsc_data_portal", {
+    maxPerMinute: 90,
+    maxPerHour: 1500,
+  });
+  if (!budget.allowed) {
+    console.warn(
+      `[corpApi] Global FSC budget exhausted in getCorpFinanceInfo (retryAfter=${budget.retryAfterSec}s)`
+    );
+    return [];
+  }
+
   const url = `https://apis.data.go.kr/1160100/service/GetFinaStatInfoService_V2/getSummFinaStat_V2?serviceKey=${SERVICE_KEY}&pageNo=1&numOfRows=50&resultType=json&crno=${cleanCrno}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CORP_FINANCE_TIMEOUT_MS);
@@ -393,6 +417,28 @@ export async function searchCorpOutline(corpNm: string): Promise<CorpBasicOutlin
   const cached = corpSearchCache.get(cacheKey);
   if (cached && cached.expiresAt > now) {
     return cached.items;
+  }
+
+  const searchBudget = consumeExternalApiBudget("fsc_corp_search", {
+    maxPerMinute: 45,
+    maxPerHour: 600,
+  });
+  if (!searchBudget.allowed) {
+    console.warn(
+      `[corpApi] Global FSC search budget exhausted in searchCorpOutline (retryAfter=${searchBudget.retryAfterSec}s)`
+    );
+    return [];
+  }
+
+  const portalBudget = consumeExternalApiBudget("fsc_data_portal", {
+    maxPerMinute: 90,
+    maxPerHour: 1500,
+  });
+  if (!portalBudget.allowed) {
+    console.warn(
+      `[corpApi] Global FSC portal budget exhausted in searchCorpOutline (retryAfter=${portalBudget.retryAfterSec}s)`
+    );
+    return [];
   }
 
   const encodedCorpNm = encodeURIComponent(effectiveQuery);

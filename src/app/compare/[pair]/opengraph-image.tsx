@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { pool } from "@/lib/db";
+import { validateBizrNo } from "@/lib/bizValidation";
 import { getKoreanOgFonts } from "@/lib/ogFont";
 import { parseComparePairSlug } from "@/lib/compareConfig";
 import { estimateAnnualSalaryManwon, resolveMarketBoard } from "@/lib/directoryConfig";
@@ -10,6 +11,13 @@ export const alt = "마음데이타 기업 1:1 스펙 비교 리포트";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const revalidate = 604800;
+
+const OG_CACHE_HEADERS = {
+  "Cache-Control": "public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000",
+};
+const NOT_FOUND_HEADERS = {
+  "Cache-Control": "public, s-maxage=3600",
+};
 
 interface CompareOgRow {
   b_no: string;
@@ -42,9 +50,14 @@ function truncateText(text: string, maxLen: number): string {
 }
 
 function buildCompareCardData(bNo: string, row?: CompareOgRow): CompareCardData {
+  const trimmedName = (row?.b_nm || "").trim();
   const name =
-    row?.b_nm && row.b_nm.trim() && row.b_nm !== "상호 정보 없음"
-      ? truncateText(row.b_nm, 16)
+    trimmedName &&
+    trimmedName !== "상호 정보 없음" &&
+    trimmedName !== "상호 미등록 사업자" &&
+    trimmedName !== "불러오는 중..." &&
+    trimmedName !== "정보 조회 중..."
+      ? truncateText(trimmedName, 16)
       : formatBizNo(bNo);
 
   const board =
@@ -104,32 +117,48 @@ export default async function CompareOpenGraphImage({
   const { pair } = await params;
   const parsed = parseComparePairSlug(pair);
 
+  if (!parsed || !validateBizrNo(parsed.bNoA) || !validateBizrNo(parsed.bNoB)) {
+    return new Response("Not Found", {
+      status: 404,
+      headers: NOT_FOUND_HEADERS,
+    });
+  }
+
   let rowA: CompareOgRow | undefined;
   let rowB: CompareOgRow | undefined;
 
-  if (parsed) {
-    try {
-      const res = await pool.query<CompareOgRow>(
-        `SELECT
-           b_no, b_nm, market_board, listing_status,
-           nps_sbscrb_nmps, nps_chrg_amt, fsc_avg_salary,
-           latest_fin_year, latest_revenue
-         FROM public.businesses
-         WHERE b_no = ANY($1::varchar[])
-         LIMIT 2`,
-        [[parsed.bNoA, parsed.bNoB]]
-      );
-      for (const r of res.rows) {
-        if (String(r.b_no) === parsed.bNoA) rowA = r;
-        if (String(r.b_no) === parsed.bNoB) rowB = r;
-      }
-    } catch (err) {
-      console.warn("[compare/opengraph-image] DB query failed:", err);
+  try {
+    const res = await pool.query<CompareOgRow>(
+      `SELECT
+         b_no, b_nm, market_board, listing_status,
+         nps_sbscrb_nmps, nps_chrg_amt, fsc_avg_salary,
+         latest_fin_year, latest_revenue
+       FROM public.businesses
+       WHERE b_no = ANY($1::varchar[])
+       LIMIT 2`,
+      [[parsed.bNoA, parsed.bNoB]]
+    );
+    for (const r of res.rows) {
+      if (String(r.b_no) === parsed.bNoA) rowA = r;
+      if (String(r.b_no) === parsed.bNoB) rowB = r;
     }
+  } catch (err) {
+    console.warn("[compare/opengraph-image] DB query failed:", err);
+    return new Response("Service Unavailable", {
+      status: 503,
+      headers: { "Cache-Control": "no-store" },
+    });
   }
 
-  const cardA = buildCompareCardData(parsed?.bNoA || "0000000000", rowA);
-  const cardB = buildCompareCardData(parsed?.bNoB || "0000000000", rowB);
+  if (!rowA || !rowB) {
+    return new Response("Not Found", {
+      status: 404,
+      headers: NOT_FOUND_HEADERS,
+    });
+  }
+
+  const cardA = buildCompareCardData(parsed.bNoA, rowA);
+  const cardB = buildCompareCardData(parsed.bNoB, rowB);
 
   const salWinA =
     cardA.salaryManwon !== null &&
@@ -413,6 +442,7 @@ export default async function CompareOpenGraphImage({
     {
       ...size,
       ...(fonts.length > 0 ? { fonts } : {}),
+      headers: OG_CACHE_HEADERS,
     }
   );
 }

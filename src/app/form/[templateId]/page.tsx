@@ -37,7 +37,7 @@ const CATEGORY_QUICK_TAGS: Record<string, string[]> = {
 export async function generateMetadata(props: PageProps): Promise<Metadata> {
   const { templateId } = await props.params;
   const tpl = await loadTemplateCached(templateId);
-  const canonicalPath = `/form/${templateId}`;
+  const canonicalPath = `/form/${encodeURIComponent(tpl ? tpl.id : templateId)}`;
 
   if (!tpl) {
     return buildPageMetadata({
@@ -85,7 +85,7 @@ export default async function Page(props: PageProps) {
   });
 
   const jsonLd = buildFormDetailJsonLd({
-    templateId,
+    templateId: tpl.id,
     title: tpl.title,
     desc: tpl.desc,
     category,
@@ -355,7 +355,7 @@ export default async function Page(props: PageProps) {
               {relatedForms.map((item) => (
                 <Link
                   key={item.id}
-                  href={`/form/${item.id}`}
+                  href={`/form/${encodeURIComponent(item.id)}`}
                   prefetch={false}
                   className="related-card"
                   style={{

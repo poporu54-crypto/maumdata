@@ -471,6 +471,8 @@ export default function DocumentSignatureModal({
                       <img
                         src={processedUploadUrl}
                         alt="업로드된 인감 미리보기"
+                        width={58}
+                        height={58}
                         style={{
                           position: "absolute",
                           top: "50%",

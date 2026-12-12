@@ -63,6 +63,7 @@ export default function InteractiveMap({
   const markersGroupRef = useRef<any>(null);
   const ptrUnlockRef = useRef<(() => void) | null>(null);
   const [leafletLoaded, setLeafletLoaded] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   // 컴포넌트 언마운트 시 당겨서 새로고침 잠금 및 Leaflet 인스턴스 안전 해제
   useEffect(() => {
@@ -82,7 +83,9 @@ export default function InteractiveMap({
   // Load Leaflet Script & CSS
   useEffect(() => {
     if (typeof window === "undefined") return;
+    let cancelled = false;
     let pollInterval: ReturnType<typeof setInterval> | null = null;
+    let loadTimeout: ReturnType<typeof setTimeout> | null = null;
 
     const loadLeaflet = () => {
       // 1. CSS Load
@@ -90,25 +93,63 @@ export default function InteractiveMap({
         const link = document.createElement("link");
         link.id = "leaflet-css";
         link.rel = "stylesheet";
+        link.crossOrigin = "anonymous";
         link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
         document.head.appendChild(link);
       }
 
       // 2. JS Load
-      if (!document.getElementById("leaflet-js")) {
+      const existingScript = document.getElementById("leaflet-js") as HTMLScriptElement | null;
+      if (!existingScript) {
         const script = document.createElement("script");
         script.id = "leaflet-js";
+        script.crossOrigin = "anonymous";
         script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
         script.onload = () => {
-          setLeafletLoaded(true);
+          if (loadTimeout) {
+            clearTimeout(loadTimeout);
+            loadTimeout = null;
+          }
+          if (!cancelled) {
+            setLeafletLoaded(true);
+          }
         };
+        script.onerror = () => {
+          script.dataset.loadFailed = "1";
+          if (loadTimeout) {
+            clearTimeout(loadTimeout);
+            loadTimeout = null;
+          }
+          if (!cancelled) {
+            setLoadError(true);
+          }
+        };
+        loadTimeout = setTimeout(() => {
+          if (!cancelled && !(window as any).L) {
+            setLoadError(true);
+          }
+        }, 8000);
         document.head.appendChild(script);
       } else if ((window as any).L) {
         setLeafletLoaded(true);
+      } else if (existingScript.dataset.loadFailed === "1") {
+        setLoadError(true);
       } else {
+        // 50틱(5초) 상한 가드로 CDN 장애 시 무한 setInterval 누수 원천 차단
+        let ticks = 0;
+        const MAX_TICKS = 50;
         pollInterval = setInterval(() => {
+          ticks += 1;
           if ((window as any).L) {
-            setLeafletLoaded(true);
+            if (!cancelled) setLeafletLoaded(true);
+            if (pollInterval) {
+              clearInterval(pollInterval);
+              pollInterval = null;
+            }
+            return;
+          }
+          if (existingScript.dataset.loadFailed === "1" || ticks >= MAX_TICKS) {
+            if (!cancelled) setLoadError(true);
             if (pollInterval) {
               clearInterval(pollInterval);
               pollInterval = null;
@@ -120,8 +161,12 @@ export default function InteractiveMap({
 
     loadLeaflet();
     return () => {
+      cancelled = true;
       if (pollInterval) {
         clearInterval(pollInterval);
+      }
+      if (loadTimeout) {
+        clearTimeout(loadTimeout);
       }
     };
   }, []);
@@ -326,8 +371,19 @@ export default function InteractiveMap({
           borderRadius: "14px",
           border: "1px solid var(--color-border)"
         }}>
-          <div className="animate-pulse-subtle" style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--color-text-sub)" }}>
-            지도 데이터를 불러오는 중...
+          <div
+            className={loadError ? undefined : "animate-pulse-subtle"}
+            style={{
+              fontSize: loadError ? "0.95rem" : "1.2rem",
+              fontWeight: 700,
+              color: "var(--color-text-sub)",
+              textAlign: "center",
+              padding: "0 16px",
+            }}
+          >
+            {loadError
+              ? "지도 라이브러리를 불러오지 못했습니다. 잠시 후 새로고침해 주세요."
+              : "지도 데이터를 불러오는 중..."}
           </div>
         </div>
       )}

@@ -209,20 +209,9 @@ const PORTAL_STATS_SNAP_KEY = "portal_real_stats_v1";
 const PORTAL_STATS_STALE_MS = 6 * 60 * 60 * 1000; // 6시간 영구 스냅샷 비블로킹 SWR
 
 async function computeRealPortalStats(): Promise<RealPortalStats> {
-  const [
-    summaryRes,
-    macroRes,
-    monthlyEmpRes,
-    topHiringRes,
-    recentFoundedRes,
-    topNetGrowthRes,
-    topEmployerRes,
-    topRevenueRes,
-    sectorRes,
-    regionRes,
-    foundingYearRes,
-    demoRes,
-  ] = await Promise.all([
+  // Neon 0.25 CU RAM/CPU 피크 보호를 위해 12개 동시 실행(Promise.all 폭탄)을 4단계 순차 배치(각 3쿼리)로 분산 실행
+  // Batch 1: 포털 전체 요약 + 인덱스 직결 Top-N 2종(채용 상위 · 고용 규모 상위)
+  const [summaryRes, topHiringRes, topEmployerRes] = await Promise.all([
     // 1. 포털 전체 실데이터 요약 (latest_revenue + pg_class.reltuples 활용으로 하위 테이블 풀스캔 차단)
     query(`
       SELECT
@@ -271,6 +260,41 @@ async function computeRealPortalStats(): Promise<RealPortalStats> {
       FROM businesses
     `),
 
+    // 4. 최근 월 신규 채용(입사자) 상위 TOP 15 계속사업자 (idx_businesses_dir_hiring_top Top-N 조기 종료 직결)
+    query(`
+      SELECT
+        b_no, b_nm, b_sector, b_adr, tax_type, start_dt,
+        COALESCE(nps_sbscrb_nmps, 0)::int AS employees,
+        COALESCE(new_acqs_nmps, 0)::int AS new_hires,
+        COALESCE(loss_sbscrb_nmps, 0)::int AS losses
+      FROM businesses
+      WHERE b_stt_cd = '01'
+        AND new_acqs_nmps > 0
+        AND b_nm IS NOT NULL
+        AND b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
+      ORDER BY new_acqs_nmps DESC NULLS LAST, nps_sbscrb_nmps DESC NULLS LAST, b_no ASC
+      LIMIT 15
+    `),
+
+    // 7. 국민연금 가입 임직원 규모 상위 TOP 12 계속사업자 (idx_businesses_dir_emp_top Top-N 조기 종료 직결)
+    query(`
+      SELECT
+        b_no, b_nm, b_sector, b_adr, tax_type, start_dt,
+        COALESCE(nps_sbscrb_nmps, 0)::int AS employees,
+        COALESCE(new_acqs_nmps, 0)::int AS new_hires,
+        COALESCE(loss_sbscrb_nmps, 0)::int AS losses
+      FROM businesses
+      WHERE b_stt_cd = '01'
+        AND nps_sbscrb_nmps > 0
+        AND b_nm IS NOT NULL
+        AND b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
+      ORDER BY nps_sbscrb_nmps DESC NULLS LAST, b_no ASC
+      LIMIT 12
+    `),
+  ]);
+
+  // Batch 2: 4대 산업 그룹 비중 + 월별 고용 시계열 + 매출 상위 TOP 12 (idx_businesses_dir_rev_top 직결)
+  const [macroRes, monthlyEmpRes, topRevenueRes] = await Promise.all([
     // 2. 도넛 차트용 4대 산업 그룹 실데이터 집계
     query(`
       WITH classified AS (
@@ -312,77 +336,6 @@ async function computeRealPortalStats(): Promise<RealPortalStats> {
       ORDER BY record_month ASC
     `),
 
-    // 4. 최근 월 신규 채용(입사자) 상위 TOP 15 계속사업자
-    query(`
-      SELECT
-        b_no, b_nm, b_sector, b_adr, tax_type, start_dt,
-        COALESCE(nps_sbscrb_nmps, 0)::int AS employees,
-        COALESCE(new_acqs_nmps, 0)::int AS new_hires,
-        COALESCE(loss_sbscrb_nmps, 0)::int AS losses
-      FROM businesses
-      WHERE b_stt_cd = '01'
-        AND b_nm IS NOT NULL
-        AND b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
-        AND COALESCE(new_acqs_nmps, 0) > 0
-      ORDER BY COALESCE(new_acqs_nmps, 0) DESC, COALESCE(nps_sbscrb_nmps, 0) DESC
-      LIMIT 15
-    `),
-
-    // 5. 최근 실제 설립 검증 법인 TOP 12 (실제 고용/실체 법인 우선, SPC/스팩 후순위)
-    query(`
-      SELECT
-        b_no, b_nm, b_sector, b_adr, tax_type, start_dt,
-        COALESCE(nps_sbscrb_nmps, 0)::int AS employees,
-        COALESCE(new_acqs_nmps, 0)::int AS new_hires,
-        COALESCE(loss_sbscrb_nmps, 0)::int AS losses
-      FROM businesses
-      WHERE b_stt_cd = '01'
-        AND b_nm IS NOT NULL
-        AND b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
-        AND start_dt ~ '^202[3-9](0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])$'
-      ORDER BY
-        CASE WHEN b_nm ~ '(기업인수목적|유동화|제[일이기삼사오육칠팔구십0-9]+차)' THEN 1 ELSE 0 END ASC,
-        CASE WHEN COALESCE(nps_sbscrb_nmps, 0) > 0 THEN 0 ELSE 1 END ASC,
-        start_dt DESC,
-        COALESCE(nps_sbscrb_nmps, 0) DESC
-      LIMIT 12
-    `),
-
-    // 6. 고용 순증가(입사 - 퇴사 > 0) 우수 계속사업자 TOP 12
-    query(`
-      SELECT
-        b_no, b_nm, b_sector, b_adr, tax_type, start_dt,
-        COALESCE(nps_sbscrb_nmps, 0)::int AS employees,
-        COALESCE(new_acqs_nmps, 0)::int AS new_hires,
-        COALESCE(loss_sbscrb_nmps, 0)::int AS losses
-      FROM businesses
-      WHERE b_stt_cd = '01'
-        AND b_nm IS NOT NULL
-        AND b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
-        AND COALESCE(nps_sbscrb_nmps, 0) >= 100
-        AND (COALESCE(new_acqs_nmps, 0) - COALESCE(loss_sbscrb_nmps, 0)) > 0
-      ORDER BY
-        (COALESCE(new_acqs_nmps, 0) - COALESCE(loss_sbscrb_nmps, 0)) DESC,
-        COALESCE(nps_sbscrb_nmps, 0) DESC
-      LIMIT 12
-    `),
-
-    // 7. 국민연금 가입 임직원 규모 상위 TOP 12 계속사업자
-    query(`
-      SELECT
-        b_no, b_nm, b_sector, b_adr, tax_type, start_dt,
-        COALESCE(nps_sbscrb_nmps, 0)::int AS employees,
-        COALESCE(new_acqs_nmps, 0)::int AS new_hires,
-        COALESCE(loss_sbscrb_nmps, 0)::int AS losses
-      FROM businesses
-      WHERE b_stt_cd = '01'
-        AND b_nm IS NOT NULL
-        AND b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
-        AND COALESCE(nps_sbscrb_nmps, 0) > 0
-      ORDER BY COALESCE(nps_sbscrb_nmps, 0) DESC, COALESCE(new_acqs_nmps, 0) DESC
-      LIMIT 12
-    `),
-
     // 8. DART 재무제표 결산 매출액 상위 TOP 12 계속사업자 (idx_businesses_dir_rev_top 인덱스 직결)
     query(`
       SELECT
@@ -401,102 +354,217 @@ async function computeRealPortalStats(): Promise<RealPortalStats> {
       ORDER BY latest_revenue DESC NULLS LAST, b_no ASC
       LIMIT 12
     `),
+  ]);
 
-    // 9. 마음데이타 DB 검증 기업 세부 업종별 분포 TOP 15 + 업종 대표 기업 (latest_revenue 직접 참조)
+  // Batch 3: 세부 업종 TOP 15 (array_agg 제거 -> 경량 집계 + LATERAL Top-1) + 최근 설립 + 고용 순증가
+  const [sectorRes, recentFoundedRes, topNetGrowthRes] = await Promise.all([
+    // 9. 마음데이타 DB 검증 기업 세부 업종별 분포 TOP 15 + 업종 대표 기업 (거대 array_agg 전면 제거, LATERAL Top-1 25kB 힙정렬)
     query(`
-      SELECT
-        b.b_sector AS sector,
-        COUNT(*)::int AS biz_cnt,
-        COALESCE(SUM(b.nps_sbscrb_nmps), 0)::int AS emp_cnt,
-        (array_agg(
-          b.b_no
-          ORDER BY
-            CASE WHEN b.b_nm ~ '(기업인수목적|유동화|제[일이기삼사오육칠팔구십0-9]+차)' THEN 1 ELSE 0 END ASC,
-            COALESCE(b.latest_revenue, 0) DESC,
-            COALESCE(b.nps_sbscrb_nmps, 0) DESC,
-            COALESCE(b.view_count, 0) DESC
-        ))[1] AS top_b_no,
-        (array_agg(
-          b.b_nm
-          ORDER BY
-            CASE WHEN b.b_nm ~ '(기업인수목적|유동화|제[일이기삼사오육칠팔구십0-9]+차)' THEN 1 ELSE 0 END ASC,
-            COALESCE(b.latest_revenue, 0) DESC,
-            COALESCE(b.nps_sbscrb_nmps, 0) DESC,
-            COALESCE(b.view_count, 0) DESC
-        ))[1] AS top_b_nm
-      FROM businesses b
-      WHERE b.b_stt_cd = '01'
-        AND b.b_nm IS NOT NULL
-        AND b.b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
-        AND b.b_sector IS NOT NULL
-        AND b.b_sector NOT IN ('', '-', '상장 법인', '상장법인', 'BIZ_NO미존재사업장', '미등록 업종', '미등록업종', '일반기업', '중소기업', '대기업', '중견기업', '기타 제조업/금융업', '기타 서비스업')
-      GROUP BY b.b_sector
-      ORDER BY biz_cnt DESC
-      LIMIT 15
-    `),
-
-    // 10. 전국 17개 광역시·도 정규화 분포 + 시·도 대표 기업 (latest_revenue 직접 참조, 유효 상호·사업자번호 보장)
-    query(`
-      WITH norm AS (
+      WITH top_sectors AS (
         SELECT
-          b.b_no,
-          TRIM(b.b_nm) AS b_nm,
-          b.view_count,
-          COALESCE(b.latest_revenue, 0) AS revenue,
-          COALESCE(b.nps_sbscrb_nmps, 0) AS emp,
-          COALESCE(b.new_acqs_nmps, 0) AS new_emp,
-          CASE
-            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(서울|서울특별시|서울시)' THEN '서울특별시'
-            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(경기|경기도)' THEN '경기도'
-            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(부산|부산광역시|부산시)' THEN '부산광역시'
-            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(인천|인천광역시|인천시)' THEN '인천광역시'
-            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(대구|대구광역시|대구시)' THEN '대구광역시'
-            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(대전|대전광역시|대전시)' THEN '대전광역시'
-            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(광주|광주광역시|광주시)' THEN '광주광역시'
-            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(울산|울산광역시|울산시)' THEN '울산광역시'
-            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(세종|세종특별자치시|세종시)' THEN '세종특별자치시'
-            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(강원|강원특별자치도|강원도)' THEN '강원특별자치도'
-            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(충북|충청북도)' THEN '충청북도'
-            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(충남|충청남도)' THEN '충청남도'
-            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(전북|전북특별자치도|전라북도)' THEN '전북특별자치도'
-            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(전남|전라남도)' THEN '전라남도'
-            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(경북|경상북도)' THEN '경상북도'
-            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(경남|경상남도)' THEN '경상남도'
-            WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(제주|제주특별자치도|제주도)' THEN '제주특별자치도'
-            ELSE NULL
-          END AS region
+          b.b_sector AS sector,
+          COUNT(*)::int AS biz_cnt,
+          COALESCE(SUM(b.nps_sbscrb_nmps), 0)::int AS emp_cnt
         FROM businesses b
         WHERE b.b_stt_cd = '01'
           AND b.b_nm IS NOT NULL
-          AND TRIM(b.b_nm) NOT IN ('', '-', '미상', '정보 없음', '(정보 없음)', '상호 정보 없음', '상호 미등록 사업자', '불러오는 중...', '정보 조회 중...')
+          AND b.b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
+          AND b.b_sector IS NOT NULL
+          AND b.b_sector NOT IN ('', '-', '상장 법인', '상장법인', 'BIZ_NO미존재사업장', '미등록 업종', '미등록업종', '일반기업', '중소기업', '대기업', '중견기업', '기타 제조업/금융업', '기타 서비스업')
+        GROUP BY b.b_sector
+        ORDER BY biz_cnt DESC
+        LIMIT 15
       )
       SELECT
-        region,
-        COUNT(*)::int AS biz_cnt,
-        SUM(emp)::int AS total_emp,
-        SUM(new_emp)::int AS total_new_emp,
-        (array_agg(
-          b_no
-          ORDER BY
-            CASE WHEN b_nm ~ '(기업인수목적|유동화|제[일이기삼사오육칠팔구십0-9]+차)' THEN 1 ELSE 0 END ASC,
-            revenue DESC,
-            emp DESC,
-            COALESCE(view_count, 0) DESC,
-            b_no ASC
-        ) FILTER (WHERE b_no ~ '^[0-9]{10}$' AND b_nm <> ''))[1] AS top_b_no,
-        (array_agg(
-          b_nm
-          ORDER BY
-            CASE WHEN b_nm ~ '(기업인수목적|유동화|제[일이기삼사오육칠팔구십0-9]+차)' THEN 1 ELSE 0 END ASC,
-            revenue DESC,
-            emp DESC,
-            COALESCE(view_count, 0) DESC,
-            b_no ASC
-        ) FILTER (WHERE b_no ~ '^[0-9]{10}$' AND b_nm <> ''))[1] AS top_b_nm
-      FROM norm
-      WHERE region IS NOT NULL
-      GROUP BY region
-      ORDER BY biz_cnt DESC
+        ts.sector,
+        ts.biz_cnt,
+        ts.emp_cnt,
+        rep.b_no AS top_b_no,
+        rep.b_nm AS top_b_nm
+      FROM top_sectors ts
+      LEFT JOIN LATERAL (
+        SELECT b.b_no, b.b_nm
+        FROM businesses b
+        WHERE b.b_stt_cd = '01'
+          AND b.b_sector = ts.sector
+          AND b.b_nm IS NOT NULL
+          AND b.b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
+        ORDER BY
+          CASE WHEN b.b_nm ~ '(기업인수목적|유동화|제[일이기삼사오육칠팔구십0-9]+차)' THEN 1 ELSE 0 END ASC,
+          COALESCE(b.latest_revenue, 0) DESC,
+          COALESCE(b.nps_sbscrb_nmps, 0) DESC,
+          COALESCE(b.view_count, 0) DESC,
+          b.b_no ASC
+        LIMIT 1
+      ) rep ON true
+      ORDER BY ts.biz_cnt DESC
+    `),
+
+    // 5. 최근 실제 설립 검증 법인 TOP 12 (실제 고용/실체 법인 우선, SPC/스팩 후순위)
+    query(`
+      SELECT
+        b_no, b_nm, b_sector, b_adr, tax_type, start_dt,
+        COALESCE(nps_sbscrb_nmps, 0)::int AS employees,
+        COALESCE(new_acqs_nmps, 0)::int AS new_hires,
+        COALESCE(loss_sbscrb_nmps, 0)::int AS losses
+      FROM businesses
+      WHERE b_stt_cd = '01'
+        AND b_nm IS NOT NULL
+        AND b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
+        AND start_dt ~ '^202[3-9](0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])$'
+      ORDER BY
+        CASE WHEN b_nm ~ '(기업인수목적|유동화|제[일이기삼사오육칠팔구십0-9]+차)' THEN 1 ELSE 0 END ASC,
+        CASE WHEN COALESCE(nps_sbscrb_nmps, 0) > 0 THEN 0 ELSE 1 END ASC,
+        start_dt DESC,
+        nps_sbscrb_nmps DESC NULLS LAST
+      LIMIT 12
+    `),
+
+    // 6. 고용 순증가(입사 - 퇴사 > 0) 우수 계속사업자 TOP 12 (idx_businesses_dir_emp_top >= 100 구간 활용)
+    query(`
+      SELECT
+        b_no, b_nm, b_sector, b_adr, tax_type, start_dt,
+        COALESCE(nps_sbscrb_nmps, 0)::int AS employees,
+        COALESCE(new_acqs_nmps, 0)::int AS new_hires,
+        COALESCE(loss_sbscrb_nmps, 0)::int AS losses
+      FROM businesses
+      WHERE b_stt_cd = '01'
+        AND nps_sbscrb_nmps >= 100
+        AND b_nm IS NOT NULL
+        AND b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
+        AND new_acqs_nmps > COALESCE(loss_sbscrb_nmps, 0)
+      ORDER BY
+        (COALESCE(new_acqs_nmps, 0) - COALESCE(loss_sbscrb_nmps, 0)) DESC,
+        nps_sbscrb_nmps DESC NULLS LAST
+      LIMIT 12
+    `),
+  ]);
+
+  // Batch 4: 전국 17개 시·도 분포 (array_agg 제거 -> 경량 집계 + 인덱스 기반 DISTINCT ON 대표기업) + 설립연도 분포 + 데모 4선 PK 조회
+  const [regionRes, foundingYearRes, demoRes] = await Promise.all([
+    // 10. 전국 17개 광역시·도 정규화 분포 + 시·도 대표 기업 (거대 array_agg 전면 제거)
+    query(`
+      WITH region_agg AS (
+        SELECT
+          region,
+          COUNT(*)::int AS biz_cnt,
+          SUM(emp)::int AS total_emp,
+          SUM(new_emp)::int AS total_new_emp
+        FROM (
+          SELECT
+            COALESCE(b.nps_sbscrb_nmps, 0) AS emp,
+            COALESCE(b.new_acqs_nmps, 0) AS new_emp,
+            CASE
+              WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(서울|서울특별시|서울시)' THEN '서울특별시'
+              WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(경기|경기도)' THEN '경기도'
+              WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(부산|부산광역시|부산시)' THEN '부산광역시'
+              WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(인천|인천광역시|인천시)' THEN '인천광역시'
+              WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(대구|대구광역시|대구시)' THEN '대구광역시'
+              WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(대전|대전광역시|대전시)' THEN '대전광역시'
+              WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(광주|광주광역시|광주시)' THEN '광주광역시'
+              WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(울산|울산광역시|울산시)' THEN '울산광역시'
+              WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(세종|세종특별자치시|세종시)' THEN '세종특별자치시'
+              WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(강원|강원특별자치도|강원도)' THEN '강원특별자치도'
+              WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(충북|충청북도)' THEN '충청북도'
+              WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(충남|충청남도)' THEN '충청남도'
+              WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(전북|전북특별자치도|전라북도)' THEN '전북특별자치도'
+              WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(전남|전라남도)' THEN '전라남도'
+              WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(경북|경상북도)' THEN '경상북도'
+              WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(경남|경상남도)' THEN '경상남도'
+              WHEN LTRIM(COALESCE(b.b_adr, '')) ~ '^(제주|제주특별자치도|제주도)' THEN '제주특별자치도'
+              ELSE NULL
+            END AS region
+          FROM businesses b
+          WHERE b.b_stt_cd = '01'
+            AND b.b_nm IS NOT NULL
+            AND TRIM(b.b_nm) NOT IN ('', '-', '미상', '정보 없음', '(정보 없음)', '상호 정보 없음', '상호 미등록 사업자', '불러오는 중...', '정보 조회 중...')
+        ) r
+        WHERE region IS NOT NULL
+        GROUP BY region
+      ),
+      top_candidates AS (
+        SELECT
+          b.b_no,
+          TRIM(b.b_nm) AS b_nm,
+          b.b_adr,
+          b.view_count,
+          COALESCE(b.latest_revenue, 0) AS revenue,
+          COALESCE(b.nps_sbscrb_nmps, 0) AS emp
+        FROM businesses b
+        WHERE b.b_stt_cd = '01'
+          AND b.latest_revenue > 0
+          AND b.b_nm IS NOT NULL
+          AND b.b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
+        UNION ALL
+        SELECT
+          b.b_no,
+          TRIM(b.b_nm) AS b_nm,
+          b.b_adr,
+          b.view_count,
+          COALESCE(b.latest_revenue, 0) AS revenue,
+          COALESCE(b.nps_sbscrb_nmps, 0) AS emp
+        FROM businesses b
+        WHERE b.b_stt_cd = '01'
+          AND b.nps_sbscrb_nmps >= 20
+          AND (b.latest_revenue IS NULL OR b.latest_revenue <= 0)
+          AND b.b_nm IS NOT NULL
+          AND b.b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
+      ),
+      region_top AS (
+        SELECT DISTINCT ON (region)
+          region,
+          b_no AS top_b_no,
+          b_nm AS top_b_nm
+        FROM (
+          SELECT
+            b_no,
+            b_nm,
+            view_count,
+            revenue,
+            emp,
+            CASE
+              WHEN LTRIM(COALESCE(b_adr, '')) ~ '^(서울|서울특별시|서울시)' THEN '서울특별시'
+              WHEN LTRIM(COALESCE(b_adr, '')) ~ '^(경기|경기도)' THEN '경기도'
+              WHEN LTRIM(COALESCE(b_adr, '')) ~ '^(부산|부산광역시|부산시)' THEN '부산광역시'
+              WHEN LTRIM(COALESCE(b_adr, '')) ~ '^(인천|인천광역시|인천시)' THEN '인천광역시'
+              WHEN LTRIM(COALESCE(b_adr, '')) ~ '^(대구|대구광역시|대구시)' THEN '대구광역시'
+              WHEN LTRIM(COALESCE(b_adr, '')) ~ '^(대전|대전광역시|대전시)' THEN '대전광역시'
+              WHEN LTRIM(COALESCE(b_adr, '')) ~ '^(광주|광주광역시|광주시)' THEN '광주광역시'
+              WHEN LTRIM(COALESCE(b_adr, '')) ~ '^(울산|울산광역시|울산시)' THEN '울산광역시'
+              WHEN LTRIM(COALESCE(b_adr, '')) ~ '^(세종|세종특별자치시|세종시)' THEN '세종특별자치시'
+              WHEN LTRIM(COALESCE(b_adr, '')) ~ '^(강원|강원특별자치도|강원도)' THEN '강원특별자치도'
+              WHEN LTRIM(COALESCE(b_adr, '')) ~ '^(충북|충청북도)' THEN '충청북도'
+              WHEN LTRIM(COALESCE(b_adr, '')) ~ '^(충남|충청남도)' THEN '충청남도'
+              WHEN LTRIM(COALESCE(b_adr, '')) ~ '^(전북|전북특별자치도|전라북도)' THEN '전북특별자치도'
+              WHEN LTRIM(COALESCE(b_adr, '')) ~ '^(전남|전라남도)' THEN '전라남도'
+              WHEN LTRIM(COALESCE(b_adr, '')) ~ '^(경북|경상북도)' THEN '경상북도'
+              WHEN LTRIM(COALESCE(b_adr, '')) ~ '^(경남|경상남도)' THEN '경상남도'
+              WHEN LTRIM(COALESCE(b_adr, '')) ~ '^(제주|제주특별자치도|제주도)' THEN '제주특별자치도'
+              ELSE NULL
+            END AS region
+          FROM top_candidates
+          WHERE b_no ~ '^[0-9]{10}$'
+            AND b_nm NOT IN ('', '-', '미상', '정보 없음', '(정보 없음)', '상호 정보 없음', '상호 미등록 사업자', '불러오는 중...', '정보 조회 중...')
+        ) c
+        WHERE region IS NOT NULL
+        ORDER BY
+          region,
+          CASE WHEN b_nm ~ '(기업인수목적|유동화|제[일이기삼사오육칠팔구십0-9]+차)' THEN 1 ELSE 0 END ASC,
+          revenue DESC,
+          emp DESC,
+          COALESCE(view_count, 0) DESC,
+          b_no ASC
+      )
+      SELECT
+        a.region,
+        a.biz_cnt,
+        a.total_emp,
+        a.total_new_emp,
+        t.top_b_no,
+        t.top_b_nm
+      FROM region_agg a
+      LEFT JOIN region_top t ON a.region = t.region
+      ORDER BY a.biz_cnt DESC
     `),
 
     // 11. 설립연도별 실제 법인 분포 (최근 연도 포함: 2016~2029)

@@ -1,27 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isAdminRequest } from "@/lib/sessionAuth";
+import { isAdminRequest, isTrustedAdminOrigin, safeStringEqual } from "@/lib/sessionAuth";
 import { runSafeTier1EnrichmentBatch } from "@/lib/tier1Enricher";
 import { syncAllListedStocksAndMarketCaps, type StockSyncReport } from "@/lib/stockApi";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-function isAuthorizedCron(req: NextRequest): boolean {
-  if (isAdminRequest(req)) return true;
+function isCronSecretAuthorized(req: NextRequest): boolean {
   const secret = (process.env.CRON_SECRET || "").trim();
   if (!secret) return false;
   const auth = req.headers.get("authorization") || "";
-  return auth === `Bearer ${secret}`;
+  return safeStringEqual(auth, `Bearer ${secret}`);
 }
 
-export async function GET(req: NextRequest) {
-  if (!isAuthorizedCron(req)) {
-    return NextResponse.json(
-      { error: "Unauthorized cron execution" },
-      { status: 401, headers: { "Cache-Control": "private, no-store" } }
-    );
-  }
-
+async function runTier1Enrichment(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const requestedLimit = Number(searchParams.get("limit") || "12");
@@ -70,4 +62,27 @@ export async function GET(req: NextRequest) {
       { status: 500, headers: { "Cache-Control": "private, no-store" } }
     );
   }
+}
+
+export async function GET(req: NextRequest) {
+  // GET 크론은 오직 CRON_SECRET Bearer 인증만 허용 (SameSite=Lax 관리자 쿠키 CSRF 차단)
+  if (!isCronSecretAuthorized(req)) {
+    return NextResponse.json(
+      { error: "Unauthorized cron execution" },
+      { status: 401, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
+  return runTier1Enrichment(req);
+}
+
+export async function POST(req: NextRequest) {
+  const authorized =
+    isCronSecretAuthorized(req) || (isAdminRequest(req) && isTrustedAdminOrigin(req));
+  if (!authorized) {
+    return NextResponse.json(
+      { error: "Unauthorized cron execution" },
+      { status: 401, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
+  return runTier1Enrichment(req);
 }

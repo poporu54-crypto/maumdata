@@ -9,6 +9,13 @@ export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const revalidate = 604800;
 
+const OG_CACHE_HEADERS = {
+  "Cache-Control": "public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000",
+};
+const NOT_FOUND_HEADERS = {
+  "Cache-Control": "public, s-maxage=3600",
+};
+
 function truncateText(text: string, maxLen: number): string {
   const trimmed = text.trim();
   if (trimmed.length <= maxLen) return trimmed;
@@ -22,19 +29,36 @@ export default async function ComboOpenGraphImage({
 }) {
   const { regionSlug, industrySlug } = await params;
 
+  const regionHub = getRegionHubBySlug(regionSlug);
+  const industryHub = getIndustryHubBySlug(industrySlug);
+  if (!regionHub || !industryHub) {
+    return new Response("Not Found", {
+      status: 404,
+      headers: NOT_FOUND_HEADERS,
+    });
+  }
+
   let detail = null;
   try {
     detail = await getRegionIndustryComboDetail(regionSlug, industrySlug);
   } catch (err) {
     console.warn("[directory/combo/opengraph-image] Failed to load combo detail:", err);
+    return new Response("Service Unavailable", {
+      status: 503,
+      headers: { "Cache-Control": "no-store" },
+    });
   }
 
-  const fallbackRegion = getRegionHubBySlug(regionSlug);
-  const fallbackIndustry = getIndustryHubBySlug(industrySlug);
+  if (!detail || detail.companies.length === 0 || detail.stats.totalMatchedCount <= 0) {
+    return new Response("Not Found", {
+      status: 404,
+      headers: NOT_FOUND_HEADERS,
+    });
+  }
 
-  const regionTitle = detail?.region.shortTitle || fallbackRegion?.shortTitle || "대한민국 주요 권역";
-  const industryTitle = detail?.industry.shortTitle || fallbackIndustry?.shortTitle || "주요 산업군";
-  const areaLabel = detail?.region.areaLabel || fallbackRegion?.areaLabel || "";
+  const regionTitle = detail.region.shortTitle || regionHub.shortTitle;
+  const industryTitle = detail.industry.shortTitle || industryHub.shortTitle;
+  const areaLabel = detail.region.areaLabel || regionHub.areaLabel || "";
 
   const headline = truncateText(`${regionTitle} · ${industryTitle}`, 28);
   const subtitle =
@@ -325,6 +349,7 @@ export default async function ComboOpenGraphImage({
     {
       ...size,
       ...(fonts.length > 0 ? { fonts } : {}),
+      headers: OG_CACHE_HEADERS,
     }
   );
 }

@@ -123,12 +123,34 @@ function formatYmd8(raw: string | null | undefined): string {
   return raw ? String(raw) : "-";
 }
 
-function escapeCsvCell(val: string | number | null | undefined): string {
+function neutralizeSpreadsheetFormula(val: string | number | null | undefined): string {
   const s = String(val ?? "");
+  if (!s) return s;
+
+  // 안전 예외: 빈 칸 표기("-") 및 순수 음수 숫자 리터럴("-123", "-12.3")
+  if (s === "-" || /^-\d+(?:\.\d+)?$/.test(s)) {
+    return s;
+  }
+
+  // 원문 선두 또는 선행 공백 이후 수식 트리거(=, +, -, @, \t, \r) 차단
+  if (/^[=+\-@\t\r]/.test(s) || /^\s+[=+\-@\t\r]/.test(s)) {
+    return `'${s}`;
+  }
+
+  return s;
+}
+
+function escapeCsvCell(val: string | number | null | undefined): string {
+  const s = neutralizeSpreadsheetFormula(val);
   if (/[",\r\n]/.test(s)) {
     return `"${s.replace(/"/g, '""')}"`;
   }
   return s;
+}
+
+function escapeTsvCell(val: string | number | null | undefined): string {
+  const neutralized = neutralizeSpreadsheetFormula(val);
+  return neutralized.replace(/[\t\r\n]+/g, " ");
 }
 
 export default function BulkCheckClient() {
@@ -412,7 +434,7 @@ export default function BulkCheckClient() {
       "세무체크메모",
     ];
     const lines = [
-      headers.join("\t"),
+      headers.map((cell) => escapeTsvCell(cell)).join("\t"),
       ...results.map((r) =>
         [
           r.inputOrder,
@@ -423,7 +445,9 @@ export default function BulkCheckClient() {
           r.taxType,
           r.endDt ? `${r.endDt.slice(0, 4)}-${r.endDt.slice(4, 6)}-${r.endDt.slice(6, 8)}` : "-",
           r.advisoryNote,
-        ].join("\t")
+        ]
+          .map((cell) => escapeTsvCell(cell))
+          .join("\t")
       ),
     ];
 
@@ -709,8 +733,8 @@ export default function BulkCheckClient() {
               marginTop: "14px",
               padding: "12px 16px",
               borderRadius: "10px",
-              backgroundColor: "rgba(240, 68, 56, 0.1)",
-              color: "var(--color-danger)",
+              backgroundColor: "var(--color-danger-bg)",
+              color: "var(--color-danger-text)",
               fontSize: "0.86rem",
               fontWeight: 700,
             }}
@@ -762,13 +786,15 @@ export default function BulkCheckClient() {
                 textAlign: "left",
                 cursor: "pointer",
                 border:
-                  filterTab === "safe" ? "2px solid #059669" : "1px solid var(--color-border)",
+                  filterTab === "safe"
+                    ? "2px solid var(--color-success-text)"
+                    : "1px solid var(--color-border)",
               }}
             >
-              <div style={{ fontSize: "0.76rem", color: "#059669", fontWeight: 800 }}>
+              <div style={{ fontSize: "0.76rem", color: "var(--color-success-text)", fontWeight: 800 }}>
                 🟢 정상 (계속 · 일반과세)
               </div>
-              <div style={{ fontSize: "1.45rem", fontWeight: 850, color: "#059669", marginTop: "4px" }}>
+              <div style={{ fontSize: "1.45rem", fontWeight: 850, color: "var(--color-success-text)", marginTop: "4px" }}>
                 {summary.safeCount}건
               </div>
             </button>
@@ -782,13 +808,15 @@ export default function BulkCheckClient() {
                 textAlign: "left",
                 cursor: "pointer",
                 border:
-                  filterTab === "caution" ? "2px solid #d97706" : "1px solid var(--color-border)",
+                  filterTab === "caution"
+                    ? "2px solid var(--color-warning-text)"
+                    : "1px solid var(--color-border)",
               }}
             >
-              <div style={{ fontSize: "0.76rem", color: "#d97706", fontWeight: 800 }}>
+              <div style={{ fontSize: "0.76rem", color: "var(--color-warning-text)", fontWeight: 800 }}>
                 🟠 주의 (간이 · 면세 · 전환)
               </div>
-              <div style={{ fontSize: "1.45rem", fontWeight: 850, color: "#d97706", marginTop: "4px" }}>
+              <div style={{ fontSize: "1.45rem", fontWeight: 850, color: "var(--color-warning-text)", marginTop: "4px" }}>
                 {summary.cautionCount}건
               </div>
             </button>
@@ -802,13 +830,15 @@ export default function BulkCheckClient() {
                 textAlign: "left",
                 cursor: "pointer",
                 border:
-                  filterTab === "danger" ? "2px solid #dc2626" : "1px solid var(--color-border)",
+                  filterTab === "danger"
+                    ? "2px solid var(--color-danger-text)"
+                    : "1px solid var(--color-border)",
               }}
             >
-              <div style={{ fontSize: "0.76rem", color: "#dc2626", fontWeight: 800 }}>
+              <div style={{ fontSize: "0.76rem", color: "var(--color-danger-text)", fontWeight: 800 }}>
                 🔴 위험 (폐업 · 휴업 · 오류)
               </div>
-              <div style={{ fontSize: "1.45rem", fontWeight: 850, color: "#dc2626", marginTop: "4px" }}>
+              <div style={{ fontSize: "1.45rem", fontWeight: 850, color: "var(--color-danger-text)", marginTop: "4px" }}>
                 {summary.dangerCount}건
               </div>
             </button>
@@ -828,8 +858,8 @@ export default function BulkCheckClient() {
                     : "1.5px solid rgba(217, 119, 6, 0.35)",
                 backgroundColor:
                   riskStats.closedOrSuspendedCount > 0
-                    ? "rgba(239, 68, 68, 0.05)"
-                    : "rgba(245, 158, 11, 0.06)",
+                    ? "var(--color-danger-bg)"
+                    : "var(--color-warning-bg)",
                 display: "flex",
                 flexDirection: "column",
                 gap: "12px",
@@ -841,7 +871,10 @@ export default function BulkCheckClient() {
                     style={{
                       fontSize: "0.95rem",
                       fontWeight: 850,
-                      color: riskStats.closedOrSuspendedCount > 0 ? "#dc2626" : "#b45309",
+                      color:
+                        riskStats.closedOrSuspendedCount > 0
+                          ? "var(--color-danger-text)"
+                          : "var(--color-warning-text)",
                       marginBottom: "6px",
                       wordBreak: "keep-all",
                     }}
@@ -894,7 +927,7 @@ export default function BulkCheckClient() {
                       borderRadius: "8px",
                       border: "1px solid rgba(220, 38, 38, 0.35)",
                       backgroundColor: "var(--bg-color-card)",
-                      color: "#dc2626",
+                      color: "var(--color-danger-text)",
                       fontSize: "0.78rem",
                       fontWeight: 700,
                       cursor: "pointer",
@@ -1044,8 +1077,8 @@ export default function BulkCheckClient() {
                       padding: "8px 14px",
                       borderRadius: "10px",
                       border: "1px solid rgba(217, 119, 6, 0.4)",
-                      backgroundColor: "rgba(245, 158, 11, 0.12)",
-                      color: "#b45309",
+                      backgroundColor: "var(--color-warning-bg)",
+                      color: "var(--color-warning-text)",
                       fontSize: "0.82rem",
                       fontWeight: 800,
                       cursor: "pointer",
@@ -1061,8 +1094,8 @@ export default function BulkCheckClient() {
                       padding: "8px 14px",
                       borderRadius: "10px",
                       border: "1px solid rgba(220, 38, 38, 0.4)",
-                      backgroundColor: "rgba(239, 68, 68, 0.1)",
-                      color: "#dc2626",
+                      backgroundColor: "var(--color-danger-bg)",
+                      color: "var(--color-danger-text)",
                       fontSize: "0.82rem",
                       fontWeight: 800,
                       cursor: "pointer",
@@ -1097,8 +1130,8 @@ export default function BulkCheckClient() {
                   padding: "8px 14px",
                   borderRadius: "10px",
                   border: "1px solid rgba(5, 150, 105, 0.35)",
-                  backgroundColor: "rgba(16, 185, 129, 0.12)",
-                  color: "#059669",
+                  backgroundColor: "var(--color-success-bg)",
+                  color: "var(--color-success-text)",
                   fontSize: "0.82rem",
                   fontWeight: 800,
                   cursor: "pointer",
@@ -1147,10 +1180,10 @@ export default function BulkCheckClient() {
                 {filteredResults.map((row) => {
                   const badgeStyle =
                     row.statusLevel === "safe"
-                      ? { bg: "rgba(16, 185, 129, 0.12)", color: "#059669" }
+                      ? { bg: "var(--color-success-bg)", color: "var(--color-success-text)" }
                       : row.statusLevel === "caution"
-                        ? { bg: "rgba(245, 158, 11, 0.14)", color: "#d97706" }
-                        : { bg: "rgba(239, 68, 68, 0.14)", color: "#dc2626" };
+                        ? { bg: "var(--color-warning-bg)", color: "var(--color-warning-text)" }
+                        : { bg: "var(--color-danger-bg)", color: "var(--color-danger-text)" };
 
                   return (
                     <tr
@@ -1176,7 +1209,7 @@ export default function BulkCheckClient() {
                             {row.formattedBNo} ↗
                           </Link>
                         ) : (
-                          <span style={{ color: "#dc2626" }}>{row.formattedBNo}</span>
+                          <span style={{ color: "var(--color-danger-text)" }}>{row.formattedBNo}</span>
                         )}
                       </td>
                       <td style={{ padding: "13px 14px" }}>

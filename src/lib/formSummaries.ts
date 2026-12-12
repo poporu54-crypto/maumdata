@@ -28,6 +28,7 @@ function summarizeFields(fields: any[] | undefined | null): {
 }
 
 let cachedAllTemplateSummaries: TemplateSummary[] | null = null;
+let cachedAllTemplateSummariesMap: Map<string, TemplateSummary> | null = null;
 let cachedAllTemplateSummariesAt = 0;
 let inFlightAllTemplateSummaries: Promise<TemplateSummary[]> | null = null;
 const TEMPLATE_SUMMARIES_TTL_MS = 10 * 60 * 1000; // 10분 서버 인메모리 캐시
@@ -115,6 +116,7 @@ export async function getAllTemplateSummariesServer(): Promise<TemplateSummary[]
 
     const list = Array.from(merged.values());
     cachedAllTemplateSummaries = list;
+    cachedAllTemplateSummariesMap = merged;
     cachedAllTemplateSummariesAt = Date.now();
     return list;
   };
@@ -130,6 +132,21 @@ export async function getAllTemplateSummariesServer(): Promise<TemplateSummary[]
   }
 
   return inFlightAllTemplateSummaries;
+}
+
+/**
+ * 서버 전용: 단일 templateId의 경량 서식 요약 조회 (OG 이미지 등 단건 메타/존재 확인용)
+ * 10분 서버 메모리 맵(O(1)) 조회로 무효한 ID 봇 스캔 시 DB 쿼리 폭탄을 원천 차단합니다.
+ */
+export async function getTemplateSummaryByIdServer(
+  templateId: string
+): Promise<TemplateSummary | null> {
+  const cleanId = (templateId || "").trim();
+  if (!cleanId || cleanId.length > 120) {
+    return null;
+  }
+  await getAllTemplateSummariesServer();
+  return cachedAllTemplateSummariesMap?.get(cleanId) ?? null;
 }
 
 /**

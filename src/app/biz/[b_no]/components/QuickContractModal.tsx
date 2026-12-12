@@ -14,14 +14,51 @@ interface QuickContractModalProps {
   };
 }
 
-const TEMPLATE_OPTIONS = [
+type OptionTone = "info" | "success" | "warning" | "danger" | "accent";
+
+const TONE_TOKENS: Record<OptionTone, { text: string; bg: string; border: string }> = {
+  info: {
+    text: "var(--color-info-text)",
+    bg: "var(--color-info-bg)",
+    border: "var(--color-info-border)",
+  },
+  success: {
+    text: "var(--color-success-text)",
+    bg: "var(--color-success-bg)",
+    border: "var(--color-success-border)",
+  },
+  warning: {
+    text: "var(--color-warning-text)",
+    bg: "var(--color-warning-bg)",
+    border: "var(--color-warning-border)",
+  },
+  danger: {
+    text: "var(--color-danger-text)",
+    bg: "var(--color-danger-bg)",
+    border: "var(--color-danger-border)",
+  },
+  accent: {
+    text: "var(--color-accent-text)",
+    bg: "var(--color-accent-bg)",
+    border: "var(--color-accent-border)",
+  },
+};
+
+const TEMPLATE_OPTIONS: Array<{
+  id: string;
+  title: string;
+  badge: string;
+  desc: string;
+  icon: string;
+  tone: OptionTone;
+}> = [
   {
     id: "generic_partnership",
     title: "용역 표준계약서",
     badge: "가장 인기",
     desc: "외주 용역, 개발, 디자인, 컨설팅 계약 시 상대방 기업 정보 자동 매핑",
     icon: "📝",
-    color: "#2563eb",
+    tone: "info",
   },
   {
     id: "estimate",
@@ -29,7 +66,7 @@ const TEMPLATE_OPTIONS = [
     badge: "영업 필수",
     desc: "공급받는 자(수신처)에 해당 기업 정보를 자동 입력하여 바로 견적서 발송",
     icon: "💼",
-    color: "#059669",
+    tone: "success",
   },
   {
     id: "order",
@@ -37,7 +74,7 @@ const TEMPLATE_OPTIONS = [
     badge: "구매/자재",
     desc: "공급처 기업 정보가 자동 반영된 정식 발주서 생성",
     icon: "📦",
-    color: "#d97706",
+    tone: "warning",
   },
   {
     id: "generic_gov_transaction_statement",
@@ -45,7 +82,7 @@ const TEMPLATE_OPTIONS = [
     badge: "세무/정산",
     desc: "물품 납품 및 서비스 제공 후 즉시 청구 가능한 거래명세서",
     icon: "🧾",
-    color: "#4f46e5",
+    tone: "accent",
   },
   {
     id: "generic_nda",
@@ -53,7 +90,7 @@ const TEMPLATE_OPTIONS = [
     badge: "보안/미팅",
     desc: "기술 미팅이나 프로젝트 사전 제휴 시 필수인 법적 기밀유지 서약",
     icon: "🔒",
-    color: "#dc2626",
+    tone: "danger",
   },
   {
     id: "generic_gov_mou",
@@ -61,7 +98,7 @@ const TEMPLATE_OPTIONS = [
     badge: "신규 제휴",
     desc: "기업 간 전략적 제휴 및 상호 협력을 위한 기본 양해각서",
     icon: "🤝",
-    color: "#7c3aed",
+    tone: "accent",
   },
   {
     id: "power_of_attorney",
@@ -69,7 +106,7 @@ const TEMPLATE_OPTIONS = [
     badge: "대리 행정",
     desc: "업무 대리인 선임 및 권한 위임 공문서",
     icon: "📜",
-    color: "#0891b2",
+    tone: "info",
   },
   {
     id: "generic_gov_demand_letter",
@@ -77,7 +114,7 @@ const TEMPLATE_OPTIONS = [
     badge: "미수금 회수",
     desc: "미지급 대금 청구 및 법적 조치 예고를 위한 표준 최고장",
     icon: "📬",
-    color: "#e11d48",
+    tone: "danger",
   },
   {
     id: "contract",
@@ -85,7 +122,7 @@ const TEMPLATE_OPTIONS = [
     badge: "인사/노무",
     desc: "고용노동부 표준 양식에 해당 사업장 정보(상호·주소·대표자) 자동 입력",
     icon: "📋",
-    color: "#0284c7",
+    tone: "info",
   },
   {
     id: "employment_certificate",
@@ -93,7 +130,7 @@ const TEMPLATE_OPTIONS = [
     badge: "인사 발급",
     desc: "금융기관·관공서 제출용 표준 재직증명서에 회사 정보 자동 반영",
     icon: "🪪",
-    color: "#0d9488",
+    tone: "success",
   },
   {
     id: "resignation",
@@ -101,7 +138,7 @@ const TEMPLATE_OPTIONS = [
     badge: "퇴직/인사",
     desc: "결재란·인수인계 조항이 포함된 표준 사직서에 소속 회사 정보 자동 매핑",
     icon: "📄",
-    color: "#6366f1",
+    tone: "accent",
   },
 ];
 
@@ -259,9 +296,9 @@ export default function QuickContractModal({ business }: QuickContractModalProps
               style={{
                 fontSize: "0.78rem",
                 fontWeight: 700,
-                color: "#2563eb",
-                backgroundColor: "rgba(37, 99, 235, 0.08)",
-                border: "1px solid rgba(37, 99, 235, 0.2)",
+                color: "var(--color-info-text)",
+                backgroundColor: "var(--color-info-bg)",
+                border: "1px solid var(--color-info-border)",
                 borderRadius: "20px",
                 padding: "3px 10px",
                 textDecoration: "none",
@@ -328,7 +365,7 @@ export default function QuickContractModal({ business }: QuickContractModalProps
 
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "16px" }}>
               <div>
-                <span style={{ fontSize: "0.8rem", color: "#2563eb", fontWeight: 700, letterSpacing: "0.5px" }}>
+                <span style={{ fontSize: "0.8rem", color: "var(--color-info-text)", fontWeight: 700, letterSpacing: "0.5px" }}>
                   SMART DOCUMENT AUTOMATION
                 </span>
                 <h3 style={{ margin: "4px 0 0 0", fontSize: "1.25rem", fontWeight: 800, color: "var(--color-text-main)" }}>
@@ -355,7 +392,9 @@ export default function QuickContractModal({ business }: QuickContractModalProps
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-              {TEMPLATE_OPTIONS.map((item) => (
+              {TEMPLATE_OPTIONS.map((item) => {
+                const tone = TONE_TOKENS[item.tone];
+                return (
                 <Link
                   key={item.id}
                   href={`/form/${item.id}`}
@@ -375,7 +414,7 @@ export default function QuickContractModal({ business }: QuickContractModalProps
                     transition: "all 0.15s ease",
                   }}
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = item.color;
+                    e.currentTarget.style.borderColor = tone.border;
                     e.currentTarget.style.transform = "translateY(-1px)";
                   }}
                   onMouseLeave={(e) => {
@@ -388,8 +427,9 @@ export default function QuickContractModal({ business }: QuickContractModalProps
                       width: "42px",
                       height: "42px",
                       borderRadius: "10px",
-                      backgroundColor: `${item.color}15`,
-                      color: item.color,
+                      backgroundColor: tone.bg,
+                      color: tone.text,
+                      border: `1px solid ${tone.border}`,
                       fontSize: "1.3rem",
                       display: "flex",
                       alignItems: "center",
@@ -400,7 +440,7 @@ export default function QuickContractModal({ business }: QuickContractModalProps
                     {item.icon}
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "2px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "2px", flexWrap: "wrap" }}>
                       <span style={{ fontWeight: 700, fontSize: "0.95rem", color: "var(--color-text-main)" }}>
                         {item.title}
                       </span>
@@ -409,9 +449,10 @@ export default function QuickContractModal({ business }: QuickContractModalProps
                           fontSize: "0.68rem",
                           padding: "1px 6px",
                           borderRadius: "4px",
-                          backgroundColor: `${item.color}20`,
-                          color: item.color,
-                          fontWeight: 600,
+                          backgroundColor: tone.bg,
+                          color: tone.text,
+                          border: `1px solid ${tone.border}`,
+                          fontWeight: 700,
                         }}
                       >
                         {item.badge}
@@ -431,7 +472,8 @@ export default function QuickContractModal({ business }: QuickContractModalProps
                   </div>
                   <span style={{ color: "var(--color-text-desc)", fontSize: "1.1rem" }}>➔</span>
                 </Link>
-              ))}
+                );
+              })}
             </div>
 
             <div style={{ marginTop: "16px", textAlign: "center" }}>
@@ -440,7 +482,7 @@ export default function QuickContractModal({ business }: QuickContractModalProps
                 prefetch={false}
                 onClick={() => vibrateDevice(20)}
                 style={{
-                  color: "#2563eb",
+                  color: "var(--color-info-text)",
                   fontSize: "0.85rem",
                   fontWeight: 600,
                   textDecoration: "underline",

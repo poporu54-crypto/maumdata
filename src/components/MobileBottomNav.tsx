@@ -100,7 +100,7 @@ export default function MobileBottomNav() {
                 <circle cx="12" cy="13" r="4" />
               </svg>
             </div>
-            <span className="tab-label" style={{ fontWeight: 800, color: "#2563eb", marginTop: "2px" }}>
+            <span className="tab-label" style={{ fontWeight: 800, color: "var(--color-info-text)", marginTop: "2px" }}>
               스캔
             </span>
           </button>

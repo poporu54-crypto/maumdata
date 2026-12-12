@@ -19,6 +19,8 @@ export const metadata: Metadata = buildPageMetadata({
     "회원가입 없이 웹에서 바로 입력하고 A4 PDF·인쇄·비대면 전자서명까지 지원하는 무료 문서 서식 센터",
 });
 
+const INITIAL_CLIENT_SUMMARIES_COUNT = 36;
+
 const DIRECTORY_GROUPS: { key: string; label: string }[] = [
   { key: "노무", label: "📋 인사 · 노무 표준 서식" },
   { key: "행정", label: "📂 기획 · 총무 · 행정 서식" },
@@ -32,36 +34,35 @@ export default async function DocsPage() {
   const summaries = await getAllTemplateSummariesServer();
 
   const grouped = new Map<string, TemplateSummary[]>();
+  const categoryCounts: Record<string, number> = {};
   for (const group of DIRECTORY_GROUPS) {
     grouped.set(group.key, []);
   }
   for (const item of summaries) {
+    categoryCounts[item.category] = (categoryCounts[item.category] || 0) + 1;
     const bucket = grouped.get(item.category) || grouped.get("행정")!;
     bucket.push(item);
   }
 
+  const initialSummaries = summaries.slice(0, INITIAL_CLIENT_SUMMARIES_COUNT);
   const catalogJsonLd = buildFormCatalogJsonLd(summaries);
 
   return (
     <>
       <JsonLd data={catalogJsonLd} />
-      <FormCatalogClient initialSummaries={summaries} />
+      <FormCatalogClient
+        initialSummaries={initialSummaries}
+        totalTemplatesCount={summaries.length}
+        categoryCounts={categoryCounts}
+      />
 
-      {/* 검색엔진 크롤러 및 사용자를 위한 전체 무료 서식 표준 <a href> 디렉토리 */}
+      {/* 검색엔진 크롤러 및 사용자를 위한 전체 무료 서식 표준 <a href> 디렉토리 (CSS 클래스 + content-visibility 최적화) */}
       <section
         id="all-forms-directory"
         aria-label="카테고리별 전체 무료 서식 디렉토리"
-        className="container no-print"
-        style={{ padding: "0 24px 64px 24px" }}
+        className="container no-print form-dir-section"
       >
-        <div
-          style={{
-            backgroundColor: "var(--bg-color-card)",
-            border: "1px solid var(--color-border)",
-            borderRadius: "20px",
-            padding: "32px 28px",
-          }}
-        >
+        <div className="form-dir-card">
           <div style={{ marginBottom: "24px" }}>
             <h2
               style={{
@@ -78,43 +79,23 @@ export default async function DocsPage() {
             </p>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+          <div className="form-dir-groups">
             {DIRECTORY_GROUPS.map((group) => {
               const items = grouped.get(group.key) || [];
               if (items.length === 0) return null;
               return (
-                <div
-                  key={group.key}
-                  style={{
-                    borderTop: "1px solid var(--color-border)",
-                    paddingTop: "18px",
-                  }}
-                >
-                  <h3
-                    style={{
-                      fontSize: "0.95rem",
-                      fontWeight: 800,
-                      color: "var(--color-text-main)",
-                      margin: "0 0 10px 0",
-                    }}
-                  >
+                <div key={group.key} className="form-dir-group">
+                  <h3 className="form-dir-group-title">
                     {group.label}{" "}
-                    <span style={{ fontSize: "0.8rem", color: "var(--color-primary)", fontWeight: 700 }}>
-                      ({items.length})
-                    </span>
+                    <span className="form-dir-group-cnt">({items.length})</span>
                   </h3>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px" }}>
+                  <div className="form-dir-links">
                     {items.map((tpl) => (
                       <Link
                         key={tpl.id}
-                        href={`/form/${tpl.id}`}
+                        href={`/form/${encodeURIComponent(tpl.id)}`}
                         prefetch={false}
-                        style={{
-                          fontSize: "0.82rem",
-                          color: "var(--color-text-sub)",
-                          textDecoration: "none",
-                          lineHeight: 1.7,
-                        }}
+                        className="form-dir-link"
                       >
                         {tpl.title}
                       </Link>

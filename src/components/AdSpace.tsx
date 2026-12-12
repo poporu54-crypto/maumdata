@@ -16,7 +16,22 @@ interface AdSpaceProps {
   adType?: "display" | "infeed";
   format?: "auto" | "fluid" | "rectangle" | "horizontal";
   responsive?: string;
+  /** true(기본값)면 unfilled 시에도 예약 공간을 유지해 CLS를 방지합니다. */
+  reserveSpace?: boolean;
+  /** 슬롯 포맷별 기본 예약 높이(px) 오버라이드 */
+  minHeight?: number;
   style?: React.CSSProperties;
+}
+
+type AdStatus = "loading" | "filled" | "unfilled";
+
+function getDefaultMinHeight(
+  adType: "display" | "infeed",
+  format: "auto" | "fluid" | "rectangle" | "horizontal"
+): number {
+  if (format === "rectangle") return 250;
+  if (adType === "infeed" || format === "fluid") return 120;
+  return 100;
 }
 
 export default function AdSpace({
@@ -25,12 +40,13 @@ export default function AdSpace({
   adType = "display",
   format = "auto",
   responsive = "true",
+  reserveSpace = true,
+  minHeight,
   style = {},
 }: AdSpaceProps) {
   const insRef = useRef<HTMLModElement>(null);
   const pushedRef = useRef(false);
-  const [isUnfilled, setIsUnfilled] = useState(false);
-  const [isFilled, setIsFilled] = useState(false);
+  const [status, setStatus] = useState<AdStatus>("loading");
 
   const targetClient = client || ADSENSE_CLIENT;
   const targetSlot =
@@ -46,11 +62,11 @@ export default function AdSpace({
     const checkStatus = () => {
       const adStatus = insEl.getAttribute("data-ad-status");
       if (adStatus === "unfilled") {
-        setIsUnfilled(true);
+        setStatus("unfilled");
         return true;
       }
       if (adStatus === "filled") {
-        setIsFilled(true);
+        setStatus("filled");
         return true;
       }
       return false;
@@ -69,7 +85,7 @@ export default function AdSpace({
         ((window as unknown as { adsbygoogle?: unknown[] }).adsbygoogle =
           (window as unknown as { adsbygoogle?: unknown[] }).adsbygoogle || []).push({});
       } catch {
-        setIsUnfilled(true);
+        setStatus("unfilled");
         observer.disconnect();
         return;
       }
@@ -79,11 +95,11 @@ export default function AdSpace({
       const currentStatus = insEl.getAttribute("data-ad-status");
       const hasIframe = Boolean(insEl.querySelector("iframe"));
       if (currentStatus === "unfilled" || (currentStatus !== "filled" && !hasIframe)) {
-        setIsUnfilled(true);
+        setStatus("unfilled");
       } else if (currentStatus === "filled" || hasIframe) {
-        setIsFilled(true);
+        setStatus("filled");
       }
-    }, 3000);
+    }, 8000);
 
     return () => {
       window.clearTimeout(fallbackTimer);
@@ -91,9 +107,13 @@ export default function AdSpace({
     };
   }, [adType, targetClient, targetSlot]);
 
-  if (!targetSlot || isUnfilled) {
+  if (!targetSlot) {
     return null;
   }
+
+  const resolvedMinHeight = minHeight ?? getDefaultMinHeight(adType, format);
+  const reservedPx = `${resolvedMinHeight}px`;
+  const shouldCollapse = status === "unfilled" && !reserveSpace;
 
   const safeMaxWidth =
     typeof style.maxWidth === "string" && style.maxWidth !== "100%"
@@ -112,48 +132,51 @@ export default function AdSpace({
     ...restStyle
   } = style;
 
-  const filledSpacingStyle: React.CSSProperties = isFilled
+  const spacingStyle: React.CSSProperties = shouldCollapse
     ? {
-        ...(styleMargin !== undefined
-          ? { margin: styleMargin }
-          : {
-              marginTop: styleMarginTop ?? "24px",
-              marginBottom: styleMarginBottom ?? "24px",
-              marginLeft: styleMarginLeft ?? "auto",
-              marginRight: styleMarginRight ?? "auto",
-            }),
-        padding: stylePadding ?? "8px",
-      }
-    : {
         marginTop: 0,
         marginBottom: 0,
         marginLeft: "auto",
         marginRight: "auto",
         padding: 0,
+      }
+    : {
+        ...(styleMargin !== undefined
+          ? { margin: styleMargin }
+          : {
+              marginTop: styleMarginTop ?? "20px",
+              marginBottom: styleMarginBottom ?? "20px",
+              marginLeft: styleMarginLeft ?? "auto",
+              marginRight: styleMarginRight ?? "auto",
+            }),
+        padding: stylePadding ?? 0,
       };
 
   return (
     <div
-      className="ad-wrapper ad-container no-print"
+      className={`ad-wrapper ad-container no-print ${reserveSpace ? "ad-reserve-space" : "ad-collapsible"}`}
+      aria-hidden={status === "unfilled" ? true : undefined}
       style={{
         borderRadius: "12px",
         textAlign: "center",
         ...restStyle,
-        ...filledSpacingStyle,
+        ...spacingStyle,
         backgroundColor: "transparent",
-        maxHeight: isFilled ? "none" : "0px",
-        opacity: isFilled ? 1 : 0,
-        pointerEvents: isFilled ? "auto" : "none",
+        minHeight: shouldCollapse ? 0 : reservedPx,
+        maxHeight: shouldCollapse ? "0px" : "none",
+        opacity: shouldCollapse ? 0 : 1,
+        pointerEvents: status === "unfilled" ? "none" : "auto",
         position: "relative",
         zIndex: 1,
         isolation: "isolate",
         width: "100%",
         maxWidth: safeMaxWidth,
         minWidth: 0,
-        overflow: "hidden",
+        overflow: shouldCollapse ? "hidden" : "visible",
         boxSizing: "border-box",
-        minHeight: 0,
-        transition: "opacity 0.2s ease",
+        transition: shouldCollapse
+          ? "max-height 0.25s ease, margin 0.25s ease, opacity 0.2s ease"
+          : "opacity 0.2s ease",
       }}
     >
       {adType === "infeed" ? (
@@ -165,8 +188,8 @@ export default function AdSpace({
             width: "100%",
             maxWidth: "100%",
             minWidth: 0,
+            minHeight: shouldCollapse ? 0 : reservedPx,
             backgroundColor: "transparent",
-            overflow: "hidden",
             boxSizing: "border-box",
           }}
           data-ad-format="fluid"
@@ -183,8 +206,8 @@ export default function AdSpace({
             width: "100%",
             maxWidth: "100%",
             minWidth: 0,
+            minHeight: shouldCollapse ? 0 : reservedPx,
             backgroundColor: "transparent",
-            overflow: "hidden",
             boxSizing: "border-box",
           }}
           data-ad-client={targetClient}

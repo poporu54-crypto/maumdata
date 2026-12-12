@@ -55,27 +55,27 @@ const STATUS_STYLE: Record<
 > = {
   pass: {
     icon: "✓",
-    color: "var(--color-success)",
-    bg: "rgba(45, 202, 115, 0.12)",
-    border: "rgba(45, 202, 115, 0.28)",
+    color: "var(--color-success-text)",
+    bg: "var(--color-success-bg)",
+    border: "var(--color-success-border)",
   },
   warn: {
     icon: "!",
-    color: "var(--color-warning)",
-    bg: "rgba(245, 158, 11, 0.12)",
-    border: "rgba(245, 158, 11, 0.32)",
+    color: "var(--color-warning-text)",
+    bg: "var(--color-warning-bg)",
+    border: "var(--color-warning-border)",
   },
   danger: {
     icon: "✕",
-    color: "var(--color-danger)",
-    bg: "rgba(240, 68, 56, 0.12)",
-    border: "rgba(240, 68, 56, 0.32)",
+    color: "var(--color-danger-text)",
+    bg: "var(--color-danger-bg)",
+    border: "var(--color-danger-border)",
   },
   info: {
     icon: "i",
-    color: "var(--color-primary)",
-    bg: "var(--color-primary-light)",
-    border: "rgba(49, 130, 246, 0.25)",
+    color: "var(--color-info-text)",
+    bg: "var(--color-info-bg)",
+    border: "var(--color-info-border)",
   },
 };
 
@@ -474,7 +474,7 @@ export default function B2BDueDiligenceCard({
       >
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
           <span style={{ fontSize: "1.2rem" }}>🛡️</span>
-          <h3
+          <h2
             style={{
               fontSize: "1.15rem",
               fontWeight: 800,
@@ -483,7 +483,7 @@ export default function B2BDueDiligenceCard({
             }}
           >
             B2B 거래처 실사 (Due Diligence) 체크리스트
-          </h3>
+          </h2>
         </div>
         <span
           style={{
@@ -503,7 +503,7 @@ export default function B2BDueDiligenceCard({
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))",
           gap: "12px",
         }}
       >

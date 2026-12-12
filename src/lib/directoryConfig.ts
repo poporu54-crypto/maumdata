@@ -1,3 +1,9 @@
+import {
+  NPS_CONTRIBUTION_RATE_PCT,
+  estimateAnnualSalaryManwonFromNps,
+  type EstimatedSalaryInfo,
+} from "@/lib/npsConstants";
+
 export type DirectoryHubKind = "ranking" | "region" | "industry";
 
 export interface RankingHubMeta {
@@ -43,8 +49,7 @@ export const RANKING_HUBS: readonly RankingHubMeta[] = [
     shortTitle: "평균연봉 상위 기업",
     badge: "연봉 리더보드",
     emoji: "💰",
-    subtitle:
-      "상시 가입자 10인 이상 계속사업자 중 국민연금 당월 고지액(요율 9%) 역산 기준 추정 평균연봉 최상위 기업 목록입니다.",
+    subtitle: `상시 가입자 10인 이상 계속사업자 중 국민연금 당월 고지액(요율 ${NPS_CONTRIBUTION_RATE_PCT}%) 역산 기준 추정 평균연봉 최상위 기업 목록입니다.`,
     seoDescription:
       "국민연금 사업장 고지금액 실데이터를 기반으로 역산한 대한민국 추정 평균연봉 상위 기업 순위와 상시 근로자·입퇴사 현황 리포트입니다.",
     primaryMetricLabel: "추정 평균연봉",
@@ -662,49 +667,15 @@ export function resolveMarketBoard(rawListingStatus: string | null | undefined):
   return null;
 }
 
-export interface EstimatedSalaryInfo {
-  yearlyManwon: number;
-  isCapped: boolean;
-  isMinified: boolean;
-  label: string;
-  shortLabel: string;
-}
+export type { EstimatedSalaryInfo };
 
 /**
- * 기업 상세페이지(`SalarySection`)와 100% 동일한 국민연금 9% 요율 역산 평균연봉 계산식
+ * 기업 상세페이지(`SalarySection`) 및 SQL 집계와 100% 동일한
+ * 2026년 국민연금 공식 기준(요율 9.5%, 기준소득월액 상한 월 659만원) 역산 평균연봉 계산식
  */
 export function estimateAnnualSalaryManwon(
   npsChrgAmt: number | null | undefined,
   employees: number | null | undefined
 ): EstimatedSalaryInfo | null {
-  const emps = Number(employees || 0);
-  const chrg = Number(npsChrgAmt || 0);
-  if (emps < 3 || chrg <= 0) return null;
-
-  let avgMonthly = chrg / emps / 0.09;
-  let isCapped = false;
-  let isMinified = false;
-
-  if (avgMonthly >= 6_170_000) {
-    isCapped = true;
-    avgMonthly = 6_170_000;
-  } else if (avgMonthly <= 370_000) {
-    isMinified = true;
-    avgMonthly = 370_000;
-  }
-
-  const yearlyManwon = Math.round((avgMonthly * 12) / 10_000);
-  const label = isCapped
-    ? "7,400만원 이상 (상한)"
-    : isMinified
-      ? "2,400만원 미만"
-      : `${yearlyManwon.toLocaleString("ko-KR")}만원`;
-
-  const shortLabel = isCapped
-    ? "7,400만원+"
-    : isMinified
-      ? "2,400만원-"
-      : `${yearlyManwon.toLocaleString("ko-KR")}만원`;
-
-  return { yearlyManwon, isCapped, isMinified, label, shortLabel };
+  return estimateAnnualSalaryManwonFromNps(npsChrgAmt, employees, 3);
 }

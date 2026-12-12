@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { pool } from "@/lib/db";
+import { validateBizrNo } from "@/lib/bizValidation";
 import { getKoreanOgFonts } from "@/lib/ogFont";
 import { estimateAnnualSalaryManwon, resolveMarketBoard } from "@/lib/directoryConfig";
 import { formatBizNo, formatEokToKorean, sanitizeSectorLabel } from "@/lib/statFormatters";
@@ -9,6 +10,13 @@ export const alt = "마음데이타 기업 분석 리포트";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const revalidate = 604800;
+
+const OG_CACHE_HEADERS = {
+  "Cache-Control": "public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000",
+};
+const NOT_FOUND_HEADERS = {
+  "Cache-Control": "public, s-maxage=3600",
+};
 
 interface BizOgRow {
   b_nm: string | null;
@@ -109,7 +117,8 @@ function isValidName(raw?: string | null): raw is string {
     t.length > 0 &&
     t !== "상호 정보 없음" &&
     t !== "상호 미등록 사업자" &&
-    t !== "불러오는 중..."
+    t !== "불러오는 중..." &&
+    t !== "정보 조회 중..."
   );
 }
 
@@ -120,26 +129,51 @@ export default async function BizOpenGraphImage({
 }) {
   const { b_no } = await params;
   const cleanBNo = String(b_no || "").replace(/[^0-9]/g, "");
-  const formattedBNo = cleanBNo.length === 10 ? formatBizNo(cleanBNo) : String(b_no || "");
+
+  if (cleanBNo.length !== 10 || !validateBizrNo(cleanBNo)) {
+    return new Response("Not Found", {
+      status: 404,
+      headers: NOT_FOUND_HEADERS,
+    });
+  }
+
+  const formattedBNo = formatBizNo(cleanBNo);
 
   let row: BizOgRow | null = null;
-  if (cleanBNo.length === 10) {
-    try {
-      const res = await pool.query<BizOgRow>(
-        `SELECT
-           b_nm, b_stt, b_stt_cd, tax_type, b_sector,
-           nps_sbscrb_nmps, nps_chrg_amt, fsc_avg_salary,
-           latest_fin_year, latest_revenue, latest_operating_income,
-           market_board, listing_status
-         FROM public.businesses
-         WHERE b_no = $1
-         LIMIT 1`,
-        [cleanBNo]
-      );
-      row = res.rows[0] || null;
-    } catch (err) {
-      console.warn("[biz/opengraph-image] DB query failed:", err);
-    }
+  try {
+    const res = await pool.query<BizOgRow>(
+      `SELECT
+         b_nm, b_stt, b_stt_cd, tax_type, b_sector,
+         nps_sbscrb_nmps, nps_chrg_amt, fsc_avg_salary,
+         latest_fin_year, latest_revenue, latest_operating_income,
+         market_board, listing_status
+       FROM public.businesses
+       WHERE b_no = $1
+       LIMIT 1`,
+      [cleanBNo]
+    );
+    row = res.rows[0] || null;
+  } catch (err) {
+    console.warn("[biz/opengraph-image] DB query failed:", err);
+    return new Response("Service Unavailable", {
+      status: 503,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+
+  if (!row) {
+    return new Response("Not Found", {
+      status: 404,
+      headers: NOT_FOUND_HEADERS,
+    });
+  }
+
+  const trimmedName = (row.b_nm || "").trim();
+  if (trimmedName === "불러오는 중..." || trimmedName === "정보 조회 중...") {
+    return new Response("Not Found", {
+      status: 404,
+      headers: { "Cache-Control": "public, s-maxage=300" },
+    });
   }
 
   const companyName = isValidName(row?.b_nm)
@@ -489,6 +523,7 @@ export default async function BizOpenGraphImage({
     {
       ...size,
       ...(fonts.length > 0 ? { fonts } : {}),
+      headers: OG_CACHE_HEADERS,
     }
   );
 }

@@ -83,7 +83,7 @@ export default async function NearbyDiningMapSection({
           >
             📍 반경 {radiusMeters}m 실측 로컬 가이드
           </span>
-          <h3
+          <h2
             style={{
               fontSize: "1.18rem",
               fontWeight: 800,
@@ -95,7 +95,7 @@ export default async function NearbyDiningMapSection({
             {variant === "company"
               ? `🍽️ ${anchorTitle} 방문객·임직원 추천 주변 맛집 & 미팅 카페`
               : `🍽️ ${anchorTitle} 핵심 식음료(F&B) 맛집 · 카페 지도`}
-          </h3>
+          </h2>
           <p
             style={{
               fontSize: "0.86rem",
@@ -154,7 +154,7 @@ export default async function NearbyDiningMapSection({
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(270px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 270px), 1fr))",
           gap: "12px",
         }}
       >

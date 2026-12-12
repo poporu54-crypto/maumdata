@@ -299,7 +299,7 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
               height: "550px",
             }}
           >
-            <h3
+            <h2
               style={{
                 fontSize: "1.05rem",
                 fontWeight: 800,
@@ -309,7 +309,7 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
               }}
             >
               🗺️ 대한민국 주요 상권 맵
-            </h3>
+            </h2>
 
             <div style={{ flex: 1, width: "100%", position: "relative", marginBottom: "16px" }}>
               <InteractiveMap
@@ -517,7 +517,7 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))",
             gap: "20px",
           }}
         >

@@ -339,6 +339,8 @@ export default function BusinessCardScannerModal({
             <img
               src={previewUrl}
               alt="스캔된 문서 미리보기"
+              width={400}
+              height={176}
               style={{ width: "100%", height: "auto", objectFit: "contain", maxHeight: "176px", borderRadius: "8px" }}
             />
           </div>

@@ -171,16 +171,17 @@ async function pickEnrichmentCandidates(limit: number): Promise<CandidateRow[]> 
 }
 
 /**
- * 90일 경과 `business_view_logs` 배치 보존정리 (Retention Pruning — 인덱스 스캔)
+ * 30일 경과 `business_view_logs` 배치 보존정리 (Retention Pruning — 인덱스 스캔)
+ * (실시간 인기 기업 집계는 최근 24시간만 조회하므로 30일 보존으로 DB 비대화 방지)
  */
 async function pruneExpiredViewLogs(batchSize: number): Promise<number> {
-  const safeBatch = Math.min(10000, Math.max(500, batchSize));
+  const safeBatch = Math.min(25000, Math.max(500, batchSize));
   const res = await query(
     `DELETE FROM public.business_view_logs
      WHERE id IN (
        SELECT id
        FROM public.business_view_logs
-       WHERE viewed_at < NOW() - INTERVAL '90 days'
+       WHERE viewed_at < NOW() - INTERVAL '30 days'
        ORDER BY viewed_at ASC
        LIMIT $1
      )`,
@@ -203,7 +204,7 @@ export async function runSafeTier1EnrichmentBatch(
   const timeBudgetMs = Math.max(10_000, options.timeBudgetMs ?? 42_000);
   const refreshSnapshots = options.refreshSnapshots ?? false;
   const pruneViewLogs = options.pruneViewLogs ?? true;
-  const pruneBatchSize = options.pruneBatchSize ?? 5000;
+  const pruneBatchSize = options.pruneBatchSize ?? 10000;
 
   const isOverBudget = () => Date.now() - startedMs >= timeBudgetMs;
 
@@ -559,7 +560,7 @@ export async function runSafeTier1EnrichmentBatch(
     }
   }
 
-  // 3. 90일 경과 조회 로그 안전 배치 정리
+  // 3. 30일 경과 조회 로그 안전 배치 정리
   let prunedViewLogsCount = 0;
   if (pruneViewLogs && !isOverBudget()) {
     prunedViewLogsCount = await pruneExpiredViewLogs(pruneBatchSize).catch(() => 0);

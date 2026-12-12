@@ -30,8 +30,9 @@ export default function EmploymentHealthSection({ business }: EmploymentHealthSe
   let healthGrade = {
     title: "고용 안정세 (유지 중)",
     description: "최근 인력 흐름이 안정적으로 제자리를 지키고 있습니다.",
-    color: "#64748b",
-    bg: "rgba(100, 116, 139, 0.1)",
+    color: "var(--color-text-sub)",
+    bg: "var(--bg-color-main)",
+    border: "var(--color-border)",
     icon: "✓"
   };
 
@@ -39,32 +40,36 @@ export default function EmploymentHealthSection({ business }: EmploymentHealthSe
     healthGrade = {
       title: "인력 이탈 과다 (경고)",
       description: "당월 직원 이탈율이 10% 이상으로 급격한 퇴사 흐름이 감지되었습니다.",
-      color: "#f04438",
-      bg: "rgba(240, 68, 56, 0.1)",
+      color: "var(--color-danger-text)",
+      bg: "var(--color-danger-bg)",
+      border: "var(--color-danger-border)",
       icon: "⚠️"
     };
   } else if (netGrowthRate > 2.0 && netChange >= 3) {
     healthGrade = {
       title: "초고속 성장 (대폭 확장)",
       description: "인재 유입이 이탈 대비 압도적이며 고용 규모가 급성장하고 있습니다.",
-      color: "#3182f6",
-      bg: "rgba(49, 130, 246, 0.1)",
+      color: "var(--color-info-text)",
+      bg: "var(--color-info-bg)",
+      border: "var(--color-info-border)",
       icon: "⚡"
     };
   } else if (netGrowthRate > 0.5 && netChange >= 1) {
     healthGrade = {
       title: "안정적 성장 (확장 중)",
       description: "지속적인 채용을 통해 조직 규모를 안정적으로 확대해 나가는 중입니다.",
-      color: "#2dca73",
-      bg: "rgba(45, 202, 115, 0.1)",
+      color: "var(--color-success-text)",
+      bg: "var(--color-success-bg)",
+      border: "var(--color-success-border)",
       icon: "📈"
     };
   } else if (netGrowthRate < -1.0 && netChange <= -3) {
     healthGrade = {
       title: "인력 유출 우려 (인원 감축)",
       description: "채용 대비 퇴사 인원이 늘어나 조직 규모가 축소되고 있습니다.",
-      color: "#f59e0b",
-      bg: "rgba(245, 158, 11, 0.1)",
+      color: "var(--color-warning-text)",
+      bg: "var(--color-warning-bg)",
+      border: "var(--color-warning-border)",
       icon: "📉"
     };
   }
@@ -80,9 +85,9 @@ export default function EmploymentHealthSection({ business }: EmploymentHealthSe
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
             <span style={{ fontSize: "1.2rem" }}>📊</span>
-            <h3 style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
+            <h2 style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
               국민연금 기반 실시간 조직 건강도 대시보드
-            </h3>
+            </h2>
           </div>
           <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", margin: 0 }}>
             검증 기준일자: {business.basDt ? `${business.basDt.substring(0,4)}년 ${business.basDt.substring(4,6)}월` : "최신"} | 동기화: {formatSyncTime(business.npsLastSyncAt)}
@@ -100,7 +105,7 @@ export default function EmploymentHealthSection({ business }: EmploymentHealthSe
           borderRadius: "30px",
           fontWeight: 700,
           fontSize: "0.88rem",
-          border: `1px solid ${healthGrade.color}22`,
+          border: `1px solid ${healthGrade.border}`,
           whiteSpace: "nowrap",
           flexShrink: 0
         }}>
@@ -160,7 +165,7 @@ export default function EmploymentHealthSection({ business }: EmploymentHealthSe
           <div style={{
             fontSize: "1.7rem",
             fontWeight: 800,
-            color: quitRate >= 5.0 ? "var(--color-danger)" : "var(--color-text-main)",
+            color: quitRate >= 5.0 ? "var(--color-danger-text)" : "var(--color-text-main)",
             whiteSpace: "nowrap"
           }}>
             {quitRate}%
@@ -183,7 +188,7 @@ export default function EmploymentHealthSection({ business }: EmploymentHealthSe
           <div style={{
             fontSize: "1.7rem",
             fontWeight: 800,
-            color: netChange > 0 ? "var(--color-success)" : netChange < 0 ? "var(--color-danger)" : "var(--color-text-desc)",
+            color: netChange > 0 ? "var(--color-success-text)" : netChange < 0 ? "var(--color-danger-text)" : "var(--color-text-desc)",
             whiteSpace: "nowrap"
           }}>
             {netChange > 0 ? `+${netGrowthRate}%` : `${netGrowthRate}%`}
@@ -196,9 +201,9 @@ export default function EmploymentHealthSection({ business }: EmploymentHealthSe
 
       {/* 입퇴사 비율 시각화 바 차트 */}
       <div>
-        <h4 style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
+        <h3 style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
           👥 인력 입사 vs 퇴사 대조 비율
-        </h4>
+        </h3>
         {newAcqs === 0 && losses === 0 ? (
           <div style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", padding: "8px 0" }}>
             당월 입퇴사 변동 내역이 없습니다. (총 {total}명 가입 유지 중)
@@ -226,11 +231,11 @@ export default function EmploymentHealthSection({ business }: EmploymentHealthSe
             </div>
 
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px 14px", fontSize: "0.78rem", fontWeight: 700 }}>
-              <div style={{ color: "#3182f6", display: "inline-flex", alignItems: "center", gap: "5px", whiteSpace: "nowrap", flexShrink: 0 }}>
+              <div style={{ color: "var(--color-info-text)", display: "inline-flex", alignItems: "center", gap: "5px", whiteSpace: "nowrap", flexShrink: 0 }}>
                 <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#3182f6", display: "inline-block", flexShrink: 0 }}></span>
                 <span>당월 입사율: {joinRate}% (+{newAcqs.toLocaleString("ko-KR")}명 · {Math.round((newAcqs / (newAcqs + losses)) * 100)}%)</span>
               </div>
-              <div style={{ color: "#f04438", display: "inline-flex", alignItems: "center", gap: "5px", whiteSpace: "nowrap", flexShrink: 0 }}>
+              <div style={{ color: "var(--color-danger-text)", display: "inline-flex", alignItems: "center", gap: "5px", whiteSpace: "nowrap", flexShrink: 0 }}>
                 <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#f04438", display: "inline-block", flexShrink: 0 }}></span>
                 <span>당월 퇴사율: {quitRate}% (-{losses.toLocaleString("ko-KR")}명 · {Math.round((losses / (newAcqs + losses)) * 100)}%)</span>
               </div>
@@ -241,9 +246,9 @@ export default function EmploymentHealthSection({ business }: EmploymentHealthSe
 
       {/* 월별 고용 추이 리스트/차트 */}
       <div style={{ borderTop: "1px solid var(--color-border)", paddingTop: "20px" }}>
-        <h4 style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
+        <h3 style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
           📈 월별 고용 인원 추이 및 퇴사율 차트
-        </h4>
+        </h3>
 
         {hasHistory ? (
           <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
@@ -275,10 +280,10 @@ export default function EmploymentHealthSection({ business }: EmploymentHealthSe
                         <td style={{ padding: "8px", textAlign: "right", fontWeight: 600, whiteSpace: "nowrap" }}>
                           {hTotal.toLocaleString("ko-KR")}명
                         </td>
-                        <td style={{ padding: "8px", textAlign: "right", color: "#3182f6", fontWeight: 600, whiteSpace: "nowrap" }}>
+                        <td style={{ padding: "8px", textAlign: "right", color: "var(--color-info-text)", fontWeight: 600, whiteSpace: "nowrap" }}>
                           +{hNew.toLocaleString("ko-KR")}명
                         </td>
-                        <td style={{ padding: "8px", textAlign: "right", color: hLoss > 0 ? "var(--color-danger)" : "var(--color-text-desc)", whiteSpace: "nowrap" }}>
+                        <td style={{ padding: "8px", textAlign: "right", color: hLoss > 0 ? "var(--color-danger-text)" : "var(--color-text-desc)", whiteSpace: "nowrap" }}>
                           -{hLoss.toLocaleString("ko-KR")}명
                         </td>
                         <td style={{ padding: "8px", textAlign: "right", fontWeight: 700, whiteSpace: "nowrap" }}>
@@ -288,7 +293,7 @@ export default function EmploymentHealthSection({ business }: EmploymentHealthSe
                           padding: "8px",
                           textAlign: "right",
                           fontWeight: 700,
-                          color: hNet > 0 ? "var(--color-success)" : hNet < 0 ? "var(--color-danger)" : "var(--color-text-desc)",
+                          color: hNet > 0 ? "var(--color-success-text)" : hNet < 0 ? "var(--color-danger-text)" : "var(--color-text-desc)",
                           whiteSpace: "nowrap"
                         }}>
                           {hNet > 0 ? `+${hNet.toLocaleString("ko-KR")}명` : hNet < 0 ? `${hNet.toLocaleString("ko-KR")}명` : "0명"}

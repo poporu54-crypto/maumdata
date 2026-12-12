@@ -204,6 +204,16 @@ export function buildHomePageJsonLd(params: {
   totalTrackedEmployees: number;
 }) {
   const { quickLinks, activeBizCount, totalTrackedEmployees } = params;
+  const hasBizCount = activeBizCount > 0;
+  const hasEmpCount = totalTrackedEmployees > 0;
+  const statsPrefix =
+    hasBizCount && hasEmpCount
+      ? `국세청 검증 계속사업자 ${activeBizCount.toLocaleString("ko-KR")}개사 및 국민연금 가입 임직원 ${totalTrackedEmployees.toLocaleString("ko-KR")}명`
+      : hasBizCount
+        ? `국세청 검증 계속사업자 ${activeBizCount.toLocaleString("ko-KR")}개사`
+        : hasEmpCount
+          ? `국민연금 가입 임직원 ${totalTrackedEmployees.toLocaleString("ko-KR")}명`
+          : "국세청 검증 계속사업자 및 국민연금 가입 임직원";
 
   const graph: Array<Record<string, unknown>> = [
     {
@@ -211,7 +221,7 @@ export function buildHomePageJsonLd(params: {
       "@id": `${SITE_URL}/#webpage`,
       url: SITE_URL,
       name: "마음데이타(MaumData) — 대한민국 기업 데이터 조회 · 상권 통계 · 무료 서식 포털",
-      description: `국세청 검증 계속사업자 ${activeBizCount.toLocaleString("ko-KR")}개사 및 국민연금 가입 임직원 ${totalTrackedEmployees.toLocaleString("ko-KR")}명 실데이터 기반 사업자 상태 조회, 기업 재무·고용 분석, 상권 통계, 300+종 무료 문서 서식 웹 작성 서비스`,
+      description: `${statsPrefix} 실데이터 기반 사업자 상태 조회, 기업 재무·고용 분석, 상권 통계, 300+종 무료 문서 서식 웹 작성 서비스`,
       isPartOf: { "@id": WEBSITE_ID },
       about: { "@id": ORG_ID },
       inLanguage: "ko-KR",
@@ -477,6 +487,7 @@ export function buildBusinessDetailJsonLd(params: {
 export function buildFormCatalogJsonLd(summaries: TemplateSummary[]) {
   const featured = summaries.filter((s) => s.popular).slice(0, 24);
   const listSource = featured.length > 0 ? featured : summaries.slice(0, 24);
+  const countClause = summaries.length > 0 ? `총 ${summaries.length}종의 ` : "";
 
   return {
     "@context": "https://schema.org",
@@ -486,22 +497,26 @@ export function buildFormCatalogJsonLd(summaries: TemplateSummary[]) {
         "@id": `${SITE_URL}/form#collection`,
         url: `${SITE_URL}/form`,
         name: "마음데이타 스마트 무료 서식 센터",
-        description: `근로계약서, 사직서, 견적서, 발주서, 차용증, 위임장 등 총 ${summaries.length}종의 표준 비즈니스·법률·행정 서식을 회원가입 없이 웹에서 작성하고 A4 PDF·HWP·DOC 저장 및 비대면 전자서명까지 지원하는 무료 문서 포털`,
+        description: `근로계약서, 사직서, 견적서, 발주서, 차용증, 위임장 등 ${countClause}표준 비즈니스·법률·행정 서식을 회원가입 없이 웹에서 작성하고 A4 PDF·HWP·DOC 저장 및 비대면 전자서명까지 지원하는 무료 문서 포털`,
         isPartOf: { "@id": WEBSITE_ID },
         publisher: { "@id": ORG_ID },
         inLanguage: "ko-KR",
         isAccessibleForFree: true,
-        mainEntity: {
-          "@type": "ItemList",
-          name: "인기 무료 표준 문서 서식 목록",
-          numberOfItems: summaries.length,
-          itemListElement: listSource.map((tpl, idx) => ({
-            "@type": "ListItem",
-            position: idx + 1,
-            name: `${tpl.title} 무료 양식`,
-            url: `${SITE_URL}/form/${tpl.id}`,
-          })),
-        },
+        ...(listSource.length > 0
+          ? {
+              mainEntity: {
+                "@type": "ItemList",
+                name: "인기 무료 표준 문서 서식 목록",
+                numberOfItems: listSource.length,
+                itemListElement: listSource.map((tpl, idx) => ({
+                  "@type": "ListItem",
+                  position: idx + 1,
+                  name: `${tpl.title} 무료 양식`,
+                  url: `${SITE_URL}/form/${encodeURIComponent(tpl.id)}`,
+                })),
+              },
+            }
+          : {}),
       },
       buildBreadcrumbNode(
         [
@@ -538,12 +553,12 @@ export function buildFormTagJsonLd(decodedTag: string, matched: TemplateSummary[
         mainEntity: {
           "@type": "ItemList",
           name: `${decodedTag} 관련 무료 서식 목록`,
-          numberOfItems: matched.length,
+          numberOfItems: topItems.length,
           itemListElement: topItems.map((tpl, idx) => ({
             "@type": "ListItem",
             position: idx + 1,
             name: `${tpl.title} 양식`,
-            url: `${SITE_URL}/form/${tpl.id}`,
+            url: `${SITE_URL}/form/${encodeURIComponent(tpl.id)}`,
           })),
         },
       },
@@ -568,10 +583,10 @@ export function buildFormDetailJsonLd(params: {
   desc?: string;
   category: string;
   tags?: string[];
-  faqs?: Array<{ q: string; a: string }>;
+  faqs?: FaqItem[];
 }) {
   const { templateId, title, desc, category, tags = [], faqs = [] } = params;
-  const pagePath = `/form/${templateId}`;
+  const pagePath = `/form/${encodeURIComponent(templateId)}`;
   const pageUrl = `${SITE_URL}${pagePath}`;
   const description =
     desc ||
@@ -602,6 +617,8 @@ export function buildFormDetailJsonLd(params: {
         { name: "무료 서식 센터", path: "/form" },
         { name: `${title} 양식`, path: pagePath },
       ];
+
+  const faqNode = buildFaqPageNode(pageUrl, faqs);
 
   return {
     "@context": "https://schema.org",
@@ -647,22 +664,7 @@ export function buildFormDetailJsonLd(params: {
         ],
         publisher: { "@id": ORG_ID },
       },
-      ...(faqs.length > 0
-        ? [
-            {
-              "@type": "FAQPage",
-              "@id": `${pageUrl}#faq`,
-              mainEntity: faqs.map((item) => ({
-                "@type": "Question",
-                name: item.q,
-                acceptedAnswer: {
-                  "@type": "Answer",
-                  text: item.a,
-                },
-              })),
-            },
-          ]
-        : []),
+      ...(faqNode ? [faqNode] : []),
       buildBreadcrumbNode(formBreadcrumbs, pagePath),
     ],
   };

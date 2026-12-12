@@ -1,4 +1,5 @@
 import { unstable_cache } from "next/cache";
+import { query } from "@/lib/db";
 
 export interface StoreInfo {
   bizesId: string;    // 상가업소번호
@@ -21,12 +22,14 @@ export interface DongStoreResult {
   totalCount: number;
   stdrYm?: string;
   apiError?: boolean;
+  fromSnapshot?: boolean;
 }
 
 const SERVICE_KEY = process.env.DATA_PORTAL_SERVICE_KEY || "";
 const API_URL = "https://apis.data.go.kr/B553077/api/open/sdsc2/storeListInDong";
 const MARKET_FETCH_TIMEOUT_MS = 5000;
 const MARKET_REVALIDATE_SEC = 86400;
+const MARKET_SNAPSHOT_KEY_PREFIX = "market_dong_v1";
 
 // 구버전 법정동/행정동 코드 ➔ 소상공인시장진흥공단 최신 행정동 코드(8자리) 정규화 매핑
 const LEGACY_TO_REAL_ADONG_CD: Record<string, string> = {
@@ -74,6 +77,19 @@ export function resolveRealAdongCd(adongCd: string): string {
 }
 
 /**
+ * 공식 상권 허브 레지스트리(20대 핵심 행정동 및 구버전 리다이렉트 별칭)에 등록된
+ * 유효한 행정동 코드인지 검증합니다.
+ * 임의의 가짜 10자리 코드 봇 스캔으로 소진공(SEMAS) 외부 API 일일 쿼터가 소진되는 현상을 원천 차단합니다.
+ */
+export function isSupportedMarketDongCd(adongCd: string): boolean {
+  const clean = (adongCd || "").trim();
+  if (!/^(\d{8}|\d{10})$/.test(clean)) return false;
+  if (clean.length === 10 && !clean.endsWith("00")) return false;
+  const prefix8 = clean.slice(0, 8);
+  return Object.prototype.hasOwnProperty.call(LEGACY_TO_REAL_ADONG_CD, prefix8);
+}
+
+/**
  * 8자리 또는 구버전 행정동/법정동 코드를 10자리 표준 정규화 코드로 변환합니다.
  */
 export function resolveCanonicalDongCd(adongCd: string): string {
@@ -94,7 +110,73 @@ export function resolveCanonicalDongCd(adongCd: string): string {
   return clean;
 }
 
-async function fetchStoreDataInDongVerified(queryKey: string): Promise<DongStoreResult> {
+interface MarketDongSnapshotPayload {
+  stores: StoreInfo[];
+  totalCount: number;
+  stdrYm: string;
+  savedAt: string;
+}
+
+async function saveMarketDongSnapshot(
+  canonicalDongCd: string,
+  data: DongStoreResult
+): Promise<void> {
+  if (data.totalCount <= 0 || data.stores.length === 0) return;
+  const snapshotKey = `${MARKET_SNAPSHOT_KEY_PREFIX}:${canonicalDongCd}`;
+  const payload: MarketDongSnapshotPayload = {
+    stores: data.stores.slice(0, 100),
+    totalCount: data.totalCount,
+    stdrYm: data.stdrYm || "",
+    savedAt: new Date().toISOString(),
+  };
+
+  try {
+    await query(
+      `INSERT INTO public.system_settings (key, value, updated_at)
+       VALUES ($1, $2::jsonb, NOW())
+       ON CONFLICT (key) DO UPDATE SET
+         value = EXCLUDED.value,
+         updated_at = NOW()`,
+      [snapshotKey, JSON.stringify(payload)]
+    );
+  } catch (err) {
+    console.warn("[Market API] Failed to persist dong snapshot:", snapshotKey, err);
+  }
+}
+
+async function loadMarketDongSnapshot(canonicalDongCd: string): Promise<DongStoreResult | null> {
+  const snapshotKey = `${MARKET_SNAPSHOT_KEY_PREFIX}:${canonicalDongCd}`;
+  try {
+    const res = await query(
+      `SELECT value FROM public.system_settings WHERE key = $1 LIMIT 1`,
+      [snapshotKey]
+    );
+    const val = res.rows[0]?.value as Partial<MarketDongSnapshotPayload> | undefined;
+    if (
+      val &&
+      typeof val === "object" &&
+      Array.isArray(val.stores) &&
+      val.stores.length > 0 &&
+      typeof val.totalCount === "number" &&
+      val.totalCount > 0
+    ) {
+      return {
+        stores: val.stores,
+        totalCount: val.totalCount,
+        stdrYm: typeof val.stdrYm === "string" ? val.stdrYm : "",
+        fromSnapshot: true,
+      };
+    }
+  } catch (err) {
+    console.warn("[Market API] Failed to load dong snapshot:", snapshotKey, err);
+  }
+  return null;
+}
+
+async function fetchStoreDataInDongVerified(
+  queryKey: string,
+  canonicalDongCd: string
+): Promise<DongStoreResult> {
   if (!SERVICE_KEY) {
     throw new Error("Missing DATA_PORTAL_SERVICE_KEY");
   }
@@ -165,7 +247,15 @@ async function fetchStoreDataInDongVerified(queryKey: string): Promise<DongStore
         lon: parseFloat(item.lon || "0"),
         lat: parseFloat(item.lat || "0"),
       }));
-      return { stores, totalCount: totalCount || stores.length, stdrYm };
+      const result: DongStoreResult = {
+        stores,
+        totalCount: totalCount || stores.length,
+        stdrYm,
+      };
+      if (result.totalCount > 0 && result.stores.length > 0) {
+        await saveMarketDongSnapshot(canonicalDongCd, result);
+      }
+      return result;
     }
 
     return { stores: [], totalCount: 0, stdrYm };
@@ -176,25 +266,33 @@ async function fetchStoreDataInDongVerified(queryKey: string): Promise<DongStore
 
 /**
  * 1. 특정 행정동 코드를 기반으로 해당 동에 위치한 상가/상권 목록 및 전체 점포 수를 실시간 조회합니다.
- *    (가짜/폴백 데이터 전면 금지 원칙에 따라 오류 시 빈 배열을 반환하며, 오류 응답은 24시간 캐시에 저장하지 않습니다.)
+ *    - 미등록 임의 행정동 코드는 외부 SEMAS API 호출 전 즉시 차단합니다.
+ *    - 정상 응답은 `system_settings` (`market_dong_v1:${dongCd}`)에 영구 스냅샷으로 보존하며,
+ *      외부 API 일시 장애 시 마지막 정상 실데이터 스냅샷만 반환합니다 (가짜/폴백 데이터 전면 금지).
+ *    - 실시간 API와 저장 스냅샷이 모두 불가한 경우에만 `apiError: true`를 반환합니다.
  */
 export async function getStoreDataInDong(adongCd: string): Promise<DongStoreResult> {
-  const cleanDongCd = adongCd.trim();
-  if (!cleanDongCd || cleanDongCd.length < 8) {
+  const cleanDongCd = (adongCd || "").trim();
+  if (!isSupportedMarketDongCd(cleanDongCd)) {
     return { stores: [], totalCount: 0 };
   }
 
   const queryKey = resolveRealAdongCd(cleanDongCd);
+  const canonicalDongCd = `${queryKey}00`;
 
   try {
     const cachedFn = unstable_cache(
-      () => fetchStoreDataInDongVerified(queryKey),
+      () => fetchStoreDataInDongVerified(queryKey, canonicalDongCd),
       ["maumdata-market-dong:v1", queryKey],
       { revalidate: MARKET_REVALIDATE_SEC }
     );
     return await cachedFn();
   } catch (err) {
-    console.error("[Market API] Failed to fetch store list in dong (not cached):", err);
+    console.error("[Market API] Failed to fetch store list in dong (checking saved snapshot):", err);
+    const savedSnapshot = await loadMarketDongSnapshot(canonicalDongCd);
+    if (savedSnapshot) {
+      return savedSnapshot;
+    }
     return { stores: [], totalCount: 0, apiError: true };
   }
 }

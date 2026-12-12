@@ -104,9 +104,22 @@ export const FEATURED_RIVALRIES: readonly FeaturedRivalryItem[] = [
   },
 ] as const;
 
+export function isFeaturedRivalry(bNoA: string, bNoB: string): boolean {
+  return FEATURED_RIVALRIES.some(
+    (rv) =>
+      (rv.bNoA === bNoA && rv.bNoB === bNoB) ||
+      (rv.bNoA === bNoB && rv.bNoB === bNoA)
+  );
+}
+
 export function parseComparePairSlug(rawPair: string): { bNoA: string; bNoB: string } | null {
   if (!rawPair) return null;
-  const decoded = decodeURIComponent(rawPair).trim();
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(rawPair).trim();
+  } catch {
+    return null;
+  }
   const match = decoded.match(/^(\d{10})-vs-(\d{10})$/i);
   if (!match) return null;
   if (match[1] === match[2]) return null;

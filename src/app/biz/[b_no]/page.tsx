@@ -19,9 +19,9 @@ import {
 import { 
   getUnifiedBusinessData,
 } from "./utils/dataLoader";
-import { getPeerCompetitorsForBiz, query } from "@/lib/db";
+import { getPeerCompetitorsForBiz } from "@/lib/db";
 import { getBusinessDartProfile } from "@/lib/dartGoldmine";
-import { FEATURED_RIVALRIES } from "@/lib/compareConfig";
+import { FEATURED_RIVALRIES, isFeaturedRivalry } from "@/lib/compareConfig";
 
 // 분리한 서브 컴포넌트 임포트
 import { 
@@ -34,10 +34,11 @@ import {
   DartKeyDisclosuresSection, 
   TimelineSection,
   RecommendedSection,
+  B2BDueDiligenceSection,
   PublicRecordsAndSummarySection,
   getCachedBidsByCompany,
   getCachedPatentsByCompany,
-  type PublicContractRecord,
+  getCachedPublicContracts,
 } from "./components/DetailSections";
 import { 
   SalarySection, 
@@ -51,7 +52,6 @@ import EmploymentHealthSection from "./components/EmploymentHealthSection";
 import BizStickyNav from "./components/BizStickyNav";
 import QuickContractModal from "./components/QuickContractModal";
 import BizQuickActions from "./components/BizQuickActions";
-import B2BDueDiligenceCard from "./components/B2BDueDiligenceCard";
 import StockValuationCard from "./components/StockValuationCard";
 import DartGoldmineSection from "./components/DartGoldmineSection";
 import NearbyDiningMapSection from "@/components/NearbyDiningMapSection";
@@ -65,6 +65,11 @@ import {
   resolveMarketBoard,
   estimateAnnualSalaryManwon,
 } from "@/lib/directoryConfig";
+import {
+  NPS_ANNUAL_CAP_MANWON,
+  NPS_CONTRIBUTION_RATE_PCT,
+  NPS_SHORT_CAP_LABEL,
+} from "@/lib/npsConstants";
 
 export const revalidate = 604800;
 export const dynamicParams = true;
@@ -74,48 +79,6 @@ export async function generateStaticParams() {
 }
 
 const getCachedDartProfile = cache((bNo: string) => getBusinessDartProfile(bNo));
-
-const getCachedPublicContracts = cache(
-  async (bNo: string): Promise<PublicContractRecord[]> => {
-    try {
-      const clean = String(bNo || "").replace(/[^0-9]/g, "");
-      if (clean.length !== 10) return [];
-      const res = await query(
-        `SELECT
-           unty_cntrct_no, bsns_div_nm, cntrct_nm, cntrct_cncls_date,
-           tot_cntrct_amt, thtm_cntrct_amt, cntrct_instt_nm, dminstt_nm,
-           cntrct_prd, cntrct_mthd_nm, detail_url
-         FROM public.business_contracts
-         WHERE b_no = $1
-         ORDER BY cntrct_cncls_date DESC NULLS LAST, tot_cntrct_amt DESC NULLS LAST
-         LIMIT 15`,
-        [clean]
-      );
-      return res.rows.map((r: any) => ({
-        untyCntrctNo: String(r.unty_cntrct_no || ""),
-        bsnsDivNm: r.bsns_div_nm ? String(r.bsns_div_nm).trim() : null,
-        cntrctNm: String(r.cntrct_nm || "").trim() || "-",
-        cntrctCnclsDate: r.cntrct_cncls_date ? String(r.cntrct_cncls_date).trim() : null,
-        totCntrctAmt:
-          r.tot_cntrct_amt != null && Number.isFinite(Number(r.tot_cntrct_amt))
-            ? Number(r.tot_cntrct_amt)
-            : null,
-        thtmCntrctAmt:
-          r.thtm_cntrct_amt != null && Number.isFinite(Number(r.thtm_cntrct_amt))
-            ? Number(r.thtm_cntrct_amt)
-            : null,
-        cntrctInsttNm: r.cntrct_instt_nm ? String(r.cntrct_instt_nm).trim() : null,
-        dminsttNm: r.dminstt_nm ? String(r.dminstt_nm).trim() : null,
-        cntrctPrd: r.cntrct_prd ? String(r.cntrct_prd).trim() : null,
-        cntrctMthdNm: r.cntrct_mthd_nm ? String(r.cntrct_mthd_nm).trim() : null,
-        detailUrl: r.detail_url ? String(r.detail_url).trim() : null,
-      }));
-    } catch (err) {
-      console.warn("[getCachedPublicContracts] Query skipped:", err);
-      return [];
-    }
-  }
-);
 
 const FTC_GOODS_TYPE_MAP: Record<string, string> = {
   "01": "종합몰",
@@ -259,6 +222,28 @@ function formatTenureLabel(raw?: string | null): string | null {
   return t;
 }
 
+function maskRepresentativeEmail(raw?: string | null): string | null {
+  if (!raw) return null;
+  const tokens = raw
+    .split(/[,;\s]+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+  if (tokens.length === 0) return null;
+  const masked = tokens
+    .map((token) => {
+      const atIdx = token.indexOf("@");
+      if (atIdx <= 0 || atIdx === token.length - 1) return null;
+      const local = token.slice(0, atIdx);
+      const domain = token.slice(atIdx + 1);
+      if (!domain.includes(".")) return null;
+      const visiblePrefix =
+        local.length <= 1 ? "" : local.length === 2 ? local.slice(0, 1) : local.slice(0, 2);
+      return `${visiblePrefix}***@${domain}`;
+    })
+    .filter((v): v is string => Boolean(v));
+  return masked.length > 0 ? masked.join(", ") : null;
+}
+
 function buildCanonicalCompareHref(bNoA: string, bNoB: string): string {
   const matched = FEATURED_RIVALRIES.find(
     (rv) =>
@@ -270,6 +255,147 @@ function buildCanonicalCompareHref(bNoA: string, bNoB: string): string {
   }
   const sorted = [bNoA, bNoB].sort();
   return `/compare/${sorted[0]}-vs-${sorted[1]}`;
+}
+
+async function PeerCompetitorsSection({
+  cleanBNo,
+  companyName,
+  regionSlug,
+  industrySlug,
+  employees,
+  revenue,
+}: {
+  cleanBNo: string;
+  companyName: string;
+  regionSlug: string;
+  industrySlug: string;
+  employees: number | null;
+  revenue: number | null;
+}) {
+  const peerCompetitors = await getPeerCompetitorsForBiz({
+    bNo: cleanBNo,
+    regionSlug,
+    industrySlug,
+    employees,
+    revenue,
+    limit: 4,
+  });
+
+  if (peerCompetitors.length === 0) return null;
+
+  return (
+    <section
+      aria-label="동일 지역·업종 주요 기업과 1:1 비교"
+      className="card md-cv-section"
+      style={{
+        marginTop: "24px",
+        padding: "24px",
+        border: "1px solid var(--color-border)",
+        backgroundColor: "var(--bg-color-card)",
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "8px",
+          marginBottom: "14px",
+        }}
+      >
+        <div>
+          <h2 style={{ fontSize: "1.08rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
+            ⚖️ 동일 지역·업종 주요 기업과 1:1 비교
+          </h2>
+          <p style={{ fontSize: "0.82rem", color: "var(--color-text-desc)", margin: "4px 0 0 0" }}>
+            규모가 유사한 동종 계속사업자와의 연봉·임직원·결산 매출 맞대결 리포트
+          </p>
+        </div>
+        <Link
+          href={`/compare?a=${cleanBNo}&nameA=${encodeURIComponent(companyName)}`}
+          prefetch={false}
+          rel="nofollow"
+          style={{
+            fontSize: "0.8rem",
+            fontWeight: 700,
+            color: "var(--color-primary)",
+            textDecoration: "none",
+          }}
+        >
+          직접 비교 대상 고르기 ➔
+        </Link>
+      </div>
+
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))",
+          gap: "12px",
+        }}
+      >
+        {peerCompetitors.map((peer) => {
+          const compareHref = buildCanonicalCompareHref(cleanBNo, peer.b_no);
+          const isFeaturedMatch = isFeaturedRivalry(cleanBNo, peer.b_no);
+          return (
+            <Link
+              key={peer.b_no}
+              href={compareHref}
+              prefetch={false}
+              rel={isFeaturedMatch ? undefined : "nofollow"}
+              className="related-card"
+              style={{
+                textDecoration: "none",
+                display: "flex",
+                flexDirection: "column",
+                gap: "8px",
+                padding: "16px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+                <span className="md-pill-primary">1:1 VS 비교</span>
+                <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-primary)" }}>
+                  비교 보기 ➔
+                </span>
+              </div>
+
+              <div
+                style={{
+                  fontWeight: 800,
+                  fontSize: "0.98rem",
+                  color: "var(--color-text-main)",
+                  lineHeight: 1.35,
+                  wordBreak: "keep-all",
+                }}
+              >
+                {companyName} <span style={{ color: "var(--color-text-desc)", fontWeight: 700 }}>vs</span>{" "}
+                {peer.company_name}
+              </div>
+
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "2px" }}>
+                {peer.nps_sbscrb_nmps && peer.nps_sbscrb_nmps > 0 && (
+                  <span className="md-meta-chip">
+                    임직원 {peer.nps_sbscrb_nmps.toLocaleString("ko-KR")}명
+                  </span>
+                )}
+                {peer.nps_est_avg_salary && peer.nps_est_avg_salary > 0 && (
+                  <span className="md-meta-chip">
+                    추정연봉{" "}
+                    {peer.nps_est_avg_salary >= NPS_ANNUAL_CAP_MANWON
+                      ? `${NPS_ANNUAL_CAP_MANWON.toLocaleString("ko-KR")}만원+`
+                      : `${peer.nps_est_avg_salary.toLocaleString("ko-KR")}만원`}
+                  </span>
+                )}
+                {peer.latest_revenue && peer.latest_revenue > 0 && (
+                  <span className="md-meta-chip">매출 {formatMoney(peer.latest_revenue)}</span>
+                )}
+              </div>
+            </Link>
+          );
+        })}
+      </div>
+    </section>
+  );
 }
 
 // 1. 동적 SEO 메타데이터 생성
@@ -309,11 +435,13 @@ export async function generateMetadata({ params }: { params: any }): Promise<Met
         siteName: "마음데이타",
         locale: "ko_KR",
         type: "website",
+        images: [{ url: "/og-image.png", width: 1200, height: 630, alt: title }],
       },
       twitter: {
         card: "summary_large_image",
         title,
         description,
+        images: ["/og-image.png"],
       },
     };
   }
@@ -342,11 +470,13 @@ export async function generateMetadata({ params }: { params: any }): Promise<Met
         siteName: "마음데이타",
         locale: "ko_KR",
         type: "website",
+        images: [{ url: "/og-image.png", width: 1200, height: 630, alt: title }],
       },
       twitter: {
         card: "summary_large_image",
         title,
         description,
+        images: ["/og-image.png"],
       },
     };
   }
@@ -459,9 +589,24 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
   const renderSourceBadge = () => {
     if (!business) return null;
     const sources = {
-      public: { text: "금융위원회 공시 정보", color: "#3182f6", bg: "rgba(49, 130, 246, 0.1)" },
-      local: { text: "마음데이타 파트너 정보", color: "#2dca73", bg: "rgba(45, 202, 115, 0.1)" },
-      estimated: { text: "추정 데이터 분석치", color: "#8b95a1", bg: "var(--bg-color-main)" }
+      public: {
+        text: "금융위원회 공시 정보",
+        color: "var(--color-info-text)",
+        bg: "var(--color-info-bg)",
+        border: "var(--color-info-border)",
+      },
+      local: {
+        text: "마음데이타 파트너 정보",
+        color: "var(--color-success-text)",
+        bg: "var(--color-success-bg)",
+        border: "var(--color-success-border)",
+      },
+      estimated: {
+        text: "추정 데이터 분석치",
+        color: "var(--color-text-sub)",
+        bg: "var(--bg-color-main)",
+        border: "var(--color-border)",
+      },
     };
     const badge = sources[business.dataSource];
     return (
@@ -472,7 +617,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
         borderRadius: "6px",
         fontSize: "0.75rem",
         fontWeight: 700,
-        border: `1px solid ${badge.color}22`
+        border: `1px solid ${badge.border}`
       }}>
         {badge.text}
       </span>
@@ -486,6 +631,9 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
 
   const latestFinance = business?.history && business.history.length > 0
     ? business.history[business.history.length - 1]
+    : null;
+  const latestPositiveFinance = business?.history && business.history.length > 0
+    ? [...business.history].reverse().find((h) => Number(h.revenue || 0) > 0) ?? latestFinance
     : null;
   const latestEmployees =
     business?.npsSbscrbNmps && business.npsSbscrbNmps > 0
@@ -539,41 +687,14 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
     ? formatDotDate(business?.taxTypeChangeDt || apiStatus?.tax_type_change_dt)
     : null;
 
-  // 동일 지역·업종 경쟁 기업 1:1 비교 후보군 (신규 복합 부분 인덱스 전용 스캔)
+  // 동일 지역·업종 경쟁 기업 / 입찰 / 특허 / 공공계약은 하위 Suspense 섹션으로 이관하여 Hero TTFB 워터폴 제거
   const regionSlug = business ? resolveRegionHubSlug(business.b_adr) : null;
   const industrySlug = business
     ? resolveIndustryHubSlug(business.b_sector, business.main_biz, business.b_nm)
     : null;
   const isActiveBiz = (apiStatus?.b_stt_cd || business?.bSttCd || "01") === "01";
-  const [peerCompetitors, cachedBids, cachedPatents, dartProfile, publicContracts] = await Promise.all([
-    !isInvalid && !isNew && business && isActiveBiz && regionSlug && industrySlug
-      ? getPeerCompetitorsForBiz({
-          bNo: cleanBNo,
-          regionSlug,
-          industrySlug,
-          employees: latestEmployees > 0 ? latestEmployees : null,
-          revenue: latestFinance && latestFinance.revenue > 0 ? latestFinance.revenue : null,
-          limit: 4,
-        })
-      : Promise.resolve([]),
-    !isInvalid && !isNew && business
-      ? getCachedBidsByCompany(business.b_nm || "", cleanBNo)
-      : Promise.resolve([]),
-    !isInvalid && !isNew && business
-      ? getCachedPatentsByCompany(business.b_nm || "", business.p_nm || "", cleanBNo)
-      : Promise.resolve([]),
-    !isInvalid && !isNew && business
-      ? getCachedDartProfile(cleanBNo)
-      : Promise.resolve(null),
-    !isInvalid && !isNew && business
-      ? getCachedPublicContracts(cleanBNo)
-      : Promise.resolve([]),
-  ]);
-
-  const effectiveTotalPatentCount = Math.max(
-    Number(business?.totalPatentCount || 0),
-    cachedPatents.length
-  );
+  const dartProfile =
+    !isInvalid && !isNew && business ? await getCachedDartProfile(cleanBNo) : null;
 
   const rawStockCodeCandidate =
     business?.stockCode ||
@@ -661,7 +782,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
       }
       if (npsSalaryInfo) {
         parts.push(
-          `당월 국민연금 고지금액(9% 요율) 역산 기준 추정 평균연봉은 ${npsSalaryInfo.label}입니다.`
+          `당월 국민연금 고지금액(${NPS_CONTRIBUTION_RATE_PCT}% 요율, ${NPS_SHORT_CAP_LABEL}) 역산 기준 추정 평균연봉은 ${npsSalaryInfo.label}입니다.`
         );
       }
       if (resolvedFscAvgSalaryLabel) {
@@ -812,8 +933,9 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                     </span>
                     {isNew ? (
                       <span style={{
-                        backgroundColor: "rgba(245, 158, 11, 0.1)",
-                        color: "rgb(245, 158, 11)",
+                        backgroundColor: "var(--color-warning-bg)",
+                        color: "var(--color-warning-text)",
+                        border: "1px solid var(--color-warning-border)",
                         padding: "4px 8px",
                         borderRadius: "6px",
                         fontSize: "0.75rem",
@@ -824,8 +946,8 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                       </span>
                     ) : (
                       <span style={{
-                        backgroundColor: "var(--color-primary-light)",
-                        color: "var(--color-primary)",
+                        backgroundColor: "var(--color-info-bg)",
+                        color: "var(--color-info-text)",
                         padding: "4px 8px",
                         borderRadius: "6px",
                         fontSize: "0.75rem",
@@ -838,15 +960,22 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                     {!isNew && heroMarketBoard && (
                       <span style={{
                         backgroundColor: heroMarketBoard === "KOSPI"
-                          ? "rgba(37, 99, 235, 0.1)"
+                          ? "var(--color-info-bg)"
                           : heroMarketBoard === "KOSDAQ"
-                            ? "rgba(16, 185, 129, 0.1)"
-                            : "rgba(107, 114, 128, 0.12)",
+                            ? "var(--color-success-bg)"
+                            : "var(--bg-color-main)",
                         color: heroMarketBoard === "KOSPI"
-                          ? "#2563eb"
+                          ? "var(--color-info-text)"
                           : heroMarketBoard === "KOSDAQ"
-                            ? "#059669"
+                            ? "var(--color-success-text)"
                             : "var(--color-text-sub)",
+                        border: `1px solid ${
+                          heroMarketBoard === "KOSPI"
+                            ? "var(--color-info-border)"
+                            : heroMarketBoard === "KOSDAQ"
+                              ? "var(--color-success-border)"
+                              : "var(--color-border)"
+                        }`,
                         padding: "4px 8px",
                         borderRadius: "6px",
                         fontSize: "0.75rem",
@@ -892,11 +1021,18 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                   alignItems: "center",
                   gap: "8px",
                   backgroundColor: isNew 
-                    ? "rgba(245, 158, 11, 0.1)" 
-                    : (apiStatus?.b_stt_cd === "01" ? "rgba(45, 202, 115, 0.1)" : "rgba(240, 68, 56, 0.1)"),
+                    ? "var(--color-warning-bg)" 
+                    : (apiStatus?.b_stt_cd === "01" ? "var(--color-success-bg)" : "var(--color-danger-bg)"),
                   color: isNew 
-                    ? "rgb(245, 158, 11)" 
-                    : (apiStatus?.b_stt_cd === "01" ? "var(--color-success)" : "var(--color-danger)"),
+                    ? "var(--color-warning-text)" 
+                    : (apiStatus?.b_stt_cd === "01" ? "var(--color-success-text)" : "var(--color-danger-text)"),
+                  border: `1px solid ${
+                    isNew
+                      ? "var(--color-warning-border)"
+                      : apiStatus?.b_stt_cd === "01"
+                        ? "var(--color-success-border)"
+                        : "var(--color-danger-border)"
+                  }`,
                   padding: "10px 18px",
                   borderRadius: "30px",
                   fontWeight: 700,
@@ -907,8 +1043,8 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                     height: "8px",
                     borderRadius: "50%",
                     backgroundColor: isNew 
-                      ? "rgb(245, 158, 11)" 
-                      : (apiStatus?.b_stt_cd === "01" ? "var(--color-success)" : "var(--color-danger)"),
+                      ? "var(--color-warning-text)" 
+                      : (apiStatus?.b_stt_cd === "01" ? "var(--color-success-text)" : "var(--color-danger-text)"),
                     display: "inline-block"
                   }}></span>
                   <span>{isNew ? "불러오는 중..." : (apiStatus?.b_stt || "계속사업자")}</span>
@@ -1021,14 +1157,14 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
             {/* 기본 정보 그리드 */}
             <div style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(350px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))",
               gap: "24px"
             }}>
               
               <div className="card" style={{ padding: "28px" }}>
-                <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "20px" }}>
+                <h2 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "20px" }}>
                   실시간 기업 납세 상태 지표
-                </h3>
+                </h2>
                 <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
                     <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>현재 사업자 상태</span>
@@ -1076,9 +1212,9 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
               </div>
 
               <div className="card" style={{ padding: "28px" }}>
-                <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "20px" }}>
+                <h2 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "20px" }}>
                   기업 종합 법적/기본 개요
-                </h3>
+                </h2>
                 <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
                     <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>상호명</span>
@@ -1188,9 +1324,9 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
 
               {/* 연계 기관 상세 정보 카드 */}
               <div className="card" style={{ padding: "28px" }}>
-                <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "20px" }}>
+                <h2 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "20px" }}>
                   연계 기관 상세 정보 및 실시간 연동 지표
-                </h3>
+                </h2>
                 <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
                     <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>결산월</span>
@@ -1238,13 +1374,13 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                       </span>
                       {!isNew && business?.npsLinked && latestEmployees > 0 && (
                         <span style={{
-                          backgroundColor: "rgba(45, 202, 115, 0.1)",
-                          color: "var(--color-success)",
+                          backgroundColor: "var(--color-success-bg)",
+                          color: "var(--color-success-text)",
                           padding: "2px 6px",
                           borderRadius: "4px",
                           fontSize: "0.7rem",
                           fontWeight: 700,
-                          border: "1px solid rgba(45, 202, 115, 0.2)",
+                          border: "1px solid var(--color-success-border)",
                           whiteSpace: "nowrap"
                         }}>
                           국민연금 연동
@@ -1277,13 +1413,13 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                     <>
                       <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
                         <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>당월 국민연금 신규 취득</span>
-                        <span style={{ fontWeight: 700, color: "var(--color-success)" }}>
+                        <span style={{ fontWeight: 700, color: "var(--color-success-text)" }}>
                           +{business.newAcqsNmps?.toLocaleString() || 0}명
                         </span>
                       </div>
                       <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
                         <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>당월 국민연금 상실</span>
-                        <span style={{ fontWeight: 700, color: "var(--color-danger)" }}>
+                        <span style={{ fontWeight: 700, color: "var(--color-danger-text)" }}>
                           -{business.lossSbscrbNmps?.toLocaleString() || 0}명
                         </span>
                       </div>
@@ -1303,9 +1439,9 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
               {/* 통신판매업자 신고 정보 또는 기업 평가 및 신용 지표 */}
               {!isNew && business?.mailOrderNo ? (
                 <div className="card" style={{ padding: "28px" }}>
-                  <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "20px" }}>
+                  <h2 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "20px" }}>
                     🛍️ 통신판매업 신고 상세 정보
-                  </h3>
+                  </h2>
                   <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
                       <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>통신판매번호</span>
@@ -1331,11 +1467,11 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                         {decodedSellType || "-"}
                       </span>
                     </div>
-                    {business.repEmail && (
+                    {maskRepresentativeEmail(business.repEmail) && (
                       <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
                         <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>대표 이메일</span>
                         <span style={{ fontWeight: 700, color: "var(--color-text-main)", wordBreak: "break-all" }}>
-                          {business.repEmail}
+                          {maskRepresentativeEmail(business.repEmail)}
                         </span>
                       </div>
                     )}
@@ -1367,9 +1503,9 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                 </div>
               ) : (
                 <div className="card" style={{ padding: "28px" }}>
-                  <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "20px" }}>
+                  <h2 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "20px" }}>
                     🛡️ 기업 신용 평가 및 시장 지표
-                  </h3>
+                  </h2>
                   <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
                       <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>기업 신용등급</span>
@@ -1402,8 +1538,9 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                       <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>정합성 상태</span>
                       <span style={{
                         fontWeight: 700,
-                        color: isNew ? "rgb(245, 158, 11)" : "var(--color-success)",
-                        backgroundColor: isNew ? "rgba(245, 158, 11, 0.1)" : "rgba(45, 202, 115, 0.1)",
+                        color: isNew ? "var(--color-warning-text)" : "var(--color-success-text)",
+                        backgroundColor: isNew ? "var(--color-warning-bg)" : "var(--color-success-bg)",
+                        border: `1px solid ${isNew ? "var(--color-warning-border)" : "var(--color-success-border)"}`,
                         padding: "2px 6px",
                         borderRadius: "4px",
                         fontSize: "0.78rem"
@@ -1426,9 +1563,9 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                     <span style={{ fontSize: "1.2rem" }}>🏛️</span>
-                    <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
+                    <h2 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
                       거버넌스 · 신용 · 공시 요약
-                    </h3>
+                    </h2>
                   </div>
                   <span style={{
                     fontSize: "0.75rem",
@@ -1461,9 +1598,9 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                         fontSize: "1.02rem",
                         fontWeight: 800,
                         color: resolvedAuditOpinion.includes("부적정") || resolvedAuditOpinion.includes("한정") || resolvedAuditOpinion.includes("거절")
-                          ? "var(--color-danger)"
+                          ? "var(--color-danger-text)"
                           : resolvedAuditOpinion.includes("적정")
-                            ? "var(--color-success)"
+                            ? "var(--color-success-text)"
                             : "var(--color-text-main)",
                       }}>
                         {resolvedAuditOpinion}
@@ -1538,37 +1675,39 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
               </section>
             )}
 
-            {/* B2B 거래처 실사 (Due Diligence) 실데이터 체크리스트 */}
+            {/* B2B 거래처 실사 (Due Diligence) 실데이터 체크리스트 (Suspense 비블로킹 스트리밍) */}
             {!isInvalid && !isNew && business && (
-              <B2BDueDiligenceCard
-                companyName={business.b_nm || formattedBNo}
-                bStt={apiStatus?.b_stt || business.bStt}
-                bSttCd={apiStatus?.b_stt_cd || business.bSttCd}
-                ntsCloseDate={
-                  business.ntsCloseDate ||
-                  apiStatus?.end_dt ||
-                  (isClosedBusiness ? business.closeDate : null)
-                }
-                taxType={apiStatus?.tax_type || business.taxType}
-                rbfTaxType={resolvedRbfTaxType}
-                taxTypeChangeDt={business.taxTypeChangeDt || apiStatus?.tax_type_change_dt}
-                auditOpinion={resolvedAuditOpinion}
-                auditorName={resolvedAuditorName}
-                dataSource={business.dataSource}
-                latestFinance={latestFinance}
-                npsLinked={business.npsLinked}
-                npsSbscrbNmps={business.npsSbscrbNmps}
-                newAcqsNmps={business.newAcqsNmps}
-                lossSbscrbNmps={business.lossSbscrbNmps}
-                npsChrgAmt={business.npsChrgAmt}
-                fscAvgSalaryLabel={resolvedFscAvgSalaryLabel}
-                fscEmployees={resolvedFscEmployees}
-                bidsCount={cachedBids.length}
-                publicContractsCount={publicContracts.length}
-                patentsCount={effectiveTotalPatentCount}
-                totalPatentCount={effectiveTotalPatentCount}
-                marketCap={business.marketCap}
-              />
+              <Suspense fallback={<SectionSkeleton />}>
+                <B2BDueDiligenceSection
+                  bNo={cleanBNo}
+                  companyNm={business.b_nm || ""}
+                  pNm={business.p_nm || ""}
+                  companyName={business.b_nm || formattedBNo}
+                  bStt={apiStatus?.b_stt || business.bStt}
+                  bSttCd={apiStatus?.b_stt_cd || business.bSttCd}
+                  ntsCloseDate={
+                    business.ntsCloseDate ||
+                    apiStatus?.end_dt ||
+                    (isClosedBusiness ? business.closeDate : null)
+                  }
+                  taxType={apiStatus?.tax_type || business.taxType}
+                  rbfTaxType={resolvedRbfTaxType}
+                  taxTypeChangeDt={business.taxTypeChangeDt || apiStatus?.tax_type_change_dt}
+                  auditOpinion={resolvedAuditOpinion}
+                  auditorName={resolvedAuditorName}
+                  dataSource={business.dataSource}
+                  latestFinance={latestFinance}
+                  npsLinked={business.npsLinked}
+                  npsSbscrbNmps={business.npsSbscrbNmps}
+                  newAcqsNmps={business.newAcqsNmps}
+                  lossSbscrbNmps={business.lossSbscrbNmps}
+                  npsChrgAmt={business.npsChrgAmt}
+                  fscAvgSalaryLabel={resolvedFscAvgSalaryLabel}
+                  fscEmployees={resolvedFscEmployees}
+                  totalPatentCount={business.totalPatentCount}
+                  marketCap={business.marketCap}
+                />
+              </Suspense>
             )}
 
             <AdBanner />
@@ -1577,9 +1716,9 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
             <div className="card" style={{ padding: "28px" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px" }}>
                 <span style={{ fontSize: "1.2rem" }}>📍</span>
-                <h4 style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--color-text-main)" }}>
+                <h2 style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
                   사업장 소재지 주소
-                </h4>
+                </h2>
               </div>
               <p style={{
                 fontSize: "1.1rem",
@@ -1622,6 +1761,18 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                       employees={latestEmployees}
                       latestFinanceYear={latestFinance?.year ?? null}
                       hasFinanceData={hasFinanceData}
+                      preloaded={{
+                        bNm: business.b_nm,
+                        bSector: business.b_sector,
+                        mainBiz: business.main_biz,
+                        industryHubSlug: industrySlug,
+                        npsSbscrbNmps: business.npsSbscrbNmps ?? null,
+                        latestRevenue: latestPositiveFinance?.revenue ?? null,
+                        latestOpIncome: latestPositiveFinance?.operatingIncome ?? null,
+                        latestAssets: latestPositiveFinance?.totalAssets ?? null,
+                        latestLiabilities: latestPositiveFinance?.totalLiabilities ?? null,
+                        latestEquity: latestPositiveFinance?.totalEquity ?? null,
+                      }}
                     />
                   </Suspense>
                 )}
@@ -1648,28 +1799,28 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                 {dartCodeToUse && (
                   <>
                     <div id="dart-disclosures-section" style={{ marginTop: "24px", marginBottom: "12px", scrollMarginTop: "136px" }}>
-                      <h4 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
+                      <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
                         🏛️ 금융감독원 DART 실시간 공시 내역
                         {relatedDartBizName && (
                           <span style={{ fontSize: "0.85rem", fontWeight: 500, color: "var(--color-text-desc)", marginLeft: "8px" }}>
                             - 관련사업자 ({relatedDartBizName}) 기준
                           </span>
                         )}
-                      </h4>
+                      </h2>
                       <Suspense fallback={<TableSkeleton />}>
                         <DartDisclosuresSection dartCode={dartCodeToUse} />
                       </Suspense>
                     </div>
 
                     <div style={{ marginTop: "16px", marginBottom: "12px" }}>
-                      <h4 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
+                      <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
                         📊 금융감독원 DART 분기별 실적/정기 보고서
                         {relatedDartBizName && (
                           <span style={{ fontSize: "0.85rem", fontWeight: 500, color: "var(--color-text-desc)", marginLeft: "8px" }}>
                             - 관련사업자 ({relatedDartBizName}) 기준
                           </span>
                         )}
-                      </h4>
+                      </h2>
                       <Suspense fallback={<TableSkeleton />}>
                         <DartKeyDisclosuresSection dartCode={dartCodeToUse} />
                       </Suspense>
@@ -1688,7 +1839,6 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                       hasFinanceData={hasFinanceData}
                       hasDartData={hasDartData}
                       totalPatentCount={business.totalPatentCount}
-                      publicContracts={publicContracts}
                     />
                   </Suspense>
                 )}
@@ -1724,140 +1874,18 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                   </Suspense>
                 )}
 
-                {/* 동일 지역·업종 주요 기업 1:1 비교 바로가기 */}
-                {business && peerCompetitors.length > 0 && (
-                  <section
-                    aria-label="동일 지역·업종 주요 기업과 1:1 비교"
-                    className="card"
-                    style={{
-                      marginTop: "24px",
-                      padding: "24px",
-                      border: "1px solid var(--color-border)",
-                      backgroundColor: "var(--bg-color-card)",
-                    }}
-                  >
-                    <div style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      flexWrap: "wrap",
-                      gap: "8px",
-                      marginBottom: "14px",
-                    }}>
-                      <div>
-                        <h3 style={{ fontSize: "1.08rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
-                          ⚖️ 동일 지역·업종 주요 기업과 1:1 비교
-                        </h3>
-                        <p style={{ fontSize: "0.82rem", color: "var(--color-text-desc)", margin: "4px 0 0 0" }}>
-                          규모가 유사한 동종 계속사업자와의 연봉·임직원·결산 매출 맞대결 리포트
-                        </p>
-                      </div>
-                      <Link
-                        href={`/compare?a=${cleanBNo}&nameA=${encodeURIComponent(business.b_nm || "")}`}
-                        prefetch={false}
-                        rel="nofollow"
-                        style={{
-                          fontSize: "0.8rem",
-                          fontWeight: 700,
-                          color: "var(--color-primary)",
-                          textDecoration: "none",
-                        }}
-                      >
-                        직접 비교 대상 고르기 ➔
-                      </Link>
-                    </div>
-
-                    <div style={{
-                      display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-                      gap: "12px",
-                    }}>
-                      {peerCompetitors.map((peer) => {
-                        const compareHref = buildCanonicalCompareHref(cleanBNo, peer.b_no);
-                        return (
-                          <Link
-                            key={peer.b_no}
-                            href={compareHref}
-                            prefetch={false}
-                            className="related-card"
-                            style={{
-                              textDecoration: "none",
-                              display: "flex",
-                              flexDirection: "column",
-                              gap: "8px",
-                              padding: "16px",
-                            }}
-                          >
-                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
-                              <span style={{
-                                fontSize: "0.72rem",
-                                fontWeight: 800,
-                                color: "var(--color-primary)",
-                                backgroundColor: "var(--color-primary-light)",
-                                padding: "2px 8px",
-                                borderRadius: "999px",
-                                whiteSpace: "nowrap",
-                              }}>
-                                1:1 VS 비교
-                              </span>
-                              <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-primary)" }}>
-                                비교 보기 ➔
-                              </span>
-                            </div>
-
-                            <div style={{ fontWeight: 800, fontSize: "0.98rem", color: "var(--color-text-main)", lineHeight: 1.35, wordBreak: "keep-all" }}>
-                              {business.b_nm} <span style={{ color: "var(--color-text-desc)", fontWeight: 700 }}>vs</span> {peer.company_name}
-                            </div>
-
-                            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "2px" }}>
-                              {peer.nps_sbscrb_nmps && peer.nps_sbscrb_nmps > 0 && (
-                                <span style={{
-                                  fontSize: "0.74rem",
-                                  fontWeight: 600,
-                                  color: "var(--color-text-sub)",
-                                  backgroundColor: "var(--bg-color-main)",
-                                  border: "1px solid var(--color-border)",
-                                  padding: "3px 8px",
-                                  borderRadius: "6px",
-                                  whiteSpace: "nowrap",
-                                }}>
-                                  임직원 {peer.nps_sbscrb_nmps.toLocaleString("ko-KR")}명
-                                </span>
-                              )}
-                              {peer.nps_est_avg_salary && peer.nps_est_avg_salary > 0 && (
-                                <span style={{
-                                  fontSize: "0.74rem",
-                                  fontWeight: 600,
-                                  color: "var(--color-text-sub)",
-                                  backgroundColor: "var(--bg-color-main)",
-                                  border: "1px solid var(--color-border)",
-                                  padding: "3px 8px",
-                                  borderRadius: "6px",
-                                  whiteSpace: "nowrap",
-                                }}>
-                                  추정연봉 {peer.nps_est_avg_salary >= 7400 ? "7,400만원+" : `${peer.nps_est_avg_salary.toLocaleString("ko-KR")}만원`}
-                                </span>
-                              )}
-                              {peer.latest_revenue && peer.latest_revenue > 0 && (
-                                <span style={{
-                                  fontSize: "0.74rem",
-                                  fontWeight: 600,
-                                  color: "var(--color-text-sub)",
-                                  backgroundColor: "var(--bg-color-main)",
-                                  border: "1px solid var(--color-border)",
-                                  padding: "3px 8px",
-                                  borderRadius: "6px",
-                                  whiteSpace: "nowrap",
-                                }}>
-                                  매출 {formatMoney(peer.latest_revenue)}
-                                </span>
-                              )}
-                            </div>
-                          </Link>
-                        );
-                      })}
-                    </div>
-                  </section>
+                {/* 동일 지역·업종 주요 기업 1:1 비교 바로가기 (Suspense 비블로킹 스트리밍) */}
+                {business && isActiveBiz && regionSlug && industrySlug && (
+                  <Suspense fallback={<SectionSkeleton />}>
+                    <PeerCompetitorsSection
+                      cleanBNo={cleanBNo}
+                      companyName={business.b_nm || formattedBNo}
+                      regionSlug={regionSlug}
+                      industrySlug={industrySlug}
+                      employees={latestEmployees > 0 ? latestEmployees : null}
+                      revenue={latestFinance && latestFinance.revenue > 0 ? latestFinance.revenue : null}
+                    />
+                  </Suspense>
                 )}
 
                 {/* 실제 검증 데이터 기반 자주 묻는 질문 (FAQPage JSON-LD 1:1 일치) */}
@@ -1872,9 +1900,9 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                       backgroundColor: "var(--bg-color-card)",
                     }}
                   >
-                    <h3 style={{ fontSize: "1.08rem", fontWeight: 800, color: "var(--color-text-main)", margin: "0 0 14px 0" }}>
+                    <h2 style={{ fontSize: "1.08rem", fontWeight: 800, color: "var(--color-text-main)", margin: "0 0 14px 0" }}>
                       ❓ {validBizName} 자주 묻는 질문 (FAQ)
-                    </h3>
+                    </h2>
                     <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                       {publishedFaqs.map((faq) => (
                         <details
@@ -1914,12 +1942,12 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                 {/* 동일 대표자 관련 사업자 */}
                 {relatedBusinesses && relatedBusinesses.length > 0 && (
                   <div style={{ marginTop: "32px" }}>
-                    <h4 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
+                    <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
                       🔗 동일 대표자 관련 사업자
-                    </h4>
+                    </h2>
                     <div style={{
                       display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
                       gap: "16px"
                     }}>
                       {relatedBusinesses.map((rb: any) => (
@@ -1956,8 +1984,8 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                               </span>
                               {rb.dart_code && (
                                 <span style={{
-                                  backgroundColor: "rgba(49, 130, 246, 0.1)",
-                                  color: "#3182f6",
+                                  backgroundColor: "var(--color-info-bg)",
+                                  color: "var(--color-info-text)",
                                   padding: "2px 6px",
                                   borderRadius: "4px",
                                   fontWeight: 600
@@ -2002,9 +2030,9 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                           marginBottom: "12px",
                         }}
                       >
-                        <h3 style={{ fontSize: "1rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
+                        <h2 style={{ fontSize: "1rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
                           🏆 {business.b_nm} 소속 권역 · 동종 산업 순위 비교하기
-                        </h3>
+                        </h2>
                         <Link
                           href="/directory"
                           prefetch={false}
@@ -2080,9 +2108,9 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                             style={{
                               padding: "7px 13px",
                               borderRadius: "999px",
-                              border: "1px solid rgba(37, 99, 235, 0.3)",
-                              backgroundColor: "rgba(37, 99, 235, 0.08)",
-                              color: "#2563eb",
+                              border: "1px solid var(--color-info-border)",
+                              backgroundColor: "var(--color-info-bg)",
+                              color: "var(--color-info-text)",
                               fontSize: "0.82rem",
                               fontWeight: 700,
                               textDecoration: "none",
@@ -2098,9 +2126,9 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                             style={{
                               padding: "7px 13px",
                               borderRadius: "999px",
-                              border: "1px solid rgba(16, 185, 129, 0.3)",
-                              backgroundColor: "rgba(16, 185, 129, 0.08)",
-                              color: "#059669",
+                              border: "1px solid var(--color-success-border)",
+                              backgroundColor: "var(--color-success-bg)",
+                              color: "var(--color-success-text)",
                               fontSize: "0.82rem",
                               fontWeight: 700,
                               textDecoration: "none",
@@ -2165,7 +2193,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
 
                 {/* 연관 사업자 추천 */}
                 <div style={{ marginTop: "16px" }}>
-                  <h3 style={{
+                  <h2 style={{
                     fontSize: "0.95rem",
                     color: "var(--color-text-desc)",
                     fontWeight: 700,
@@ -2175,7 +2203,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                     paddingLeft: "4px"
                   }}>
                     주변 기업 및 추천 관련 사업자
-                  </h3>
+                  </h2>
                   <Suspense fallback={<RecommendedSkeleton />}>
                     <RecommendedSection
                       cleanBNo={cleanBNo}

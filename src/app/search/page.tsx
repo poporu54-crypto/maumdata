@@ -4,7 +4,7 @@ import Link from "next/link";
 import SearchForm from "@/components/SearchForm";
 import { searchCorpOutline, getCorpBasicOutline, CorpBasicOutline } from "@/lib/corpApi";
 import { searchBusinesses, getPopularQuickLinks } from "@/lib/db";
-import { isBotOrPrefetchRequest } from "@/app/biz/[b_no]/utils/dataLoader";
+import { isBotOrPrefetchRequest } from "@/lib/botRequestUtils";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +24,7 @@ function safeDecodeQuery(raw?: string): string {
 export async function generateMetadata({ searchParams }: SearchPageProps): Promise<Metadata> {
   const resolved = await searchParams;
   const rawQuery = resolved.q ?? resolved.query ?? "";
-  const decodedQuery = safeDecodeQuery(rawQuery).trim();
+  const decodedQuery = safeDecodeQuery(rawQuery).trim().slice(0, 80);
   return {
     title: decodedQuery
       ? `"${decodedQuery}" 기업 검색 결과`
@@ -107,9 +107,9 @@ async function NoSearchResultSection({ searchQuery }: { searchQuery: string }) {
       backgroundColor: "var(--bg-color-main)"
     }}>
       <div style={{ fontSize: "2.5rem", marginBottom: "16px" }}>🔍</div>
-      <h3 style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--color-text-main)", marginBottom: "8px" }}>
+      <h2 style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--color-text-main)", marginBottom: "8px" }}>
         &ldquo;{searchQuery}&rdquo; 검색 결과가 없습니다
-      </h3>
+      </h2>
       <p style={{ fontSize: "0.9rem", color: "var(--color-text-desc)", maxWidth: "400px", margin: "0 auto 24px auto" }}>
         사업자등록번호(10자리), 법인등록번호(13자리), 법인 상호명 또는 대표자명을 다시 한 번 정확히 확인해 주세요.<br />
         <span style={{ display: "inline-block", marginTop: "10px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(49, 130, 246, 0.06)", border: "1px solid rgba(49, 130, 246, 0.2)", fontSize: "0.82rem", color: "var(--color-text-sub)", lineHeight: 1.5 }}>
@@ -149,12 +149,13 @@ async function NoSearchResultSection({ searchQuery }: { searchQuery: string }) {
 
 // 실질적인 데이터 로드 및 중복 제거 처리를 담당하는 비동기 서브 컴포넌트
 async function SearchResultList({ searchQuery }: { searchQuery: string }) {
+  const safeQuery = searchQuery.trim().slice(0, 80);
   let results: UnifiedSearchResult[] = [];
 
-  if (searchQuery.length >= 2) {
-    const cleanDigits = searchQuery.replace(/[^0-9]/g, "");
-    const isNumericSearch = /^[0-9-\s]+$/.test(searchQuery) && (cleanDigits.length === 10 || cleanDigits.length === 13);
-    const effectiveDbQuery = isNumericSearch ? cleanDigits : searchQuery;
+  if (safeQuery.length >= 2) {
+    const cleanDigits = safeQuery.replace(/[^0-9]/g, "");
+    const isNumericSearch = /^[0-9-\s]+$/.test(safeQuery) && (cleanDigits.length === 10 || cleanDigits.length === 13);
+    const effectiveDbQuery = isNumericSearch ? cleanDigits : safeQuery;
 
     let localMatches: UnifiedSearchResult[] = [];
     try {
@@ -184,8 +185,7 @@ async function SearchResultList({ searchQuery }: { searchQuery: string }) {
             publicMatches = [outlineByCrno];
           }
         } else if (!isNumericSearch) {
-          console.log(`[Search API] Querying public API for "${searchQuery}"...`);
-          publicMatches = await searchCorpOutline(searchQuery);
+          publicMatches = await searchCorpOutline(safeQuery);
         }
       } catch (err) {
         console.error("Failed to fetch public api for search:", err);
@@ -244,9 +244,9 @@ async function SearchResultList({ searchQuery }: { searchQuery: string }) {
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "8px", flexWrap: "wrap", gap: "8px" }}>
               <div>
-                <h3 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
+                <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
                   {item.b_nm}
-                </h3>
+                </h2>
                 <span style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", fontWeight: 500 }}>
                   대표자: {item.p_nm} | 사업자번호: {item.b_no.replace(/(\d{3})(\d{2})(\d{5})/, "$1-$2-$3")}
                 </span>
@@ -254,8 +254,9 @@ async function SearchResultList({ searchQuery }: { searchQuery: string }) {
               
               {item.dataSource === "local" ? (
                 <span style={{
-                  backgroundColor: "rgba(45, 202, 115, 0.1)",
-                  color: "#2dca73",
+                  backgroundColor: "var(--color-success-bg)",
+                  color: "var(--color-success-text)",
+                  border: "1px solid var(--color-success-border)",
                   fontSize: "0.75rem",
                   padding: "4px 10px",
                   borderRadius: "20px",
@@ -312,7 +313,7 @@ async function SearchResultList({ searchQuery }: { searchQuery: string }) {
 export default async function SearchPage({ searchParams }: SearchPageProps) {
   const resolvedParams = await searchParams;
   const rawQuery = resolvedParams.q ?? resolvedParams.query ?? "";
-  const searchQuery = safeDecodeQuery(rawQuery).trim();
+  const searchQuery = safeDecodeQuery(rawQuery).trim().slice(0, 80);
 
   return (
     <div className="animate-fade-in" style={{ padding: "24px 0 80px 0" }}>
@@ -351,9 +352,9 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
             backgroundColor: "var(--bg-color-main)"
           }}>
             <div style={{ fontSize: "2.5rem", marginBottom: "16px" }}>🔍</div>
-            <h3 style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--color-text-main)", marginBottom: "8px" }}>
+            <h2 style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--color-text-main)", marginBottom: "8px" }}>
               검색어를 입력해 주세요
-            </h3>
+            </h2>
             <p style={{ fontSize: "0.9rem", color: "var(--color-text-desc)", maxWidth: "400px", margin: "0 auto 0 auto" }}>
               사업자등록번호(10자리), 법인등록번호(13자리), 상호명, 대표자명 또는 지역명을 입력하여 조회할 수 있습니다.
             </p>

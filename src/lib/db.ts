@@ -24,7 +24,7 @@ if (!global.pgPool) {
   global.pgPool = new Pool({
     connectionString,
     ssl: {
-      rejectUnauthorized: false,
+      rejectUnauthorized: true,
     },
     max: 10, // 서버리스 환경을 고려한 커넥션 풀 개수 가드
     idleTimeoutMillis: 30000,
@@ -38,7 +38,11 @@ export async function query(text: string, params?: any[]) {
   const start = Date.now();
   const res = await pool.query(text, params);
   const duration = Date.now() - start;
-  console.log(`[DB Query] Executed: ${text.substring(0, 80).replace(/\n/g, " ")}... in ${duration}ms`);
+  if (duration >= 500) {
+    console.warn(`[DB Slow Query] Executed: ${text.substring(0, 80).replace(/\n/g, " ")}... in ${duration}ms`);
+  } else if (process.env.DEBUG_DB_QUERIES === "1") {
+    console.log(`[DB Query] Executed: ${text.substring(0, 80).replace(/\n/g, " ")}... in ${duration}ms`);
+  }
   return res;
 }
 
@@ -169,14 +173,18 @@ export async function getBusinessByBNo(bNo: string): Promise<BusinessRecord | nu
 
   const business = bizResult.rows[0];
 
-  // 1:N 연도별 재무 이력 · 타임라인 연혁 · 월별 고용 이력을 병렬(Promise.all)로 동시에 조회하여 RTT 지연 최소화
+  // 1:N 연도별 재무 이력(최신 50년) · 타임라인 연혁(최신 50건) · 월별 고용 이력(최신 60개월)을 병렬(Promise.all)로 제한 조회하여 RTT 지연 및 과다 페칭 방지
   const [histResult, timelineResult, empHistResult] = await Promise.all([
     query(
-      `SELECT year, revenue, operating_income as "operatingIncome", net_income as "netIncome", 
-              total_assets as "totalAssets", total_liabilities as "totalLiabilities", 
-              total_equity as "totalEquity", employees 
-       FROM business_history 
-       WHERE b_no = $1 
+      `SELECT * FROM (
+         SELECT year, revenue, operating_income as "operatingIncome", net_income as "netIncome", 
+                total_assets as "totalAssets", total_liabilities as "totalLiabilities", 
+                total_equity as "totalEquity", employees 
+         FROM business_history 
+         WHERE b_no = $1 
+         ORDER BY year DESC
+         LIMIT 50
+       ) sub
        ORDER BY year ASC`,
       [clean]
     ),
@@ -184,15 +192,20 @@ export async function getBusinessByBNo(bNo: string): Promise<BusinessRecord | nu
       `SELECT event_date as "eventDate", event_title as "eventTitle", event_description as "eventDescription"
        FROM business_timeline
        WHERE b_no = $1
-       ORDER BY event_date DESC`,
+       ORDER BY event_date DESC
+       LIMIT 50`,
       [clean]
     ),
     query(
-      `SELECT record_month as "recordMonth", employees, new_acquisitions as "newAcquisitions", 
-              losses, nps_charge_amount as "npsChargeAmount"
-       FROM business_employment_history
-       WHERE b_no = $1
-       ORDER BY record_month ASC`,
+      `SELECT * FROM (
+         SELECT record_month as "recordMonth", employees, new_acquisitions as "newAcquisitions", 
+                losses, nps_charge_amount as "npsChargeAmount"
+         FROM business_employment_history
+         WHERE b_no = $1
+         ORDER BY record_month DESC
+         LIMIT 60
+       ) sub
+       ORDER BY "recordMonth" ASC`,
       [clean]
     ),
   ]);
@@ -907,7 +920,7 @@ export async function getPopularQuickLinks(limit: number = 6): Promise<PopularQu
              WHERE b.b_nm IS NOT NULL
                AND b.b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
                AND NOT EXISTS (SELECT 1 FROM recent_logs r2 WHERE r2.b_no = b.b_no)
-             ORDER BY COALESCE(b.view_count, 0) DESC, COALESCE(b.nps_sbscrb_nmps, 0) DESC
+             ORDER BY b.view_count DESC NULLS LAST, b.nps_sbscrb_nmps DESC NULLS LAST
              LIMIT 10
            )
          )
@@ -1397,7 +1410,8 @@ export async function getPatentsByBNo(bNo: string) {
             ipc_number as "ipcNumber", abstract_text as "abstractText"
      FROM business_patents
      WHERE b_no = $1
-     ORDER BY application_date DESC`,
+     ORDER BY application_date DESC
+     LIMIT 50`,
     [clean]
   );
   return result.rows;
@@ -1464,7 +1478,8 @@ export async function getBidsByBNo(bNo: string) {
             detail_url as "detailUrl"
      FROM business_bids
      WHERE b_no = $1
-     ORDER BY bid_ntce_dt DESC`,
+     ORDER BY bid_ntce_dt DESC
+     LIMIT 50`,
     [clean]
   );
   return result.rows.map((r) => ({
@@ -1606,9 +1621,20 @@ export async function saveDisclosures(bNo: string, disclosures: any[]) {
       );
     }
     await client.query(
-      "UPDATE businesses SET dart_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1",
+      "UPDATE public.businesses SET dart_last_sync_at = CURRENT_TIMESTAMP WHERE b_no = $1",
       [clean]
     );
+    if (disclosures.length > 0) {
+      await client.query(
+        "UPDATE public.businesses SET has_disclosures = true WHERE b_no = $1 AND has_disclosures IS NOT TRUE",
+        [clean]
+      );
+    } else {
+      await client.query(
+        "UPDATE public.businesses SET has_disclosures = false WHERE b_no = $1 AND has_disclosures IS TRUE",
+        [clean]
+      );
+    }
     await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
@@ -1630,17 +1656,35 @@ interface CachedIndustryGroupStats {
 
 const industryGroupStatsCache = new Map<string, CachedIndustryGroupStats>();
 
-// 22. 동일 업종 내 통계 및 상대적 위치 연산 (영구 스냅샷 PK 1ms + 단건 PK 조회 + O(log N) 이진탐색 -> 풀스캔 0건)
-export async function getIndustryAnalysis(bSector: string, bNo: string) {
+export interface IndustryAnalysisPreloaded {
+  bNm?: string | null;
+  bSector?: string | null;
+  mainBiz?: string | null;
+  industryHubSlug?: string | null;
+  npsSbscrbNmps?: number | null;
+  latestRevenue?: number | null;
+  latestOpIncome?: number | null;
+  latestAssets?: number | null;
+  latestLiabilities?: number | null;
+  latestEquity?: number | null;
+}
+
+// 22. 동일 업종 내 통계 및 상대적 위치 연산 (영구 스냅샷 PK 1ms + preloaded 전달 시 중복 PK 조회 0건 + O(log N) 보간 -> 풀스캔 0건)
+export async function getIndustryAnalysis(
+  bSector: string,
+  bNo: string,
+  preloaded?: IndustryAnalysisPreloaded
+) {
   const cleanBNo = bNo.replace(/[^0-9]/g, "");
+  const effectiveSector = (preloaded?.bSector ?? bSector ?? "").trim();
   const uselessSectors = [
     "미등록 업종", "상장 법인", "상장법인", "대기업", "중소기업", "일반기업",
     "중견기업", "기타 서비스업", "기타서비스업", "기타 제조업/금융업", "기타 산업", "법인 사업장", "-", ""
   ];
 
-  if (!bSector || uselessSectors.includes(bSector.trim())) {
+  if (!effectiveSector || uselessSectors.includes(effectiveSector)) {
     return {
-      groupTitle: bSector || "미분류 업종",
+      groupTitle: effectiveSector || "미분류 업종",
       totalCompanies: 0,
       closeRate: 0,
       avgRevenue: 0,
@@ -1660,42 +1704,64 @@ export async function getIndustryAnalysis(bSector: string, bNo: string) {
   const clampPct = (v: number) => Math.min(99, Math.max(1, Math.round(v * 100)));
 
   try {
-    // 1) 대상 기업 본인 단건 지표(PK 조회 ~0.1ms) + 12대 산업 허브 영구 스냅샷 병렬 조회
-    const [selfBizRes, selfHistRes] = await Promise.all([
-      query(
-        `SELECT b_no, b_nm, b_sector, main_biz, industry_hub_slug, nps_sbscrb_nmps
-         FROM businesses
-         WHERE b_no = $1
-         LIMIT 1`,
-        [cleanBNo]
-      ),
-      query(
-        `SELECT revenue, operating_income, total_liabilities, total_equity
-         FROM business_history
-         WHERE b_no = $1 AND revenue > 0
-         ORDER BY year DESC
-         LIMIT 1`,
-        [cleanBNo]
-      ),
-    ]);
+    let selfBNm: string | null = null;
+    let hubSlug: string | null = null;
+    let myRev = 0;
+    let myOp = 0;
+    let myLiab = 0;
+    let myEq = 0;
+    let myEmp = 0;
 
-    const selfBiz = selfBizRes.rows[0];
-    const selfHist = selfHistRes.rows[0];
-    const hubSlug =
-      selfBiz?.industry_hub_slug ||
-      resolveIndustryHubSlug(bSector, selfBiz?.main_biz, selfBiz?.b_nm);
+    if (preloaded) {
+      // 상세 페이지에서 이미 적재한 기업·최신 재무 데이터가 전달되면 중복 PK 쿼리 2건 생략
+      selfBNm = preloaded.bNm ? String(preloaded.bNm).trim() : null;
+      hubSlug =
+        preloaded.industryHubSlug ||
+        resolveIndustryHubSlug(effectiveSector, preloaded.mainBiz ?? null, selfBNm);
+      const rawRev = Number(preloaded.latestRevenue || 0);
+      myRev = Number.isFinite(rawRev) && rawRev > 0 ? Math.round(rawRev * 10) / 10 : 0;
+      myOp = Number.isFinite(Number(preloaded.latestOpIncome)) ? Number(preloaded.latestOpIncome || 0) : 0;
+      myLiab = Number.isFinite(Number(preloaded.latestLiabilities)) ? Number(preloaded.latestLiabilities || 0) : 0;
+      myEq = Number.isFinite(Number(preloaded.latestEquity)) ? Number(preloaded.latestEquity || 0) : 0;
+      myEmp = Number.isFinite(Number(preloaded.npsSbscrbNmps)) ? Number(preloaded.npsSbscrbNmps || 0) : 0;
+    } else {
+      // 1) 대상 기업 본인 단건 지표(PK 조회 ~0.1ms) 병렬 조회
+      const [selfBizRes, selfHistRes] = await Promise.all([
+        query(
+          `SELECT b_no, b_nm, b_sector, main_biz, industry_hub_slug, nps_sbscrb_nmps
+           FROM businesses
+           WHERE b_no = $1
+           LIMIT 1`,
+          [cleanBNo]
+        ),
+        query(
+          `SELECT revenue, operating_income, total_liabilities, total_equity
+           FROM business_history
+           WHERE b_no = $1 AND revenue > 0
+           ORDER BY year DESC
+           LIMIT 1`,
+          [cleanBNo]
+        ),
+      ]);
 
-    // 2) 12대 핵심 산업군 매칭 시: system_settings 영구 스냅샷(24h SWR) + Node.js 이진탐색 (SQL 풀스캔 0건!)
+      const selfBiz = selfBizRes.rows[0];
+      const selfHist = selfHistRes.rows[0];
+      selfBNm = selfBiz?.b_nm ? String(selfBiz.b_nm).trim() : null;
+      hubSlug =
+        selfBiz?.industry_hub_slug ||
+        resolveIndustryHubSlug(effectiveSector, selfBiz?.main_biz, selfBiz?.b_nm);
+      myRev = selfHist ? Math.round(Number(selfHist.revenue || 0) * 10) / 10 : 0;
+      myOp = selfHist ? Number(selfHist.operating_income || 0) : 0;
+      myLiab = selfHist ? Number(selfHist.total_liabilities || 0) : 0;
+      myEq = selfHist ? Number(selfHist.total_equity || 0) : 0;
+      myEmp = Number(selfBiz?.nps_sbscrb_nmps || 0);
+    }
+
+    // 2) 12대 핵심 산업군 매칭 시: system_settings 영구 스냅샷(24h SWR) + Node.js 이진탐색/보간 (SQL 풀스캔 0건!)
     if (hubSlug) {
       const snapshot = await getIndustryStatsSnapshot();
       const bucket = snapshot.hubs[hubSlug];
       if (bucket && bucket.totalCompanies > 0) {
-        const myRev = selfHist ? Math.round(Number(selfHist.revenue || 0) * 10) / 10 : 0;
-        const myOp = selfHist ? Number(selfHist.operating_income || 0) : 0;
-        const myLiab = selfHist ? Number(selfHist.total_liabilities || 0) : 0;
-        const myEq = selfHist ? Number(selfHist.total_equity || 0) : 0;
-        const myEmp = Number(selfBiz?.nps_sbscrb_nmps || 0);
-
         const myMargin = myRev > 0 ? Math.round((myOp / myRev) * 10000) / 100 : null;
         const myDebt = myEq > 0 ? Math.round((myLiab / myEq) * 1000) / 10 : null;
 
@@ -1709,11 +1775,11 @@ export async function getIndustryAnalysis(bSector: string, bNo: string) {
         };
 
         let myRankItem: { rank: number; b_no: string; b_nm: string; revenue: number } | null = null;
-        if (myRev > 0 && selfBiz?.b_nm && !bucket.leaders.some((l) => l.b_no === cleanBNo)) {
+        if (myRev > 0 && selfBNm && !bucket.leaders.some((l) => l.b_no === cleanBNo)) {
           myRankItem = {
-            rank: computeRankDescFromAsc(bucket.revenuesAsc, myRev),
+            rank: computeRankDescFromAsc(bucket.revenuesAsc, myRev, bucket.sampleCounts?.revenues),
             b_no: cleanBNo,
-            b_nm: selfBiz.b_nm,
+            b_nm: selfBNm,
             revenue: myRev,
           };
         }
@@ -1732,8 +1798,8 @@ export async function getIndustryAnalysis(bSector: string, bNo: string) {
       }
     }
 
-    // 3) 12대 허브 외 희소 세분류 업종: B-Tree 인덱스(idx_businesses_b_sector) 정확일치 조회 (LIKE 풀스캔 전면 제거)
-    const exactSector = bSector.trim();
+    // 3) 12대 허브 외 희소 세분류 업종: 부분 B-Tree 인덱스(idx_businesses_b_sector_view_top) 직결 조회 (Seq Scan 0건)
+    const exactSector = effectiveSector;
     const cacheKey = `exact:${exactSector}`;
     const now = Date.now();
     let cachedGroup = industryGroupStatsCache.get(cacheKey);
@@ -1742,9 +1808,11 @@ export async function getIndustryAnalysis(bSector: string, bNo: string) {
       const sectorRowsRes = await query(
         `SELECT b_no, b_nm, b_stt_cd, latest_revenue, latest_operating_income, nps_sbscrb_nmps
          FROM businesses
-         WHERE b_sector = $1
+         WHERE b_stt_cd = '01'
+           AND b_sector = $1
            AND b_nm IS NOT NULL
            AND b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
+         ORDER BY view_count DESC NULLS LAST, b_no ASC
          LIMIT 500`,
         [exactSector]
       );
@@ -2027,6 +2095,8 @@ export async function ensureContractsTable() {
           r2_key VARCHAR(255),
           deleted_by_a BOOLEAN DEFAULT FALSE,
           deleted_by_b BOOLEAN DEFAULT FALSE,
+          pin_fail_count INT DEFAULT 0,
+          pin_locked_until TIMESTAMPTZ,
           created_at TIMESTAMPTZ DEFAULT NOW(),
           updated_at TIMESTAMPTZ DEFAULT NOW()
         );
@@ -2036,6 +2106,8 @@ export async function ensureContractsTable() {
         ALTER TABLE contracts ADD COLUMN IF NOT EXISTS r2_key VARCHAR(255);
         ALTER TABLE contracts ADD COLUMN IF NOT EXISTS deleted_by_a BOOLEAN DEFAULT FALSE;
         ALTER TABLE contracts ADD COLUMN IF NOT EXISTS deleted_by_b BOOLEAN DEFAULT FALSE;
+        ALTER TABLE contracts ADD COLUMN IF NOT EXISTS pin_fail_count INT DEFAULT 0;
+        ALTER TABLE contracts ADD COLUMN IF NOT EXISTS pin_locked_until TIMESTAMPTZ;
         CREATE INDEX IF NOT EXISTS idx_contracts_sign_token ON contracts(sign_token);
         CREATE INDEX IF NOT EXISTS idx_contracts_party_a_user ON contracts(party_a_user_id);
         CREATE INDEX IF NOT EXISTS idx_contracts_party_b_user ON contracts(party_b_user_id);
@@ -2059,6 +2131,71 @@ export async function ensureContractsTable() {
   return contractsTableEnsuredPromise;
 }
 
+let contractPinLockColsEnsuredPromise: Promise<void> | null = null;
+
+export async function ensureContractPinLockColumns(): Promise<void> {
+  if (contractPinLockColsEnsuredPromise) {
+    return contractPinLockColsEnsuredPromise;
+  }
+  contractPinLockColsEnsuredPromise = (async () => {
+    try {
+      await ensureContractsTable();
+      await query(`
+        ALTER TABLE public.contracts ADD COLUMN IF NOT EXISTS pin_fail_count INT DEFAULT 0;
+        ALTER TABLE public.contracts ADD COLUMN IF NOT EXISTS pin_locked_until TIMESTAMPTZ;
+      `);
+    } catch (err) {
+      contractPinLockColsEnsuredPromise = null;
+      throw err;
+    }
+  })();
+  return contractPinLockColsEnsuredPromise;
+}
+
+export async function recordContractPinFailure(
+  contractId: string
+): Promise<{ failCount: number; lockedUntil: string | null }> {
+  await ensureContractPinLockColumns();
+  const res = await query(
+    `UPDATE public.contracts
+     SET pin_fail_count = CASE
+           WHEN pin_locked_until IS NOT NULL AND pin_locked_until <= NOW() THEN 1
+           ELSE COALESCE(pin_fail_count, 0) + 1
+         END,
+         pin_locked_until = CASE
+           WHEN (
+             CASE
+               WHEN pin_locked_until IS NOT NULL AND pin_locked_until <= NOW() THEN 1
+               ELSE COALESCE(pin_fail_count, 0) + 1
+             END
+           ) >= 10 THEN NOW() + INTERVAL '15 minutes'
+           WHEN pin_locked_until IS NOT NULL AND pin_locked_until <= NOW() THEN NULL
+           ELSE pin_locked_until
+         END,
+         updated_at = NOW()
+     WHERE id = $1
+     RETURNING pin_fail_count, pin_locked_until`,
+    [contractId]
+  );
+  const row = res.rows[0];
+  return {
+    failCount: Number(row?.pin_fail_count || 0),
+    lockedUntil: row?.pin_locked_until ? new Date(row.pin_locked_until).toISOString() : null,
+  };
+}
+
+export async function resetContractPinFailures(contractId: string): Promise<void> {
+  await ensureContractPinLockColumns();
+  await query(
+    `UPDATE public.contracts
+     SET pin_fail_count = 0,
+         pin_locked_until = NULL
+     WHERE id = $1
+       AND (COALESCE(pin_fail_count, 0) > 0 OR pin_locked_until IS NOT NULL)`,
+    [contractId]
+  );
+}
+
 export async function upsertContractUser(data: {
   id: string;
   provider: string;
@@ -2066,15 +2203,32 @@ export async function upsertContractUser(data: {
   name?: string;
   company?: string;
   passwordHash?: string;
+  verifiedEmail?: boolean;
 }) {
   await ensureContractsTable();
+  const isVerifiedOAuth =
+    (data.provider === "kakao" || data.provider === "google") &&
+    data.verifiedEmail === true;
+
   const res = await query(
     `INSERT INTO contract_users (id, provider, email, name, company, password_hash, created_at)
      VALUES ($1, $2, LOWER($3), $4, $5, $6, NOW())
      ON CONFLICT (email) DO UPDATE SET
+       id = CASE
+         WHEN $7::boolean AND contract_users.provider = 'quick' THEN EXCLUDED.id
+         ELSE contract_users.id
+       END,
+       provider = CASE
+         WHEN $7::boolean THEN EXCLUDED.provider
+         ELSE contract_users.provider
+       END,
        name = COALESCE(NULLIF($4, ''), contract_users.name),
        company = COALESCE(NULLIF($5, ''), contract_users.company),
-       password_hash = COALESCE(NULLIF($6, ''), contract_users.password_hash)
+       password_hash = CASE
+         WHEN $7::boolean THEN NULL
+         WHEN contract_users.provider IN ('kakao', 'google') THEN contract_users.password_hash
+         ELSE COALESCE(NULLIF($6, ''), contract_users.password_hash)
+       END
      RETURNING id, provider, email, name, company, created_at`,
     [
       data.id,
@@ -2082,7 +2236,8 @@ export async function upsertContractUser(data: {
       data.email.trim(),
       data.name || "",
       data.company || "",
-      data.passwordHash || "",
+      isVerifiedOAuth ? null : data.passwordHash || null,
+      isVerifiedOAuth,
     ]
   );
   return res.rows[0];
@@ -2097,10 +2252,15 @@ export async function getContractUserByEmail(email: string) {
   return res.rows[0] || null;
 }
 
-export async function deleteContractUser(userId: string, email: string) {
+export async function deleteContractUser(
+  userId: string,
+  email: string,
+  options?: { allowEmailMatch?: boolean }
+) {
   await ensureContractsTable();
+  const allowEmailMatch = options?.allowEmailMatch === true;
   const cleanId = (userId || "").trim();
-  const cleanEmail = (email || "").trim().toLowerCase();
+  const cleanEmail = allowEmailMatch ? (email || "").trim().toLowerCase() : "";
   if (!cleanId && !cleanEmail) return;
 
   const client = await pool.connect();
@@ -2119,8 +2279,8 @@ export async function deleteContractUser(userId: string, email: string) {
     await client.query(
       `DELETE FROM contract_users
        WHERE ($1 != '' AND id = $1)
-          OR ($2 != '' AND LOWER(email) = $2)`,
-      [cleanId, cleanEmail]
+          OR ($3::boolean AND $2 != '' AND LOWER(email) = $2)`,
+      [cleanId, cleanEmail, allowEmailMatch]
     );
     await client.query("COMMIT");
   } catch (err) {
@@ -2235,30 +2395,51 @@ export async function completePartyBSignature(
   return res.rows[0] || null;
 }
 
-export async function bindUserToContract(token: string, userId: string, role: "A" | "B") {
+export async function updateContractR2Key(contractId: string, r2Key: string): Promise<void> {
+  if (!contractId || !r2Key) return;
   await ensureContractsTable();
-  if (!userId) return;
+  await query(
+    `UPDATE contracts SET r2_key = $2, updated_at = NOW() WHERE id = $1`,
+    [contractId, r2Key]
+  );
+}
+
+export async function bindUserToContract(
+  token: string,
+  userId: string,
+  role: "A" | "B"
+): Promise<boolean> {
+  await ensureContractsTable();
+  if (!userId) return false;
   if (role === "A") {
-    await query(
+    const res = await query(
       `UPDATE contracts
        SET party_a_user_id = $1, deleted_by_a = FALSE, updated_at = NOW()
        WHERE sign_token = $2 AND (party_a_user_id IS NULL OR party_a_user_id = '' OR party_a_user_id = $1)`,
       [userId, token]
     );
+    return (res.rowCount ?? 0) > 0;
   } else {
-    await query(
+    const res = await query(
       `UPDATE contracts
        SET party_b_user_id = $1, deleted_by_b = FALSE, updated_at = NOW()
        WHERE sign_token = $2 AND (party_b_user_id IS NULL OR party_b_user_id = '' OR party_b_user_id = $1)`,
       [userId, token]
     );
+    return (res.rowCount ?? 0) > 0;
   }
 }
 
-export async function getContractsByUserId(userId: string, userEmail?: string) {
-  if (!userId && !userEmail) return [];
+export async function getContractsByUserId(
+  userId: string,
+  userEmail?: string,
+  options?: { allowEmailMatch?: boolean }
+) {
+  const allowEmailMatch = options?.allowEmailMatch === true;
+  const cleanUserId = (userId || "").trim();
+  const emailLower = allowEmailMatch ? (userEmail || "").trim().toLowerCase() : "";
+  if (!cleanUserId && !emailLower) return [];
   await ensureContractsTable();
-  const emailLower = (userEmail || "").trim().toLowerCase();
 
   const res = await query(
     `SELECT id, template_id, title, status,
@@ -2271,12 +2452,12 @@ export async function getContractsByUserId(userId: string, userEmail?: string) {
      WHERE (
        ($1 != '' AND party_a_user_id = $1 AND COALESCE(deleted_by_a, FALSE) = FALSE)
        OR ($1 != '' AND party_b_user_id = $1 AND COALESCE(deleted_by_b, FALSE) = FALSE)
-       OR ($2 != '' AND LOWER(form_data->>'partyAEmail') = $2 AND COALESCE(deleted_by_a, FALSE) = FALSE)
-       OR ($2 != '' AND LOWER(form_data->>'partyBEmail') = $2 AND COALESCE(deleted_by_b, FALSE) = FALSE)
+       OR ($3::boolean AND $2 != '' AND LOWER(form_data->>'partyAEmail') = $2 AND COALESCE(deleted_by_a, FALSE) = FALSE)
+       OR ($3::boolean AND $2 != '' AND LOWER(form_data->>'partyBEmail') = $2 AND COALESCE(deleted_by_b, FALSE) = FALSE)
      )
      ORDER BY created_at DESC
      LIMIT 100`,
-    [userId || "", emailLower]
+    [cleanUserId, emailLower, allowEmailMatch]
   );
   return res.rows;
 }
@@ -2302,11 +2483,13 @@ export async function getContractsByIds(ids: string[]) {
 export async function deleteContractForUser(
   contractId: string,
   userId?: string,
-  userEmail?: string
+  userEmail?: string,
+  options?: { allowEmailMatch?: boolean }
 ) {
   await ensureContractsTable();
+  const allowEmailMatch = options?.allowEmailMatch === true;
   const cleanId = (userId || "").trim();
-  const cleanEmail = (userEmail || "").trim().toLowerCase();
+  const cleanEmail = allowEmailMatch ? (userEmail || "").trim().toLowerCase() : "";
   if (!cleanId && !cleanEmail) {
     return false;
   }
@@ -2315,19 +2498,19 @@ export async function deleteContractForUser(
     `UPDATE contracts SET
       deleted_by_a = CASE
         WHEN ($2 != '' AND party_a_user_id = $2)
-          OR ($3 != '' AND LOWER(form_data->>'partyAEmail') = $3)
+          OR ($4::boolean AND $3 != '' AND LOWER(form_data->>'partyAEmail') = $3)
         THEN TRUE
         ELSE deleted_by_a
       END,
       deleted_by_b = CASE
         WHEN ($2 != '' AND party_b_user_id = $2)
-          OR ($3 != '' AND LOWER(form_data->>'partyBEmail') = $3)
+          OR ($4::boolean AND $3 != '' AND LOWER(form_data->>'partyBEmail') = $3)
         THEN TRUE
         ELSE deleted_by_b
       END,
       updated_at = NOW()
      WHERE id = $1`,
-    [contractId, cleanId, cleanEmail]
+    [contractId, cleanId, cleanEmail, allowEmailMatch]
   );
   return true;
 }

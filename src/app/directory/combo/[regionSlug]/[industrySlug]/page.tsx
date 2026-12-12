@@ -18,6 +18,7 @@ import {
 } from "@/lib/structuredData";
 import { buildPageMetadata } from "@/lib/seoMetadata";
 import { formatEokToKorean } from "@/lib/statFormatters";
+import { NPS_STANDARD_LABEL } from "@/lib/npsConstants";
 
 export const revalidate = 604800;
 export const dynamicParams = true;
@@ -332,7 +333,7 @@ export default async function DirectoryComboDetailPage({ params }: ComboPageProp
           • <strong>데이터 기준 안내</strong>: 본 교차 허브는 국세청 사업자등록 상태가{" "}
           <strong>계속사업자</strong>로 확인된 검증 법인 중 {region.areaLabel} 소재{" "}
           {industry.shortTitle} 기업을 대상으로 집계하며, 추정 평균연봉은 국민연금 당월 고지총액과
-          가입자 수(요율 9%, 기준소득월액 상한 617만 원 반영)를 역산한 통계치입니다.
+          가입자 수({NPS_STANDARD_LABEL} 반영)를 역산한 통계치입니다.
         </div>
 
         {/* 같은 지역 다른 업종 교차 허브 링크 */}

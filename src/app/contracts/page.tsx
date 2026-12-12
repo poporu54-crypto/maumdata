@@ -12,7 +12,6 @@ import {
 } from "@/lib/contractStorage";
 import { vibrateDevice, showAppToast } from "@/lib/appBridge";
 import dynamic from "next/dynamic";
-import MaumDataLogo from "@/components/MaumDataLogo";
 
 const ContractAuthModal = dynamic(() => import("@/components/ContractAuthModal"), {
   ssr: false,
@@ -133,10 +132,10 @@ export default function ContractsDashboardPage() {
         }
       }
 
-      // 구버전(무서명) 로컬 세션 보유 시 서버 세션 쿠키 유효성 확인
+      // 웹 HttpOnly 쿠키 세션 유효성 동기화 (로컬 캐시와 서버 세션 일치 보장)
       if (activeUser && !activeUser.sessionToken) {
         try {
-          const chkRes = await fetch("/api/auth/session");
+          const chkRes = await fetch("/api/auth/session", { cache: "no-store" });
           const chkData = await chkRes.json();
           if (chkRes.ok && chkData.authenticated && chkData.user) {
             setLoggedInUser(chkData.user);
@@ -309,8 +308,8 @@ export default function ContractsDashboardPage() {
                     width: "46px",
                     height: "46px",
                     borderRadius: "14px",
-                    backgroundColor: "rgba(37, 99, 235, 0.1)",
-                    color: "#2563eb",
+                    backgroundColor: "var(--color-info-bg)",
+                    color: "var(--color-info-text)",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
@@ -321,7 +320,7 @@ export default function ContractsDashboardPage() {
                   ☁️
                 </div>
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                     <span style={{ fontSize: "1.05rem", fontWeight: 800, color: "var(--color-text-main)" }}>
                       {currentUser.name}님의 전용 클라우드 보관함
                     </span>
@@ -329,8 +328,9 @@ export default function ContractsDashboardPage() {
                       style={{
                         fontSize: "0.72rem",
                         fontWeight: 700,
-                        color: "#059669",
-                        backgroundColor: "rgba(16, 185, 129, 0.12)",
+                        color: "var(--color-success-text)",
+                        backgroundColor: "var(--color-success-bg)",
+                        border: "1px solid var(--color-success-border)",
                         padding: "2px 8px",
                         borderRadius: "6px",
                       }}
@@ -367,9 +367,9 @@ export default function ContractsDashboardPage() {
                   style={{
                     padding: "8px 12px",
                     borderRadius: "10px",
-                    border: "1px solid rgba(240, 68, 56, 0.3)",
+                    border: "1px solid var(--color-danger-border)",
                     backgroundColor: "transparent",
-                    color: "var(--color-danger)",
+                    color: "var(--color-danger-text)",
                     fontSize: "0.78rem",
                     fontWeight: 600,
                     cursor: "pointer",
@@ -387,8 +387,8 @@ export default function ContractsDashboardPage() {
                     width: "46px",
                     height: "46px",
                     borderRadius: "14px",
-                    backgroundColor: "rgba(37, 99, 235, 0.1)",
-                    color: "#2563eb",
+                    backgroundColor: "var(--color-info-bg)",
+                    color: "var(--color-info-text)",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
@@ -499,9 +499,9 @@ export default function ContractsDashboardPage() {
             }}
           >
             <div style={{ fontSize: "2.6rem", marginBottom: "10px" }}>📄</div>
-            <h3 style={{ margin: "0 0 6px 0", fontSize: "1.1rem", fontWeight: 800, color: "var(--color-text-main)" }}>
+            <h2 style={{ margin: "0 0 6px 0", fontSize: "1.1rem", fontWeight: 800, color: "var(--color-text-main)" }}>
               보관된 계약서가 없습니다
-            </h3>
+            </h2>
             <p style={{ margin: "0 0 20px 0", fontSize: "0.85rem", color: "var(--color-text-sub)" }}>
               새 계약서를 작성해 상대방에게 전용 주소를 보내거나, 기존 계정으로 로그인해 보세요.
             </p>
@@ -558,8 +558,9 @@ export default function ContractsDashboardPage() {
                             fontWeight: 800,
                             padding: "3px 8px",
                             borderRadius: "6px",
-                            backgroundColor: isCompleted ? "rgba(16, 185, 129, 0.12)" : "rgba(245, 158, 11, 0.12)",
-                            color: isCompleted ? "#059669" : "#d97706",
+                            backgroundColor: isCompleted ? "var(--color-success-bg)" : "var(--color-warning-bg)",
+                            color: isCompleted ? "var(--color-success-text)" : "var(--color-warning-text)",
+                            border: `1px solid ${isCompleted ? "var(--color-success-border)" : "var(--color-warning-border)"}`,
                           }}
                         >
                           {isCompleted ? "✅ 체결 완료" : "⏳ 상대방 서명 대기 중"}
@@ -570,8 +571,9 @@ export default function ContractsDashboardPage() {
                             fontWeight: 700,
                             padding: "3px 8px",
                             borderRadius: "6px",
-                            backgroundColor: "rgba(37, 99, 235, 0.08)",
-                            color: "#2563eb",
+                            backgroundColor: "var(--color-info-bg)",
+                            color: "var(--color-info-text)",
+                            border: "1px solid var(--color-info-border)",
                           }}
                         >
                           ☁️ R2 영구보관
@@ -583,17 +585,18 @@ export default function ContractsDashboardPage() {
                               fontWeight: 800,
                               padding: "3px 8px",
                               borderRadius: "6px",
-                              backgroundColor: "#f1f5f9",
-                              color: "#1e293b",
+                              backgroundColor: "var(--bg-color-main)",
+                              color: "var(--color-text-main)",
+                              border: "1px solid var(--color-border)",
                             }}
                           >
                             🔑 임시 비밀번호: {item.accessPin}
                           </span>
                         )}
                       </div>
-                      <h3 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)" }}>
+                      <h2 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)" }}>
                         {item.title}
-                      </h3>
+                      </h2>
                     </div>
 
                     <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", textAlign: "right" }}>
@@ -614,19 +617,19 @@ export default function ContractsDashboardPage() {
                     }}
                   >
                     <div>
-                      <span style={{ color: "#2563eb", fontWeight: 700 }}>[갑] 작성자:</span>{" "}
+                      <span style={{ color: "var(--color-info-text)", fontWeight: 700 }}>[갑] 작성자:</span>{" "}
                       <strong>{item.partyACompany || item.partyAName}</strong>
-                      <span style={{ fontSize: "0.74rem", color: "#10b981", marginLeft: "6px", fontWeight: 700 }}>
+                      <span style={{ fontSize: "0.74rem", color: "var(--color-success-text)", marginLeft: "6px", fontWeight: 700 }}>
                         (서명완료)
                       </span>
                     </div>
                     <div>
-                      <span style={{ color: "#059669", fontWeight: 700 }}>[을] 상대방:</span>{" "}
+                      <span style={{ color: "var(--color-success-text)", fontWeight: 700 }}>[을] 상대방:</span>{" "}
                       <strong>{item.partyBCompany || item.partyBName || "상대방"}</strong>
                       <span
                         style={{
                           fontSize: "0.74rem",
-                          color: isCompleted ? "#10b981" : "#f59e0b",
+                          color: isCompleted ? "var(--color-success-text)" : "var(--color-warning-text)",
                           marginLeft: "6px",
                           fontWeight: 700,
                         }}
@@ -663,9 +666,9 @@ export default function ContractsDashboardPage() {
                           style={{
                             padding: "7px 12px",
                             borderRadius: "8px",
-                            border: "1px solid #3b82f6",
-                            backgroundColor: "rgba(59, 130, 246, 0.08)",
-                            color: "#2563eb",
+                            border: "1px solid var(--color-info-border)",
+                            backgroundColor: "var(--color-info-bg)",
+                            color: "var(--color-info-text)",
                             fontWeight: 700,
                             fontSize: "0.8rem",
                             cursor: "pointer",
@@ -704,7 +707,7 @@ export default function ContractsDashboardPage() {
                           borderRadius: "8px",
                           border: "1px solid var(--color-border)",
                           backgroundColor: "transparent",
-                          color: "#ef4444",
+                          color: "var(--color-danger-text)",
                           fontWeight: 700,
                           fontSize: "0.78rem",
                           cursor: "pointer",

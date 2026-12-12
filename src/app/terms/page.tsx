@@ -1,6 +1,8 @@
 import React from "react";
 import { Metadata } from "next";
+import JsonLd from "@/components/JsonLd";
 import { buildPageMetadata } from "@/lib/seoMetadata";
+import { ORG_ID, SITE_URL, WEBSITE_ID, buildBreadcrumbNode } from "@/lib/structuredData";
 
 export const revalidate = 86400;
 
@@ -10,9 +12,34 @@ export const metadata: Metadata = buildPageMetadata({
   path: "/terms",
 });
 
+const TERMS_JSON_LD = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": `${SITE_URL}/terms#webpage`,
+      url: `${SITE_URL}/terms`,
+      name: "이용약관 | 마음데이타",
+      description: "지윤 주식회사가 제공하는 마음데이타(MaumData) 서비스 이용약관입니다.",
+      isPartOf: { "@id": WEBSITE_ID },
+      publisher: { "@id": ORG_ID },
+      inLanguage: "ko-KR",
+      dateModified: "2026-06-11",
+    },
+    buildBreadcrumbNode(
+      [
+        { name: "홈", path: "/" },
+        { name: "이용약관", path: "/terms" },
+      ],
+      "/terms"
+    ),
+  ],
+};
+
 export default function TermsPage() {
   return (
     <div className="animate-fade-in" style={{ padding: "40px 0 80px 0" }}>
+      <JsonLd data={TERMS_JSON_LD} />
       <div className="container" style={{ maxWidth: "800px" }}>
         
 
@@ -116,9 +143,9 @@ export default function TermsPage() {
             flexDirection: "column",
             gap: "6px"
           }}>
-            <h3 style={{ fontWeight: 800, color: "var(--color-text-sub)", fontSize: "0.9rem", marginBottom: "8px" }}>
+            <h2 style={{ fontWeight: 800, color: "var(--color-text-sub)", fontSize: "0.9rem", marginBottom: "8px" }}>
               사업자 및 서비스 운영 정보
-            </h3>
+            </h2>
             <div>• 상호명: 지윤 주식회사</div>
             <div>• 대표자: 박상욱</div>
             <div>• 사업자등록번호: 137-86-51839</div>

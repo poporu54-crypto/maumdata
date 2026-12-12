@@ -14,6 +14,7 @@ import JsonLd from "@/components/JsonLd";
 import { buildDirectoryHubJsonLd } from "@/lib/structuredData";
 import { buildPageMetadata } from "@/lib/seoMetadata";
 import { formatEokToKorean } from "@/lib/statFormatters";
+import { NPS_STANDARD_LABEL } from "@/lib/npsConstants";
 
 export const revalidate = 604800;
 
@@ -416,7 +417,7 @@ export default async function DirectoryHubDetailPage({ params }: HubPageProps) {
             lineHeight: 1.6,
           }}
         >
-          • <strong>데이터 기준 안내</strong>: 본 리더보드는 국세청 사업자등록 상태가 <strong>계속사업자</strong>로 확인된 기업만을 대상으로 집계하며, 추정 평균연봉은 국민연금 사업장 당월 고지총액과 가입자 수(보험료율 9%, 월 기준소득월액 상한 617만 원 반영)를 역산한 통계치로 실제 개별 직급·성과급과는 차이가 있을 수 있습니다.
+          • <strong>데이터 기준 안내</strong>: 본 리더보드는 국세청 사업자등록 상태가 <strong>계속사업자</strong>로 확인된 기업만을 대상으로 집계하며, 추정 평균연봉은 국민연금 사업장 당월 고지총액과 가입자 수({NPS_STANDARD_LABEL} 반영)를 역산한 통계치로 실제 개별 직급·성과급과는 차이가 있을 수 있습니다.
         </div>
 
         {/* 인접 허브 탐색 네비게이션 */}

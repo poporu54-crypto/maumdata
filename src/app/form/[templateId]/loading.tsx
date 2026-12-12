@@ -11,7 +11,7 @@ export default function FormEditorLoading() {
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "24px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: "24px" }}>
         <div className="card" style={{ padding: "24px", border: "1px solid var(--color-border)", display: "flex", flexDirection: "column", gap: "14px" }}>
           {[1, 2, 3, 4, 5].map((i) => (
             <div key={i} className="skeleton-pulse" style={{ width: "100%", height: "46px", borderRadius: "10px" }} />

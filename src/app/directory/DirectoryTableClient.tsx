@@ -121,15 +121,13 @@ export default function DirectoryTableClient({
         </div>
       </div>
 
-      {/* 기업 랭킹 리스트 (단일 반응형 DOM — 중복 마운트 제로 & content-visibility 가속) */}
+      {/* 기업 랭킹 리스트 (단일 반응형 DOM — CSS 클래스화 + content-visibility 가속) */}
       {visibleItems.length === 0 ? (
         <div
           className="card"
           style={{
             padding: "48px 24px",
             textAlign: "center",
-            border: "1px solid var(--color-border)",
-            backgroundColor: "var(--bg-color-card)",
             color: "var(--color-text-sub)",
           }}
         >
@@ -146,101 +144,34 @@ export default function DirectoryTableClient({
                 key={company.bNo}
                 href={`/biz/${company.bNo}`}
                 prefetch={false}
-                className="card related-card"
-                style={{
-                  padding: "18px 20px",
-                  border: isTop3
-                    ? "1.5px solid rgba(49, 130, 246, 0.38)"
-                    : "1px solid var(--color-border)",
-                  backgroundColor: "var(--bg-color-card)",
-                  textDecoration: "none",
-                  color: "inherit",
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "14px",
-                  contentVisibility: "auto",
-                  containIntrinsicSize: "0 92px",
-                }}
+                className={`card related-card dir-row-card${isTop3 ? " is-top3" : ""}`}
               >
                 {/* 좌측: 순위 배지 + 기업명 + 업종/지역/상장 태그 */}
-                <div style={{ display: "flex", alignItems: "flex-start", gap: "14px", flex: "1 1 300px", minWidth: 0 }}>
-                  <div
-                    style={{
-                      width: "34px",
-                      height: "34px",
-                      borderRadius: "10px",
-                      backgroundColor: isTop3 ? "var(--color-primary)" : "var(--bg-color-main)",
-                      border: isTop3 ? "none" : "1px solid var(--color-border)",
-                      color: isTop3 ? "#ffffff" : "var(--color-text-main)",
-                      fontWeight: 850,
-                      fontSize: "0.9rem",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      flexShrink: 0,
-                      marginTop: "2px",
-                    }}
-                  >
-                    {displayRank}
-                  </div>
+                <div className="dir-row-left">
+                  <div className={`dir-rank-badge${isTop3 ? " is-top3" : ""}`}>{displayRank}</div>
 
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-                      <strong
-                        style={{
-                          fontSize: "1.04rem",
-                          fontWeight: 800,
-                          color: "var(--color-text-main)",
-                          wordBreak: "keep-all",
-                        }}
-                      >
-                        {company.name}
-                      </strong>
+                      <strong className="dir-row-name">{company.name}</strong>
 
                       {company.marketBoard && (
                         <span
-                          className={
+                          className={`dir-tag-badge ${
                             company.marketBoard === "KOSPI" ? "badge-kospi" : "badge-kosdaq"
-                          }
-                          style={{
-                            fontSize: "0.7rem",
-                            fontWeight: 800,
-                            padding: "2px 7px",
-                            borderRadius: "6px",
-                          }}
+                          }`}
                         >
                           {company.marketBoard}
                         </span>
                       )}
 
                       {company.newHires >= 5 && (
-                        <span
-                          className="badge-hiring"
-                          style={{
-                            fontSize: "0.7rem",
-                            fontWeight: 800,
-                            padding: "2px 7px",
-                            borderRadius: "6px",
-                          }}
-                        >
+                        <span className="dir-tag-badge badge-hiring">
                           ⚡ 당월 +{company.newHires.toLocaleString("ko-KR")}명 채용
                         </span>
                       )}
                     </div>
 
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        alignItems: "center",
-                        gap: "6px 10px",
-                        marginTop: "5px",
-                        fontSize: "0.8rem",
-                        color: "var(--color-text-sub)",
-                      }}
-                    >
+                    <div className="dir-row-meta">
                       <span>{company.sector}</span>
                       <span>·</span>
                       <span>📍 {company.shortRegion}</span>
@@ -259,56 +190,39 @@ export default function DirectoryTableClient({
                 </div>
 
                 {/* 우측: 핵심 실데이터 3대 지표 칩 (임직원 · 추정연봉 · 결산매출) */}
-                <div
-                  style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    alignItems: "center",
-                    gap: "12px",
-                    justifyContent: "flex-end",
-                  }}
-                >
-                  <div style={{ minWidth: "82px", textAlign: "right" }}>
-                    <div style={{ fontSize: "0.71rem", color: "var(--color-text-sub)", fontWeight: 600 }}>
-                      상시 임직원
-                    </div>
-                    <div style={{ fontSize: "0.94rem", fontWeight: 800, color: "var(--color-text-main)" }}>
+                <div className="dir-row-metrics">
+                  <div className="dir-metric-box" style={{ minWidth: "82px" }}>
+                    <div className="dir-metric-lbl">상시 임직원</div>
+                    <div className="dir-metric-val">
                       {company.employees > 0 ? `${company.employees.toLocaleString("ko-KR")}명` : "-"}
                     </div>
                   </div>
 
-                  <div style={{ minWidth: "96px", textAlign: "right" }}>
-                    <div style={{ fontSize: "0.71rem", color: "var(--color-text-sub)", fontWeight: 600 }}>
-                      추정 평균연봉
-                    </div>
+                  <div className="dir-metric-box" style={{ minWidth: "96px" }}>
+                    <div className="dir-metric-lbl">추정 평균연봉</div>
                     <div
-                      style={{
-                        fontSize: "0.94rem",
-                        fontWeight: 800,
-                        color: company.estimatedSalaryLabel ? "var(--color-primary)" : "var(--color-text-sub)",
-                      }}
+                      className={`dir-metric-val ${
+                        company.estimatedSalaryLabel ? "is-primary" : "is-muted"
+                      }`}
                     >
                       {company.estimatedSalaryLabel || "-"}
                     </div>
                   </div>
 
-                  <div style={{ minWidth: "102px", textAlign: "right" }}>
-                    <div style={{ fontSize: "0.71rem", color: "var(--color-text-sub)", fontWeight: 600 }}>
+                  <div className="dir-metric-box" style={{ minWidth: "102px" }}>
+                    <div className="dir-metric-lbl">
                       {company.finYear ? `${company.finYear} 결산매출` : "결산매출"}
                     </div>
-                    <div style={{ fontSize: "0.94rem", fontWeight: 800, color: "var(--color-text-main)" }}>
+                    <div className="dir-metric-val">
                       {company.revenueEok && company.revenueEok > 0
                         ? formatEokToKorean(company.revenueEok)
                         : "-"}
                     </div>
                     {company.operatingIncomeEok !== null && company.revenueEok && company.revenueEok > 0 && (
                       <div
-                        className={company.operatingIncomeEok >= 0 ? "text-positive-metric" : undefined}
-                        style={{
-                          fontSize: "0.7rem",
-                          fontWeight: 700,
-                          ...(company.operatingIncomeEok < 0 ? { color: "var(--color-danger)" } : {}),
-                        }}
+                        className={`dir-metric-op ${
+                          company.operatingIncomeEok >= 0 ? "text-positive-metric" : "is-neg"
+                        }`}
                       >
                         영업익 {company.operatingIncomeEok >= 0 ? "+" : ""}
                         {formatEokToKorean(company.operatingIncomeEok)}
@@ -332,8 +246,6 @@ export default function DirectoryTableClient({
             width: "100%",
             padding: "14px 20px",
             borderRadius: "14px",
-            border: "1px solid var(--color-border)",
-            backgroundColor: "var(--bg-color-card)",
             color: "var(--color-primary)",
             fontWeight: 800,
             fontSize: "0.92rem",

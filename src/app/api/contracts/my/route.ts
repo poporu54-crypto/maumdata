@@ -9,11 +9,20 @@ import { guardApiRequest } from "@/lib/apiBotGuard";
 
 export const dynamic = "force-dynamic";
 
+function isVerifiedOAuthUser(authUser: SessionUserPayload | null): boolean {
+  return Boolean(
+    authUser && (authUser.provider === "kakao" || authUser.provider === "google")
+  );
+}
+
 function mapContractRow(c: any, authUser: SessionUserPayload | null) {
+  const allowEmailMatch = isVerifiedOAuthUser(authUser);
   const isVerifiedSender =
     !!authUser &&
-    ((c.party_a_user_id && c.party_a_user_id === authUser.id) ||
-      (c.party_a_email && String(c.party_a_email).toLowerCase() === authUser.email.toLowerCase()));
+    ((Boolean(c.party_a_user_id) && c.party_a_user_id === authUser.id) ||
+      (allowEmailMatch &&
+        Boolean(c.party_a_email) &&
+        String(c.party_a_email).toLowerCase() === authUser.email.toLowerCase()));
 
   return {
     id: c.id,
@@ -55,7 +64,10 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const contracts = await getContractsByUserId(authUser.id, authUser.email);
+    const allowEmailMatch = isVerifiedOAuthUser(authUser);
+    const contracts = await getContractsByUserId(authUser.id, authUser.email, {
+      allowEmailMatch,
+    });
     return NextResponse.json(
       {
         success: true,
@@ -85,6 +97,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json().catch(() => ({}));
     const { action, contractId, localContracts } = body || {};
     const authUser = getAuthenticatedContractUser(request);
+    const allowEmailMatch = isVerifiedOAuthUser(authUser);
 
     // 1. 클라우드 보관함에서 계약서 숨김/삭제 요청 (반드시 서버 인증 세션 필수)
     if (action === "delete") {
@@ -97,7 +110,9 @@ export async function POST(request: NextRequest) {
           { status: 401 }
         );
       }
-      await deleteContractForUser(contractId, authUser.id, authUser.email);
+      await deleteContractForUser(contractId, authUser.id, authUser.email, {
+        allowEmailMatch,
+      });
       return NextResponse.json(
         { success: true },
         { headers: { "Cache-Control": "private, no-store, max-age=0" } }
@@ -108,7 +123,9 @@ export async function POST(request: NextRequest) {
     const mergedMap = new Map<string, any>();
 
     if (authUser) {
-      const userContracts = await getContractsByUserId(authUser.id, authUser.email);
+      const userContracts = await getContractsByUserId(authUser.id, authUser.email, {
+        allowEmailMatch,
+      });
       for (const c of userContracts) {
         mergedMap.set(c.id, mapContractRow(c, authUser));
       }

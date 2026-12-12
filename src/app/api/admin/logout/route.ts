@@ -1,9 +1,19 @@
-import { NextResponse } from "next/server";
-import { clearAdminSessionCookie } from "@/lib/sessionAuth";
+import { NextRequest, NextResponse } from "next/server";
+import { clearAdminSessionCookie, isTrustedAdminOrigin } from "@/lib/sessionAuth";
 
-export async function POST() {
+export async function POST(req: NextRequest) {
+  if (!isTrustedAdminOrigin(req)) {
+    return NextResponse.json(
+      { error: "허용되지 않은 출처에서의 로그아웃 요청입니다." },
+      { status: 403, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
+
   try {
-    const res = NextResponse.json({ success: true });
+    const res = NextResponse.json(
+      { success: true },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
     clearAdminSessionCookie(res);
     return res;
   } catch (error) {

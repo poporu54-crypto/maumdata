@@ -11,6 +11,19 @@ export interface LegacyTemplateRendererProps {
   readOnly?: boolean;
 }
 
+function sanitizeSignatureDataUrl(val: unknown): string | null {
+  if (typeof val !== "string") return null;
+  const trimmed = val.trim();
+  if (
+    trimmed.startsWith("data:image/png;base64,") ||
+    trimmed.startsWith("data:image/jpeg;base64,") ||
+    trimmed.startsWith("data:image/webp;base64,")
+  ) {
+    return trimmed;
+  }
+  return null;
+}
+
 export default function LegacyTemplateRenderer({
   templateId,
   data,
@@ -19,43 +32,50 @@ export default function LegacyTemplateRenderer({
   handleArrayFieldChange = () => {},
   readOnly = false,
 }: LegacyTemplateRendererProps) {
-    const sigSrc: string | null = data?.signatureImage || data?.stampImage || null;
-    const partyBSigSrc: string | null = data?.partyBSignatureImage || null;
+    const sigSrc: string | null =
+      sanitizeSignatureDataUrl(data?.signatureImage) ||
+      sanitizeSignatureDataUrl(data?.stampImage) ||
+      null;
+    const partyBSigSrc: string | null =
+      sanitizeSignatureDataUrl(data?.partyBSignatureImage) || null;
 
-    const renderSeal = (label: string = "(인)", customSrc: string | null = sigSrc) => (
-      <span
-        style={{
-          position: "relative",
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          verticalAlign: "middle",
-        }}
-      >
-        <span>{label}</span>
-        {customSrc && (
-          <img
-            src={customSrc}
-            alt="전자서명/인감"
-            width={56}
-            height={56}
-            style={{
-              position: "absolute",
-              top: "50%",
-              left: "50%",
-              transform: "translate(-50%, -50%)",
-              width: "56px",
-              height: "56px",
-              objectFit: "contain",
-              opacity: 0.9,
-              mixBlendMode: "multiply",
-              pointerEvents: "none",
-              zIndex: 2,
-            }}
-          />
-        )}
-      </span>
-    );
+    const renderSeal = (label: string = "(인)", customSrc: string | null = sigSrc) => {
+      const safeSrc = sanitizeSignatureDataUrl(customSrc);
+      return (
+        <span
+          style={{
+            position: "relative",
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            verticalAlign: "middle",
+          }}
+        >
+          <span>{label}</span>
+          {safeSrc && (
+            <img
+              src={safeSrc}
+              alt="전자서명/인감"
+              width={56}
+              height={56}
+              style={{
+                position: "absolute",
+                top: "50%",
+                left: "50%",
+                transform: "translate(-50%, -50%)",
+                width: "56px",
+                height: "56px",
+                objectFit: "contain",
+                opacity: 0.9,
+                mixBlendMode: "multiply",
+                pointerEvents: "none",
+                zIndex: 2,
+              }}
+            />
+          )}
+        </span>
+      );
+    };
 
     switch (templateId) {
       // 1. 사직서

@@ -303,6 +303,7 @@ export async function collectCoreAndRecentIndexNowUrls(recentBizLimit = 50): Pro
     "/stats/new-biz",
     "/stats/distribution",
     "/stats/market-area",
+    "/extension",
     "/partners",
   ];
 
