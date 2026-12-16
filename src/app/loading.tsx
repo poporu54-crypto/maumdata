@@ -3,7 +3,7 @@ import React from "react";
 export default function RootLoading() {
   return (
     <div style={{ padding: "28px 0 80px 0" }}>
-      <div className="container" style={{ maxWidth: "780px", display: "flex", flexDirection: "column", gap: "20px" }}>
+      <div className="container" style={{ maxWidth: "1280px", display: "flex", flexDirection: "column", gap: "20px" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "8px" }}>
           <div className="skeleton-pulse" style={{ width: "130px", height: "24px", borderRadius: "20px" }} />
           <div className="skeleton-pulse" style={{ width: "68%", height: "34px", borderRadius: "10px" }} />

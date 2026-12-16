@@ -40,7 +40,7 @@ export default function TermsPage() {
   return (
     <div className="animate-fade-in" style={{ padding: "40px 0 80px 0" }}>
       <JsonLd data={TERMS_JSON_LD} />
-      <div className="container" style={{ maxWidth: "800px" }}>
+      <div className="container" style={{ maxWidth: "1000px" }}>
         
 
         {/* 메인 카드 */}

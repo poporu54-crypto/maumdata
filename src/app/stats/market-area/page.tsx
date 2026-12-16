@@ -248,7 +248,7 @@ export default function MarketAreaHubPage() {
   return (
     <div className="animate-fade-in" style={{ padding: "40px 0 80px 0" }}>
       <JsonLd data={marketHubJsonLd} />
-      <div className="container" style={{ maxWidth: "1000px" }}>
+      <div className="container" style={{ maxWidth: "1360px" }}>
         {/* 타이틀 및 소개글 */}
         <div style={{ textAlign: "center", marginBottom: "40px" }}>
           <span

@@ -317,7 +317,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
   return (
     <div className="animate-fade-in" style={{ padding: "24px 0 80px 0" }}>
-      <div className="container" style={{ maxWidth: "720px" }}>
+      <div className="container" style={{ maxWidth: "1160px" }}>
 
         <div style={{ marginBottom: "32px" }}>
           <h1 style={{

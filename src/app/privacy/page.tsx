@@ -40,7 +40,7 @@ export default function PrivacyPage() {
   return (
     <div className="animate-fade-in" style={{ padding: "40px 0 80px 0" }}>
       <JsonLd data={PRIVACY_JSON_LD} />
-      <div className="container" style={{ maxWidth: "800px" }}>
+      <div className="container" style={{ maxWidth: "1000px" }}>
         <div className="card" style={{ padding: "40px", display: "flex", flexDirection: "column", gap: "28px" }}>
           <div>
             <h1 style={{ fontSize: "2rem", fontWeight: 850, color: "var(--color-text-main)", marginBottom: "8px" }}>

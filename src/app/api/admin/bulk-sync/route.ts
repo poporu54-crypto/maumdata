@@ -96,7 +96,10 @@ export async function POST(req: NextRequest) {
                 brand_name = $5,
                 b_type = $6,
                 homepage = $7,
-                tel_no = $8,
+                tel_no = CASE
+                  WHEN COALESCE(TRIM(phone_override), '') <> '' THEN phone_override
+                  ELSE $8
+                END,
                 mail_order_no = $9,
                 zip_cd = $10,
                 b_stt = $11,

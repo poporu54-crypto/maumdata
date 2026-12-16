@@ -58,8 +58,12 @@ function isUserVerifiedParty(contract: any, authUser: SessionUserPayload | null)
   if (contract.party_a_user_id && contract.party_a_user_id === authUser.id) return true;
   if (contract.party_b_user_id && contract.party_b_user_id === authUser.id) return true;
 
-  // 이메일 소유가 검증된 소셜 로그인(kakao/google)만 이메일 매칭 허용 (미검증 quick 계정 우회 원천 차단)
-  if (authUser.provider !== "kakao" && authUser.provider !== "google") {
+  // 이메일 소유가 검증된 소셜 로그인(kakao/google/naver)만 이메일 매칭 허용 (미검증 quick 계정 우회 원천 차단)
+  if (
+    authUser.provider !== "kakao" &&
+    authUser.provider !== "google" &&
+    authUser.provider !== "naver"
+  ) {
     return false;
   }
 

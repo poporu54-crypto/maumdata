@@ -105,7 +105,7 @@ export default function RootLayout({
           <footer className="footer" style={{
             backgroundColor: "var(--bg-color-card)",
             borderTop: "1px solid var(--color-border)",
-            padding: "48px 0 136px 0", // 데스크톱 우측 하단 피드백 버튼 및 모바일 하단 내비게이션 바 겹침 방지
+            padding: "40px 0 36px 0", // 모바일 하단 내비게이션 바 여백은 globals.css의 body padding-bottom에서 처리하므로 과도한 하단 공백 제거
             color: "var(--color-text-desc)",
             fontSize: "0.85rem",
             marginTop: "auto",
@@ -149,6 +149,7 @@ export default function RootLayout({
                   <div>
                     <div style={{ fontWeight: 600, color: "var(--color-text-sub)", marginBottom: "8px" }}>고객 지원</div>
                     <ul style={{ listStyle: "none", display: "flex", flexDirection: "column", gap: "6px" }}>
+                      <li><Link href="/workspace" prefetch={false} className="footer-link">기업 공식 인증 · 자사 관리</Link></li>
                       <li><Link href="/partners" prefetch={false} className="footer-link">기업 공식 인증 · B2B 제휴</Link></li>
                       <li><FooterFeedbackButton /></li>
                       <li>
@@ -165,7 +166,7 @@ export default function RootLayout({
               </div>
               <hr style={{ border: "none", borderTop: "1px solid var(--color-border)" }} />
               <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
-                <div>
+                <div style={{ lineHeight: 1.6, wordBreak: "keep-all" }}>
                   © 2026 지윤 주식회사 (마음데이타). All rights reserved. 본 서비스에서 제공하는 기업 정보 및 통계 분석 데이터는 독자적인 데이터 필터링을 거쳐 제공되는 마음데이타의 자산입니다.
                 </div>
               </div>

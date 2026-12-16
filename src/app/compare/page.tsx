@@ -79,7 +79,7 @@ export default function CompareHubPage() {
   return (
     <div className="animate-fade-in" style={{ padding: "36px 0 84px 0" }}>
       <JsonLd data={buildCompareHubJsonLd()} />
-      <div className="container" style={{ maxWidth: "960px" }}>
+      <div className="container" style={{ maxWidth: "1360px" }}>
         {/* 히어로 헤더 */}
         <div style={{ marginBottom: "24px" }}>
           <div

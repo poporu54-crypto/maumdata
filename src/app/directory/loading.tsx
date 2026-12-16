@@ -2,7 +2,7 @@ import React from "react";
 
 export default function DirectoryLoading() {
   return (
-    <div className="container animate-fade-in" style={{ maxWidth: "980px", padding: "36px 20px 80px 20px" }}>
+    <div className="container animate-fade-in" style={{ maxWidth: "1360px", padding: "36px 20px 80px 20px" }}>
       <div
         className="card animate-pulse-subtle"
         style={{

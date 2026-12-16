@@ -44,7 +44,7 @@ export default function PartnersPage() {
   return (
     <div className="animate-fade-in" style={{ padding: "36px 0 84px 0" }}>
       <JsonLd data={jsonLd} />
-      <div className="container" style={{ maxWidth: "900px" }}>
+      <div className="container" style={{ maxWidth: "1240px" }}>
         <div style={{ marginBottom: "28px" }}>
           <span
             style={{

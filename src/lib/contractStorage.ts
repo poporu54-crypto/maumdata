@@ -16,7 +16,7 @@ export interface ContractUser {
   email: string;
   name: string;
   company?: string;
-  provider: "kakao" | "google" | "quick";
+  provider: "kakao" | "google" | "naver" | "quick";
   sessionToken?: string;
 }
 

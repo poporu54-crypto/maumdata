@@ -11,6 +11,11 @@ import AdBanner from "@/components/AdBanner";
 import InteractiveDemoShowcase from "@/components/InteractiveDemoShowcase";
 import JsonLd from "@/components/JsonLd";
 import { buildHomePageJsonLd } from "@/lib/structuredData";
+import {
+  ExecutiveHeroVisual,
+  SolutionMiniSvg,
+  TrustShieldSvg,
+} from "@/components/ExecutiveSvgVisuals";
 
 export const revalidate = 300;
 
@@ -65,101 +70,171 @@ export default async function MainPage() {
   });
 
   return (
-    <div className="animate-fade-in" style={{ padding: "24px 0 80px 0" }}>
+    <div className="animate-fade-in" style={{ padding: "16px 0 80px 0" }}>
       <JsonLd data={homeJsonLd} />
-      <div className="container" style={{ maxWidth: "720px" }}>
-        
-        {/* 히어로 타이틀 */}
-        <div style={{ textAlign: "center", marginBottom: "48px" }}>
-          <div style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "8px",
-            backgroundColor: "var(--color-primary-light)",
-            color: "var(--color-primary)",
-            padding: "8px 16px",
-            borderRadius: "30px",
-            fontSize: "0.85rem",
-            fontWeight: 700,
-            marginBottom: "16px"
-          }}>
-            <span>✨ 마음데이타 독자적인 기업 분석 엔진</span>
+      <div className="container" style={{ maxWidth: "1360px" }}>
+
+        {/* Section 1 — Executive 2-Column Split Hero */}
+        <section className="exec-hero-section" aria-label="마음데이타 기업 검증 및 B2B 검색">
+          <div className="exec-hero-grid">
+            <div className="exec-hero-left">
+              <div className="exec-eyebrow">
+                <TrustShieldSvg size={18} />
+                <span>대한민국 공공데이터 기반 B2B 경영지원 플랫폼</span>
+              </div>
+
+              <h1 className="exec-hero-title">
+                거래처 리스크 검증부터{" "}
+                <span className="exec-hero-title-accent">공식 기업 관리 · 전자계약</span>까지
+              </h1>
+
+              <p className="exec-hero-subtitle">
+                국세청·금융위·국민연금·조달청 공식 데이터를 실시간으로 통합 조회하고,
+                자사 공식 브랜드 프로필 관리와 비대면 전자계약 체결까지 한곳에서 운영하세요.
+              </p>
+
+              <div className="exec-hero-search-wrap">
+                <SearchForm />
+              </div>
+
+              <div className="exec-trust-strip" aria-label="실시간 연동 공공기관">
+                <span className="exec-trust-chip">
+                  <span className="exec-trust-dot" />
+                  국세청 사업자 상태
+                </span>
+                <span className="exec-trust-chip">
+                  <span className="exec-trust-dot" />
+                  금융위·DART 재무공시
+                </span>
+                <span className="exec-trust-chip">
+                  <span className="exec-trust-dot" />
+                  국민연금 고용·연봉
+                </span>
+                <span className="exec-trust-chip">
+                  <span className="exec-trust-dot" />
+                  조달청·특허 IP 실시간 연동
+                </span>
+              </div>
+            </div>
+
+            <div className="exec-hero-right">
+              <ExecutiveHeroVisual />
+            </div>
           </div>
-          <h1 className="hero-title">
-            모든 기업 정보를 <br className="br-pc" />
-            한 번에, 정확하게
-          </h1>
-          <p className="hero-subtitle">
-            정교한 AI 기업 분석 지표와 실시간 상태 검증이 <br className="br-pc" />
-            하나로 융합된 대한민국 대표 민간 기업 데이터 포털
-          </p>
-        </div>
+        </section>
 
-        {/* 토스 스타일 대형 스마트 검색창 */}
-        <SearchForm />
-
-        {/* 실무자 · 취준생 킬러 도구 2종 바로가기 */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))",
-            gap: "12px",
-            marginTop: "-20px",
-            marginBottom: "28px",
-          }}
-        >
-          <Link
-            href="/bulk-check"
-            prefetch={false}
-            className="card related-card"
-            style={{
-              padding: "16px 18px",
-              border: "1px solid var(--color-border)",
-              backgroundColor: "var(--bg-color-card)",
-              textDecoration: "none",
-              color: "inherit",
-              display: "flex",
-              alignItems: "center",
-              gap: "12px",
-            }}
-          >
-            <span style={{ fontSize: "1.6rem", flexShrink: 0 }}>⚡</span>
+        {/* Section 2 — 경영지원 4대 핵심 솔루션 Bento Grid */}
+        <section aria-label="경영지원 4대 핵심 솔루션" style={{ marginTop: "8px" }}>
+          <div className="exec-section-head">
             <div>
-              <div style={{ fontSize: "0.94rem", fontWeight: 850, color: "var(--color-text-main)" }}>
-                사업자번호 100건 휴·폐업 일괄조회
-              </div>
-              <div style={{ fontSize: "0.77rem", color: "var(--color-text-desc)", marginTop: "2px" }}>
-                세금계산서 발행 전 계속·폐업·간이과세 1초 검증 &amp; 엑셀 저장
-              </div>
+              <div className="exec-section-kicker">EXECUTIVE B2B WORKFLOW</div>
+              <h2 className="exec-section-title">경영지원 4대 핵심 솔루션</h2>
             </div>
-          </Link>
+            <span style={{ fontSize: "0.8rem", color: "var(--color-text-desc)", fontWeight: 600 }}>
+              실무 검증 · 공식 기업 관리 · 계약 체결을 하나의 워크스페이스로
+            </span>
+          </div>
 
-          <Link
-            href="/compare"
-            prefetch={false}
-            className="card related-card"
-            style={{
-              padding: "16px 18px",
-              border: "1px solid var(--color-border)",
-              backgroundColor: "var(--bg-color-card)",
-              textDecoration: "none",
-              color: "inherit",
-              display: "flex",
-              alignItems: "center",
-              gap: "12px",
-            }}
-          >
-            <span style={{ fontSize: "1.6rem", flexShrink: 0 }}>⚖️</span>
-            <div>
-              <div style={{ fontSize: "0.94rem", fontWeight: 850, color: "var(--color-text-main)" }}>
-                A사 vs B사 기업 1:1 스펙 비교기
+          <div className="exec-bento-grid">
+            <Link href="/bulk-check" prefetch={false} className="exec-bento-card">
+              <div>
+                <div className="exec-bento-top">
+                  <div className="exec-bento-icon-wrap">
+                    <SolutionMiniSvg kind="due-diligence" />
+                  </div>
+                  <span className="exec-bento-badge">리스크 실사</span>
+                </div>
+                <h3 className="exec-bento-title" style={{ marginTop: "14px" }}>
+                  거래처 100건 일괄 실사
+                </h3>
+                <p className="exec-bento-desc">
+                  세금계산서 발행 전 휴·폐업 1초 검증 &amp; 엑셀 저장
+                </p>
               </div>
-              <div style={{ fontSize: "0.77rem", color: "var(--color-text-desc)", marginTop: "2px" }}>
-                두 기업의 추정 평균연봉 · 입퇴사율 · 3개년 매출 맞대결
+              <span className="exec-bento-cta">일괄 조회 시작 ➔</span>
+            </Link>
+
+            <Link href="/workspace" prefetch={false} className="exec-bento-card">
+              <div>
+                <div className="exec-bento-top">
+                  <div className="exec-bento-icon-wrap">
+                    <SolutionMiniSvg kind="brand-verify" />
+                  </div>
+                  <span className="exec-bento-badge">공식 인증</span>
+                </div>
+                <h3 className="exec-bento-title" style={{ marginTop: "14px" }}>
+                  기업 공식 인증 · 프로필 관리
+                </h3>
+                <p className="exec-bento-desc">
+                  임직원·거래처를 위한 공식 브랜드 꾸미기 &amp; 재무 비공개 설정
+                </p>
               </div>
+              <span className="exec-bento-cta">기업관리 열기 ➔</span>
+            </Link>
+
+            <Link href="/form" prefetch={false} className="exec-bento-card">
+              <div>
+                <div className="exec-bento-top">
+                  <div className="exec-bento-icon-wrap">
+                    <SolutionMiniSvg kind="smart-contract" />
+                  </div>
+                  <span className="exec-bento-badge">전자계약</span>
+                </div>
+                <h3 className="exec-bento-title" style={{ marginTop: "14px" }}>
+                  무료 전자계약 · 300+종 서식
+                </h3>
+                <p className="exec-bento-desc">
+                  근로·용역·NDA 작성, 비대면 서명 및 영구 보관
+                </p>
+              </div>
+              <span className="exec-bento-cta">서식 · 계약 작성 ➔</span>
+            </Link>
+
+            <Link href="/compare" prefetch={false} className="exec-bento-card">
+              <div>
+                <div className="exec-bento-top">
+                  <div className="exec-bento-icon-wrap">
+                    <SolutionMiniSvg kind="market-intel" />
+                  </div>
+                  <span className="exec-bento-badge">정밀 비교</span>
+                </div>
+                <h3 className="exec-bento-title" style={{ marginTop: "14px" }}>
+                  1:1 기업 스펙 · 연봉 비교
+                </h3>
+                <p className="exec-bento-desc">
+                  실데이터 기반 임직원·추정연봉·매출 정밀 비교
+                </p>
+              </div>
+              <span className="exec-bento-cta">기업 비교하기 ➔</span>
+            </Link>
+          </div>
+        </section>
+
+        {/* Section 3 — 기업 공식 담당자 워크스페이스 스포트라이트 배너 */}
+        <section className="exec-spotlight-card" aria-label="기업 공식 담당자 워크스페이스 안내">
+          <div className="exec-spotlight-copy">
+            <div className="exec-spotlight-eyebrow">
+              <span>OFFICIAL CORPORATE WORKSPACE</span>
             </div>
-          </Link>
-        </div>
+            <h2 className="exec-spotlight-title">
+              우리 기업의 공식 정보와 공개 범위를 직접 관리하세요
+            </h2>
+            <p className="exec-spotlight-desc">
+              공공데이터 임의 조작은 불가하지만, 우리 회사 공식 소개·로고·채용 링크는 직접 관리하고
+              급여·재무·주가 비공개 여부도 직접 설정할 수 있습니다.
+            </p>
+          </div>
+          <div className="exec-spotlight-actions">
+            <Link href="/workspace" prefetch={false} className="exec-spotlight-btn-primary">
+              <span>🏢</span>
+              <span>우리 기업 공식 인증 시작</span>
+            </Link>
+            <Link href="/login" prefetch={false} className="exec-spotlight-btn-secondary">
+              <span>🔐</span>
+              <span>기업 관리자 로그인</span>
+            </Link>
+          </div>
+        </section>
 
         {/* 1초 실데이터 미리보기 쇼케이스 */}
         <InteractiveDemoShowcase companies={stats.demoShowcaseCompanies} />
@@ -515,8 +590,8 @@ export default async function MainPage() {
 
           <div style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))",
-            gap: "24px"
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))",
+            gap: "20px"
           }}>
             {/* 서비스 1: 지역 상권 분석 */}
             <div className="card" style={{
@@ -633,6 +708,59 @@ export default async function MainPage() {
 
           </div>
         </div>
+
+        {/* 하단 B2B 경영지원 포털 CTA */}
+        <section
+          aria-label="마음데이타 B2B 시작하기"
+          className="card"
+          style={{
+            marginTop: "40px",
+            padding: "28px 32px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: "20px",
+            border: "1px solid var(--color-border)",
+            backgroundColor: "var(--bg-color-card)",
+          }}
+        >
+          <div style={{ flex: "1 1 360px", minWidth: 0 }}>
+            <div style={{ fontSize: "0.75rem", fontWeight: 800, color: "var(--color-primary)", marginBottom: "4px" }}>
+              MAUMDATA FOR ENTERPRISE
+            </div>
+            <h2 style={{ fontSize: "1.22rem", fontWeight: 850, color: "var(--color-text-main)", margin: "0 0 6px 0", wordBreak: "keep-all" }}>
+              거래처 사전 검증부터 공식 기업 관리 · 전자계약까지 바로 시작하세요
+            </h2>
+            <p style={{ fontSize: "0.86rem", color: "var(--color-text-desc)", margin: 0, wordBreak: "keep-all" }}>
+              별도 프로그램 설치 없이 웹에서 즉시 사업자 일괄 검증, 공식 기업 인증, 비대면 전자계약을 이용할 수 있습니다.
+            </p>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" }}>
+            <Link href="/bulk-check" prefetch={false} className="btn-primary" style={{ textDecoration: "none", fontSize: "0.88rem", padding: "11px 18px" }}>
+              거래처 일괄 실사
+            </Link>
+            <Link href="/workspace" prefetch={false} className="btn-secondary" style={{ textDecoration: "none", fontSize: "0.88rem", padding: "11px 18px" }}>
+              기업 공식 관리
+            </Link>
+            <Link
+              href="/form"
+              prefetch={false}
+              style={{
+                textDecoration: "none",
+                fontSize: "0.88rem",
+                fontWeight: 700,
+                padding: "11px 16px",
+                borderRadius: "10px",
+                border: "1px solid var(--color-border)",
+                color: "var(--color-text-main)",
+                backgroundColor: "var(--bg-color-main)",
+              }}
+            >
+              무료 서식 · 전자계약
+            </Link>
+          </div>
+        </section>
 
       </div>
     </div>

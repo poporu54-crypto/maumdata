@@ -14,12 +14,13 @@ export async function GET(request: NextRequest) {
   const source = searchParams.get("source") || "";
   const returnTo = sanitizeReturnToPath(searchParams.get("returnTo"));
   const baseOrigin = getSafeBaseOrigin(request);
+  const errorBasePath = returnTo.startsWith("/login") ? "/login" : "/contracts";
 
   const clientId = (process.env.KAKAO_CLIENT_ID || "").trim();
   const redirectUri = `${baseOrigin}/api/auth/kakao/callback`;
 
   if (!clientId) {
-    return NextResponse.redirect(`${baseOrigin}/contracts?auth_error=kakao_not_configured`);
+    return NextResponse.redirect(`${baseOrigin}${errorBasePath}?auth_error=kakao_not_configured`);
   }
 
   const nonce = createOAuthNonce();

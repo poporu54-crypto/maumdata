@@ -147,7 +147,7 @@ export async function GET(
     // 1. Primary Key 단건 조회 (~1ms, Seq Scan 0건)
     const dbRes = await query(
       `SELECT b_no, b_nm, p_nm, b_adr, b_sector, b_type, main_biz,
-              tax_type, b_stt, b_stt_cd, tel_no, enp_tlno, rep_email, crno
+              tax_type, b_stt, b_stt_cd, tel_no, enp_tlno, phone_override, rep_email, crno
        FROM public.businesses
        WHERE b_no = $1
        LIMIT 1`,
@@ -160,7 +160,7 @@ export async function GET(
       const bStt = resolveStatusLabel(cleanValue(row.b_stt), bSttCd);
       const sector = cleanValue(row.b_sector) || cleanValue(row.main_biz);
       const bizType = cleanValue(row.b_type) || cleanValue(row.main_biz);
-      const tel = cleanValue(row.tel_no) || cleanValue(row.enp_tlno);
+      const tel = cleanValue(row.phone_override) || cleanValue(row.tel_no) || cleanValue(row.enp_tlno);
 
       return NextResponse.json(
         {

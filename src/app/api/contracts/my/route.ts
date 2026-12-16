@@ -11,7 +11,10 @@ export const dynamic = "force-dynamic";
 
 function isVerifiedOAuthUser(authUser: SessionUserPayload | null): boolean {
   return Boolean(
-    authUser && (authUser.provider === "kakao" || authUser.provider === "google")
+    authUser &&
+      (authUser.provider === "kakao" ||
+        authUser.provider === "google" ||
+        authUser.provider === "naver")
   );
 }
 

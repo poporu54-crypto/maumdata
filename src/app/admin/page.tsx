@@ -7,6 +7,7 @@ import AdminDashboard, {
   type AdminStats,
   type NoNameBusiness,
 } from "@/components/AdminDashboard";
+import type { BusinessVerificationRequest } from "@/lib/businessOwnerDb";
 
 interface FeedbackItem {
   id: number;
@@ -44,13 +45,17 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const [adminMode, setAdminMode] = useState<"feedback" | "company">("feedback");
+  const [adminMode, setAdminMode] = useState<"feedback" | "company" | "verifications">("feedback");
 
   const [feedbacks, setFeedbacks] = useState<FeedbackItem[]>([]);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
 
   const [editRequests, setEditRequests] = useState<EditRequest[]>([]);
+  const [verifications, setVerifications] = useState<BusinessVerificationRequest[]>([]);
+  const [verificationFilter, setVerificationFilter] = useState<"ALL" | "PENDING" | "APPROVED" | "REJECTED">("ALL");
+  const [reviewerNotes, setReviewerNotes] = useState<Record<number, string>>({});
+  const [reviewingId, setReviewingId] = useState<number | null>(null);
   const [companyStats, setCompanyStats] = useState<AdminStats>({
     totalBusinesses: 0,
     noNameBusinesses: 0,
@@ -62,7 +67,7 @@ export default function AdminPage() {
   const loadAllAdminData = useCallback(async () => {
     setLoading(true);
     try {
-      const [fbRes, reqRes, statsRes] = await Promise.all([
+      const [fbRes, reqRes, statsRes, verRes] = await Promise.all([
         fetch("/api/feedback", { cache: "no-store" }),
         fetch("/api/admin/requests", { cache: "no-store" }),
         fetch("/api/admin/bulk-sync", {
@@ -70,6 +75,7 @@ export default function AdminPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ onlyStats: true }),
         }),
+        fetch("/api/admin/verifications", { cache: "no-store" }),
       ]);
 
       if (fbRes.status === 401 || fbRes.status === 403) {
@@ -93,6 +99,11 @@ export default function AdminPage() {
         if (Array.isArray(stData.noNameBusinesses)) {
           setNoNameBusinesses(stData.noNameBusinesses);
         }
+      }
+
+      if (verRes.ok) {
+        const verData = await verRes.json();
+        setVerifications(Array.isArray(verData.requests) ? verData.requests : []);
       }
     } catch (err) {
       console.error("관리자 데이터 로드 오류:", err);
@@ -172,7 +183,45 @@ export default function AdminPage() {
     setInputKey("");
     setFeedbacks([]);
     setEditRequests([]);
+    setVerifications([]);
     setNoNameBusinesses([]);
+  };
+
+  const handleReviewVerification = async (
+    id: number,
+    decision: "APPROVED" | "REJECTED"
+  ) => {
+    const confirmMsg =
+      decision === "APPROVED"
+        ? "이 기업의 공식 관리자 인증을 승인하시겠습니까?"
+        : "이 기업의 공식 관리자 인증 신청을 반려하시겠습니까?";
+    if (!confirm(confirmMsg)) return;
+
+    setReviewingId(id);
+    try {
+      const res = await fetch(`/api/admin/verifications/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          decision,
+          reviewerNote: (reviewerNotes[id] || "").trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "심사 처리에 실패했습니다.");
+      }
+
+      setVerifications((prev) =>
+        prev.map((item) => (item.id === id ? data.request : item))
+      );
+    } catch (err: unknown) {
+      alert(
+        err instanceof Error ? err.message : "심사 처리 중 오류가 발생했습니다."
+      );
+    } finally {
+      setReviewingId(null);
+    }
   };
 
   const handleUpdateStatus = async (id: number, currentStatus: string) => {
@@ -224,6 +273,12 @@ export default function AdminPage() {
 
   const pendingCount = feedbacks.filter((f) => f.status === "PENDING").length;
   const resolvedCount = feedbacks.filter((f) => f.status === "RESOLVED").length;
+  const pendingVerificationsCount = verifications.filter(
+    (v) => v.status === "PENDING"
+  ).length;
+  const filteredVerifications = verifications.filter((v) =>
+    verificationFilter === "ALL" ? true : v.status === verificationFilter
+  );
 
   const getCategoryBadge = (cat?: string) => {
     switch (cat) {
@@ -327,7 +382,7 @@ export default function AdminPage() {
   // 2. 관리자 통합 대시보드 화면
   return (
     <div className="animate-fade-in" style={{ padding: "32px 0 80px 0" }}>
-      <div className="container" style={{ maxWidth: "1180px" }}>
+      <div className="container" style={{ maxWidth: "1440px" }}>
         {/* 상단 헤더 바 */}
         <div
           style={{
@@ -459,6 +514,28 @@ export default function AdminPage() {
           >
             🏢 기업 수정 제안 · 누락 상호 관리 ({editRequests.length}건 대기)
           </button>
+          <button
+            type="button"
+            onClick={() => setAdminMode("verifications")}
+            style={{
+              padding: "12px 20px",
+              borderRadius: "12px",
+              border:
+                adminMode === "verifications"
+                  ? "1px solid var(--color-primary)"
+                  : "1px solid var(--color-border)",
+              backgroundColor:
+                adminMode === "verifications"
+                  ? "var(--color-primary)"
+                  : "var(--bg-color-card)",
+              color: adminMode === "verifications" ? "#ffffff" : "var(--color-text-main)",
+              fontWeight: 800,
+              fontSize: "0.95rem",
+              cursor: "pointer",
+            }}
+          >
+            🏢 기업 공식 인증 심사 ({pendingVerificationsCount}건 대기)
+          </button>
         </div>
 
         {adminMode === "company" ? (
@@ -468,6 +545,338 @@ export default function AdminPage() {
             stats={companyStats}
             noNameBusinesses={noNameBusinesses}
           />
+        ) : adminMode === "verifications" ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+            <div
+              className="card"
+              style={{
+                padding: "16px 20px",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: "12px",
+              }}
+            >
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                {[
+                  { id: "ALL" as const, label: `전체 (${verifications.length})` },
+                  {
+                    id: "PENDING" as const,
+                    label: `대기 중 (${verifications.filter((v) => v.status === "PENDING").length})`,
+                  },
+                  {
+                    id: "APPROVED" as const,
+                    label: `승인됨 (${verifications.filter((v) => v.status === "APPROVED").length})`,
+                  },
+                  {
+                    id: "REJECTED" as const,
+                    label: `반려됨 (${verifications.filter((v) => v.status === "REJECTED").length})`,
+                  },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setVerificationFilter(tab.id)}
+                    style={{
+                      padding: "8px 14px",
+                      borderRadius: "8px",
+                      border: "none",
+                      backgroundColor:
+                        verificationFilter === tab.id
+                          ? "var(--color-primary)"
+                          : "var(--bg-color-main)",
+                      color:
+                        verificationFilter === tab.id
+                          ? "#ffffff"
+                          : "var(--color-text-sub)",
+                      fontWeight: verificationFilter === tab.id ? 700 : 500,
+                      fontSize: "0.85rem",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <div style={{ fontSize: "0.82rem", color: "var(--color-text-desc)" }}>
+                국세청 3중 검증 · 사내 도메인 일치 · R2 증빙서류를 확인 후 승인/반려 처리합니다.
+              </div>
+            </div>
+
+            {filteredVerifications.length === 0 ? (
+              <div
+                className="card"
+                style={{
+                  padding: "60px 20px",
+                  textAlign: "center",
+                  color: "var(--color-text-desc)",
+                }}
+              >
+                <div style={{ fontSize: "2.4rem", marginBottom: "10px" }}>🏢</div>
+                <p style={{ margin: 0 }}>해당 상태의 기업 공식 인증 신청 건이 없습니다.</p>
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                {filteredVerifications.map((v) => {
+                  const isPending = v.status === "PENDING";
+                  const statusColor =
+                    v.status === "APPROVED"
+                      ? "var(--color-success)"
+                      : v.status === "REJECTED"
+                        ? "var(--color-danger)"
+                        : "#f59e0b";
+
+                  return (
+                    <div
+                      key={v.id}
+                      className="card"
+                      style={{
+                        padding: "22px",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "12px",
+                        borderLeft: `5px solid ${statusColor}`,
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          flexWrap: "wrap",
+                          gap: "8px",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                          <span
+                            style={{
+                              padding: "3px 9px",
+                              borderRadius: "6px",
+                              fontSize: "0.76rem",
+                              fontWeight: 800,
+                              backgroundColor:
+                                v.status === "APPROVED"
+                                  ? "rgba(16, 185, 129, 0.14)"
+                                  : v.status === "REJECTED"
+                                    ? "rgba(239, 68, 68, 0.14)"
+                                    : "rgba(245, 158, 11, 0.14)",
+                              color: statusColor,
+                            }}
+                          >
+                            {v.status === "APPROVED"
+                              ? "승인됨"
+                              : v.status === "REJECTED"
+                                ? "반려됨"
+                                : "심사 대기"}
+                          </span>
+                          <strong style={{ fontSize: "1.05rem" }}>
+                            {v.companyName || v.bNo}
+                          </strong>
+                          <Link
+                            href={`/biz/${v.bNo}`}
+                            prefetch={false}
+                            style={{
+                              fontSize: "0.8rem",
+                              color: "var(--color-primary)",
+                              textDecoration: "underline",
+                            }}
+                          >
+                            ({v.bNo}) 상세보기
+                          </Link>
+                        </div>
+                        <span style={{ fontSize: "0.8rem", color: "var(--color-text-desc)" }}>
+                          #{v.id} · {new Date(v.createdAt).toLocaleString("ko-KR")}
+                        </span>
+                      </div>
+
+                      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", fontSize: "0.78rem" }}>
+                        <span
+                          style={{
+                            padding: "4px 9px",
+                            borderRadius: "6px",
+                            fontWeight: 700,
+                            backgroundColor:
+                              v.ntsValidateCode === "01"
+                                ? "rgba(16, 185, 129, 0.14)"
+                                : "rgba(239, 68, 68, 0.12)",
+                            color:
+                              v.ntsValidateCode === "01"
+                                ? "var(--color-success)"
+                                : "var(--color-danger)",
+                          }}
+                        >
+                          국세청 3중 검증:{" "}
+                          {v.ntsValidateCode === "01"
+                            ? "01 일치"
+                            : v.ntsValidateCode === "02"
+                              ? "불일치(02)"
+                              : "미확인"}
+                        </span>
+
+                        <span
+                          style={{
+                            padding: "4px 9px",
+                            borderRadius: "6px",
+                            fontWeight: 700,
+                            backgroundColor: v.emailDomainMatched
+                              ? "rgba(49, 130, 246, 0.14)"
+                              : "var(--bg-color-main)",
+                            color: v.emailDomainMatched
+                              ? "var(--color-primary)"
+                              : "var(--color-text-sub)",
+                            border: "1px solid var(--color-border)",
+                          }}
+                        >
+                          {v.emailDomainMatched
+                            ? "✓ 사내 도메인 이메일 일치"
+                            : "일반/개인 이메일"}
+                        </span>
+
+                        <span
+                          style={{
+                            padding: "4px 9px",
+                            borderRadius: "6px",
+                            fontWeight: 600,
+                            backgroundColor: "var(--bg-color-main)",
+                            border: "1px solid var(--color-border)",
+                            color: "var(--color-text-sub)",
+                          }}
+                        >
+                          {v.proofR2Key
+                            ? `☁️ R2 증빙 보관됨 (${v.proofFilename || v.proofR2Key})`
+                            : v.proofFilename
+                              ? `📎 파일 첨부 (${v.proofFilename})`
+                              : "증빙서류 미첨부"}
+                        </span>
+                      </div>
+
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+                          gap: "10px",
+                          padding: "12px 14px",
+                          borderRadius: "10px",
+                          backgroundColor: "var(--bg-color-main)",
+                          border: "1px solid var(--color-border)",
+                          fontSize: "0.84rem",
+                        }}
+                      >
+                        <div>
+                          <strong>신청자:</strong> {v.applicantName} ({v.applicantRole})
+                        </div>
+                        <div>
+                          <strong>연락처:</strong> {v.applicantPhone}
+                        </div>
+                        <div>
+                          <strong>계정 이메일:</strong> {v.userEmail}
+                        </div>
+                        <div>
+                          <strong>제출 대표자/개업일:</strong> {v.submittedCeoName} /{" "}
+                          {v.submittedStartDt}
+                        </div>
+                      </div>
+
+                      {v.note && (
+                        <div
+                          style={{
+                            padding: "10px 12px",
+                            borderRadius: "8px",
+                            backgroundColor: "var(--bg-color-main)",
+                            fontSize: "0.83rem",
+                            color: "var(--color-text-sub)",
+                          }}
+                        >
+                          <strong>신청 메모:</strong> {v.note}
+                        </div>
+                      )}
+
+                      {v.reviewerNote && !isPending && (
+                        <div
+                          style={{
+                            padding: "10px 12px",
+                            borderRadius: "8px",
+                            backgroundColor: "var(--bg-color-main)",
+                            fontSize: "0.83rem",
+                            color: "var(--color-text-main)",
+                          }}
+                        >
+                          <strong>처리 코멘트:</strong> {v.reviewerNote}
+                        </div>
+                      )}
+
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: "10px",
+                          alignItems: "center",
+                          flexWrap: "wrap",
+                          borderTop: "1px solid var(--color-border)",
+                          paddingTop: "12px",
+                        }}
+                      >
+                        <input
+                          type="text"
+                          value={reviewerNotes[v.id] ?? v.reviewerNote ?? ""}
+                          onChange={(e) =>
+                            setReviewerNotes((prev) => ({
+                              ...prev,
+                              [v.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="심사 메모 / 반려 사유 입력 (선택)"
+                          style={{
+                            flex: 1,
+                            minWidth: "220px",
+                            padding: "9px 12px",
+                            borderRadius: "8px",
+                            border: "1px solid var(--color-border)",
+                            backgroundColor: "var(--bg-color-main)",
+                            fontSize: "0.84rem",
+                          }}
+                        />
+                        <button
+                          type="button"
+                          disabled={reviewingId === v.id}
+                          onClick={() => handleReviewVerification(v.id, "APPROVED")}
+                          style={{
+                            padding: "9px 16px",
+                            borderRadius: "8px",
+                            border: "none",
+                            backgroundColor: "#059669",
+                            color: "#ffffff",
+                            fontWeight: 700,
+                            fontSize: "0.84rem",
+                            cursor: reviewingId === v.id ? "wait" : "pointer",
+                          }}
+                        >
+                          ✓ 승인
+                        </button>
+                        <button
+                          type="button"
+                          disabled={reviewingId === v.id}
+                          onClick={() => handleReviewVerification(v.id, "REJECTED")}
+                          style={{
+                            padding: "9px 16px",
+                            borderRadius: "8px",
+                            border: "1px solid rgba(239, 68, 68, 0.3)",
+                            backgroundColor: "rgba(239, 68, 68, 0.1)",
+                            color: "var(--color-danger)",
+                            fontWeight: 700,
+                            fontSize: "0.84rem",
+                            cursor: reviewingId === v.id ? "wait" : "pointer",
+                          }}
+                        >
+                          ✕ 반려
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         ) : (
           <>
             {/* 핵심 통계 지표 카드 */}

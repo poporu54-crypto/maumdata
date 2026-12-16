@@ -672,7 +672,7 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
   return (
     <div className="animate-fade-in" style={{ padding: "32px 0 84px 0" }}>
       <JsonLd data={jsonLd} />
-      <div className="container" style={{ maxWidth: "960px" }}>
+      <div className="container" style={{ maxWidth: "1360px" }}>
         {/* 브레드크럼 */}
         <nav
           aria-label="이동 경로"

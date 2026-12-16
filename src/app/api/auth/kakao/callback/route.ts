@@ -27,6 +27,8 @@ export async function GET(request: NextRequest) {
   const redirectUri = `${baseOrigin}/api/auth/kakao/callback`;
 
   const stateInfo = verifySignedOAuthState(rawState, cookieNonce);
+  const errorBasePath =
+    stateInfo.valid && stateInfo.returnTo.startsWith("/login") ? "/login" : "/contracts";
 
   if (!code) {
     const safeTarget = stateInfo.valid ? stateInfo.returnTo : "/contracts";
@@ -42,7 +44,9 @@ export async function GET(request: NextRequest) {
     const clientSecret = (process.env.KAKAO_CLIENT_SECRET || "").trim();
 
     if (!clientId) {
-      return redirectWithClearedNonce(`${baseOrigin}/contracts?auth_error=kakao_not_configured`);
+      return redirectWithClearedNonce(
+        `${baseOrigin}${errorBasePath}?auth_error=kakao_not_configured`
+      );
     }
 
     const tokenParams = new URLSearchParams({
@@ -137,6 +141,6 @@ export async function GET(request: NextRequest) {
     return res;
   } catch (err) {
     console.error("Kakao OAuth error:", err);
-    return redirectWithClearedNonce(`${baseOrigin}/contracts?auth_error=oauth_failed`);
+    return redirectWithClearedNonce(`${baseOrigin}${errorBasePath}?auth_error=oauth_failed`);
   }
 }

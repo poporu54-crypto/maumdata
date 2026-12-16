@@ -27,6 +27,8 @@ export async function GET(request: NextRequest) {
   const redirectUri = `${baseOrigin}/api/auth/google/callback`;
 
   const stateInfo = verifySignedOAuthState(rawState, cookieNonce);
+  const errorBasePath =
+    stateInfo.valid && stateInfo.returnTo.startsWith("/login") ? "/login" : "/contracts";
 
   if (!code) {
     const safeTarget = stateInfo.valid ? stateInfo.returnTo : "/contracts";
@@ -42,7 +44,9 @@ export async function GET(request: NextRequest) {
     const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || "").trim();
 
     if (!clientId || !clientSecret) {
-      return redirectWithClearedNonce(`${baseOrigin}/contracts?auth_error=google_not_configured`);
+      return redirectWithClearedNonce(
+        `${baseOrigin}${errorBasePath}?auth_error=google_not_configured`
+      );
     }
 
     const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
@@ -127,6 +131,6 @@ export async function GET(request: NextRequest) {
     return res;
   } catch (err) {
     console.error("Google OAuth error:", err);
-    return redirectWithClearedNonce(`${baseOrigin}/contracts?auth_error=oauth_failed`);
+    return redirectWithClearedNonce(`${baseOrigin}${errorBasePath}?auth_error=oauth_failed`);
   }
 }

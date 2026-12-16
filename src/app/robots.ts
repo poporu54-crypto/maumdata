@@ -3,6 +3,8 @@ import type { MetadataRoute } from "next";
 const DISALLOWED_PATHS = [
   "/api/",
   "/admin",
+  "/login",
+  "/workspace",
   "/sign/",
   "/search",
   "/compare?*",

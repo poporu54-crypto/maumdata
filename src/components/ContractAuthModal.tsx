@@ -85,7 +85,7 @@ export default function ContractAuthModal({
     }
   };
 
-  const handleSocialLogin = (provider: "kakao" | "google") => {
+  const handleSocialLogin = (provider: "kakao" | "google" | "naver") => {
     setErrorMsg("");
 
     if (isAppEnvironment()) {
@@ -113,7 +113,7 @@ export default function ContractAuthModal({
         return;
       }
       setErrorMsg(
-        "카카오톡·인앱 브라우저에서는 Google 보안 정책상 구글 로그인이 차단됩니다. 위의 [카카오로 1초 시작하기] 또는 아래 [이메일 간편 시작]을 이용해 주세요."
+        "카카오톡·인앱 브라우저에서는 Google 보안 정책상 구글 로그인이 차단됩니다. 위의 [카카오·네이버 1초 시작하기] 또는 아래 [이메일 간편 시작]을 이용해 주세요."
       );
       return;
     }
@@ -226,6 +226,37 @@ export default function ContractAuthModal({
               >
                 <span>💬</span>
                 <span>카카오로 1초 시작하기</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSocialLogin("naver")}
+                style={{
+                  width: "100%",
+                  padding: "12px 16px",
+                  borderRadius: "12px",
+                  border: "none",
+                  backgroundColor: "#03C75A",
+                  color: "#ffffff",
+                  fontWeight: 800,
+                  fontSize: "0.92rem",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "8px",
+                }}
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 20 20"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d="M13.5 10.6L6.2 0H0v20h6.5V9.4L13.8 20H20V0h-6.5v10.6z" />
+                </svg>
+                <span>네이버로 1초 시작하기</span>
               </button>
 
               <button

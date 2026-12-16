@@ -3,7 +3,7 @@ import React from "react";
 export default function SearchLoading() {
   return (
     <div style={{ padding: "24px 0 80px 0" }}>
-      <div className="container" style={{ maxWidth: "720px" }}>
+      <div className="container" style={{ maxWidth: "1160px" }}>
         <div style={{ marginBottom: "32px", display: "flex", flexDirection: "column", gap: "10px" }}>
           <div className="skeleton-pulse" style={{ width: "55%", height: "30px", borderRadius: "8px" }} />
           <div className="skeleton-pulse" style={{ width: "78%", height: "16px", borderRadius: "6px" }} />

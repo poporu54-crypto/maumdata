@@ -192,7 +192,7 @@ export default async function MarketAreaPage({ params }: PageProps) {
   return (
     <div className="animate-fade-in" style={{ padding: "24px 0 80px 0" }}>
       <JsonLd data={dongDatasetJsonLd} />
-      <div className="container" style={{ maxWidth: "720px" }}>
+      <div className="container" style={{ maxWidth: "1360px" }}>
 
         {/* 타이틀 헤더 */}
         <div style={{ marginBottom: "32px" }}>

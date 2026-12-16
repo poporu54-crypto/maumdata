@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import MaumDataLogo from "./MaumDataLogo";
+import HeaderAuthButton from "./HeaderAuthButton";
 import { vibrateDevice, useAppModalBack } from "@/lib/appBridge";
 
 const MOBILE_MENU_SECTIONS = [
@@ -29,6 +30,8 @@ const MOBILE_MENU_SECTIONS = [
       { href: "/form/resignation", icon: "📄", label: "표준 사직서 작성", desc: "모바일 서명 날인 즉시 완성" },
       { href: "/contracts", icon: "📁", label: "내 영구 계약 보관함", desc: "체결 계약서 클라우드 영구 열람" },
       { href: "/extension", icon: "🧩", label: "크롬 확장프로그램", desc: "웹페이지 사업자번호 드래그·우클릭 즉시 조회" },
+      { href: "/workspace", icon: "🏢", label: "기업 공식 인증 · 내 기업 관리", desc: "공식 소개·로고 등록 및 급여·재무 비공개 설정" },
+      { href: "/login", icon: "🔐", label: "기업·회원 로그인", desc: "워크스페이스 및 전자계약 통합 로그인" },
       { href: "/partners", icon: "💼", label: "기업 공식 인증 · B2B 제휴", desc: "공식 프로필 등록 · 거래처 폐업 알림 신청" },
     ],
   },
@@ -220,8 +223,9 @@ export default function Header() {
             </nav>
           </div>
 
-          {/* 3. 우측 고정 액션 영역 (테마 토글 + 모바일 전체메뉴 버튼) */}
+          {/* 3. 우측 고정 액션 영역 (로그인/기업관리 + 테마 토글 + 모바일 전체메뉴 버튼) */}
           <div className="header-right-actions">
+            <HeaderAuthButton />
             <div id="theme-toggle-container" className="theme-toggle-wrapper"></div>
             <button
               type="button"

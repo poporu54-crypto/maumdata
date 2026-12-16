@@ -3,6 +3,7 @@ import { pool } from "@/lib/db";
 import { validateBizrNo } from "@/lib/bizValidation";
 import { getKoreanOgFonts } from "@/lib/ogFont";
 import { estimateAnnualSalaryManwon, resolveMarketBoard } from "@/lib/directoryConfig";
+import { isInactiveOrBankruptBusiness } from "@/lib/bizStatusHelpers";
 import { formatBizNo, formatEokToKorean, sanitizeSectorLabel } from "@/lib/statFormatters";
 
 export const runtime = "nodejs";
@@ -20,6 +21,7 @@ const NOT_FOUND_HEADERS = {
 
 interface BizOgRow {
   b_nm: string | null;
+  p_nm: string | null;
   b_stt: string | null;
   b_stt_cd: string | null;
   tax_type: string | null;
@@ -32,6 +34,9 @@ interface BizOgRow {
   latest_operating_income: number | string | null;
   market_board: string | null;
   listing_status: string | null;
+  is_official_verified: boolean | null;
+  hide_salary: boolean | null;
+  hide_financials: boolean | null;
 }
 
 function truncateText(text: string, maxLen: number): string {
@@ -143,12 +148,14 @@ export default async function BizOpenGraphImage({
   try {
     const res = await pool.query<BizOgRow>(
       `SELECT
-         b_nm, b_stt, b_stt_cd, tax_type, b_sector,
-         nps_sbscrb_nmps, nps_chrg_amt, fsc_avg_salary,
-         latest_fin_year, latest_revenue, latest_operating_income,
-         market_board, listing_status
-       FROM public.businesses
-       WHERE b_no = $1
+         b.b_nm, b.p_nm, b.b_stt, b.b_stt_cd, b.tax_type, b.b_sector,
+         b.nps_sbscrb_nmps, b.nps_chrg_amt, b.fsc_avg_salary,
+         b.latest_fin_year, b.latest_revenue, b.latest_operating_income,
+         b.market_board, b.listing_status,
+         cp.is_official_verified, cp.hide_salary, cp.hide_financials
+       FROM public.businesses b
+       LEFT JOIN public.business_custom_profiles cp ON cp.b_no = b.b_no
+       WHERE b.b_no = $1
        LIMIT 1`,
       [cleanBNo]
     );
@@ -186,8 +193,13 @@ export default async function BizOpenGraphImage({
     ? resolveStatusStyle(row.b_stt_cd, row.b_stt)
     : resolveStatusStyle(null, "국세청 실시간 조회");
 
-  const marketBoard =
-    row?.market_board === "KOSPI" || row?.market_board === "KOSDAQ"
+  const inactiveFlags = isInactiveOrBankruptBusiness(row?.b_stt_cd, row?.b_stt, row?.p_nm);
+  const isOfficialVerified = Boolean(row.is_official_verified && !inactiveFlags.isInactiveListing);
+  const hideSalary = isOfficialVerified && Boolean(row.hide_salary);
+  const hideFinancials = isOfficialVerified && Boolean(row.hide_financials);
+  const marketBoard = inactiveFlags.isInactiveListing
+    ? null
+    : row?.market_board === "KOSPI" || row?.market_board === "KOSDAQ"
       ? row.market_board
       : resolveMarketBoard(row?.listing_status);
 
@@ -195,9 +207,11 @@ export default async function BizOpenGraphImage({
   const displaySector =
     row && rawSector && rawSector !== "법인 사업장" ? truncateText(rawSector, 34) : "";
 
-  const salaryMetric = row
-    ? resolveSalaryMetric(row)
-    : { label: "추정 평균연봉", value: "공시 확인 중", sub: "국민연금 · 금융위 연동" };
+  const salaryMetric = hideSalary
+    ? { label: "추정 평균연봉", value: "비공개 설정", sub: "기업 공식 인증 요청" }
+    : row
+      ? resolveSalaryMetric(row)
+      : { label: "추정 평균연봉", value: "공시 확인 중", sub: "국민연금 · 금융위 연동" };
 
   const employees = row?.nps_sbscrb_nmps ? Number(row.nps_sbscrb_nmps) : 0;
   const empValue =
@@ -218,7 +232,13 @@ export default async function BizOpenGraphImage({
   const finYear = row?.latest_fin_year ? Number(row.latest_fin_year) : null;
 
   let thirdCard: { label: string; value: string; sub: string };
-  if (revRaw !== null && Number.isFinite(revRaw) && revRaw > 0) {
+  if (hideFinancials && revRaw !== null && Number.isFinite(revRaw) && revRaw > 0) {
+    thirdCard = {
+      label: "결산 재무지표",
+      value: "비공개 설정",
+      sub: "기업 공식 인증 요청",
+    };
+  } else if (revRaw !== null && Number.isFinite(revRaw) && revRaw > 0) {
     thirdCard = {
       label: finYear ? `${finYear}년 연간 매출액` : "최근 연간 매출액",
       value: formatEokToKorean(revRaw),
@@ -248,6 +268,7 @@ export default async function BizOpenGraphImage({
     formattedBNo,
     statusInfo.label,
     marketBoard || "",
+    isOfficialVerified ? "✓ 공식인증" : "",
     displaySector,
     salaryMetric.label,
     salaryMetric.value,
@@ -257,6 +278,9 @@ export default async function BizOpenGraphImage({
     thirdCard.label,
     thirdCard.value,
     thirdCard.sub,
+    "비공개 설정",
+    "기업 공식 인증 요청",
+    "결산 재무지표",
     "마음데이타 · MAUMDATA",
     "국세청 · 금융위 · 국민연금 · DART 공공데이터 실시간 통합 분석",
     "maumdata.com",
@@ -326,6 +350,24 @@ export default async function BizOpenGraphImage({
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            {isOfficialVerified && (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  padding: "10px 18px",
+                  borderRadius: "999px",
+                  background: "rgba(59, 130, 246, 0.22)",
+                  border: "1px solid rgba(96, 165, 250, 0.5)",
+                  color: "#dbeafe",
+                  fontSize: "19px",
+                  fontWeight: 700,
+                }}
+              >
+                ✓ 공식인증
+              </div>
+            )}
+
             {marketBoard && (
               <div
                 style={{
@@ -488,7 +530,12 @@ export default async function BizOpenGraphImage({
                 style={{
                   fontSize: card.value.length > 10 ? "28px" : "34px",
                   fontWeight: 700,
-                  color: card.value === "공시 확인 중" ? "#cbd5e1" : card.accent,
+                  color:
+                    card.value === "공시 확인 중"
+                      ? "#cbd5e1"
+                      : card.value === "비공개 설정"
+                        ? "#94a3b8"
+                        : card.accent,
                   letterSpacing: "-0.02em",
                 }}
               >

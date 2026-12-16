@@ -1,3 +1,5 @@
+import { consumeExternalApiBudget } from "./externalApiBudget";
+
 export interface NtsCompanyStatus {
   b_no: string;
   b_stt: string; // 납세자상태 (01: 계속사업자, 02: 휴업자, 03: 폐업자, 혹은 국세청에 등록되지 않은 사업자등록번호)
@@ -122,6 +124,104 @@ export async function getNtsBatchCompanyStatus(
     return null;
   } catch (error) {
     console.error("Failed to fetch NTS batch company status:", error);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export interface NtsAuthenticityResult {
+  valid: boolean;
+  code: string;
+  status?: NtsCompanyStatus;
+}
+
+/**
+ * 국세청 사업자등록정보 진위확인 API (3-Factor: 사업자등록번호 + 개업일자 + 대표자성명)
+ * 공식 기업 관리자 본인인증 신청 시 1차 실명·사업자 진위 검증에 사용됩니다.
+ */
+export async function validateNtsBusinessAuthenticity(params: {
+  bNo: string;
+  startDt: string;
+  pNm: string;
+  bNm?: string;
+}): Promise<NtsAuthenticityResult | null> {
+  if (!SERVICE_KEY) {
+    console.warn("[NTS Validate] DATA_PORTAL_SERVICE_KEY missing.");
+    return null;
+  }
+
+  const cleanBNo = String(params.bNo || "").replace(/[^0-9]/g, "");
+  const cleanStartDt = String(params.startDt || "").replace(/[^0-9]/g, "");
+  const cleanPNm = String(params.pNm || "").trim();
+  const cleanBNm = String(params.bNm || "").trim();
+
+  if (cleanBNo.length !== 10 || cleanStartDt.length !== 8 || !cleanPNm) {
+    return null;
+  }
+
+  const budget = consumeExternalApiBudget("nts_validate", {
+    maxPerMinute: 40,
+    maxPerHour: 400,
+  });
+  if (!budget.allowed) {
+    console.warn(`[NTS Validate] Global API budget exceeded (retryAfter=${budget.retryAfterSec}s).`);
+    return null;
+  }
+
+  const validateUrl = `https://api.odcloud.kr/api/nts-businessman/v1/validate?serviceKey=${SERVICE_KEY}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), NTS_SINGLE_TIMEOUT_MS);
+
+  try {
+    const payload: Record<string, string> = {
+      b_no: cleanBNo,
+      start_dt: cleanStartDt,
+      p_nm: cleanPNm,
+    };
+    if (cleanBNm) {
+      payload.b_nm = cleanBNm;
+    }
+
+    const response = await fetch(validateUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        businesses: [payload],
+      }),
+      cache: "no-store",
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      console.error(`[NTS Validate] HTTP ${response.status} ${response.statusText}`);
+      return null;
+    }
+
+    const json = (await response.json()) as {
+      status_code?: string;
+      data?: Array<{
+        b_no?: string;
+        valid?: string;
+        valid_msg?: string;
+        status?: NtsCompanyStatus;
+      }>;
+    };
+
+    const first = json?.data?.[0];
+    if (!first) return null;
+
+    const code = String(first.valid || "").trim();
+    return {
+      valid: code === "01",
+      code,
+      status: first.status,
+    };
+  } catch (error) {
+    console.error("[NTS Validate] Request failed:", error);
     return null;
   } finally {
     clearTimeout(timer);

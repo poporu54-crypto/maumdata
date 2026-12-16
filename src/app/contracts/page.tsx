@@ -121,7 +121,11 @@ export default function ContractsDashboardPage() {
           }
         } else if (authError) {
           window.history.replaceState({}, "", "/contracts");
-          if (authError === "kakao_not_configured" || authError === "google_not_configured") {
+          if (
+            authError === "kakao_not_configured" ||
+            authError === "google_not_configured" ||
+            authError === "naver_not_configured"
+          ) {
             alert(
               "소셜 로그인 키가 아직 설정되지 않았습니다.\n아래 '이메일 1초 간편 시작'으로 바로 이용하실 수 있습니다."
             );

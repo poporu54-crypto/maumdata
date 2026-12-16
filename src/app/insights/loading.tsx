@@ -3,7 +3,7 @@ import React from "react";
 export default function InsightsLoading() {
   return (
     <div style={{ padding: "40px 0 80px 0" }}>
-      <div className="container" style={{ maxWidth: "880px", display: "flex", flexDirection: "column", gap: "24px" }}>
+      <div className="container" style={{ maxWidth: "1360px", display: "flex", flexDirection: "column", gap: "24px" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
           <div className="skeleton-pulse" style={{ width: "210px", height: "24px", borderRadius: "20px" }} />
           <div className="skeleton-pulse" style={{ width: "64%", height: "36px", borderRadius: "10px" }} />

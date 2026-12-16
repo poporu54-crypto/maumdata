@@ -18,7 +18,7 @@ export interface SessionUserPayload {
   email: string;
   name: string;
   company?: string;
-  provider: "kakao" | "google" | "quick";
+  provider: "kakao" | "google" | "naver" | "quick";
 }
 
 function getSigningSecret(
@@ -209,7 +209,7 @@ export function verifySignedUserSessionToken(
       name: String(parsed.name || ""),
       company: String(parsed.company || ""),
       provider:
-        parsed.provider === "google" || parsed.provider === "kakao"
+        parsed.provider === "google" || parsed.provider === "kakao" || parsed.provider === "naver"
           ? parsed.provider
           : "quick",
     };
@@ -495,7 +495,7 @@ export function verifyAndConsumeOAuthExchangeToken(
       name: String(parsed.name || ""),
       company: String(parsed.company || ""),
       provider:
-        parsed.provider === "google" || parsed.provider === "kakao"
+        parsed.provider === "google" || parsed.provider === "kakao" || parsed.provider === "naver"
           ? parsed.provider
           : "quick",
     };

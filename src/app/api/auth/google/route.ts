@@ -14,12 +14,13 @@ export async function GET(request: NextRequest) {
   const source = searchParams.get("source") || "";
   const returnTo = sanitizeReturnToPath(searchParams.get("returnTo"));
   const baseOrigin = getSafeBaseOrigin(request);
+  const errorBasePath = returnTo.startsWith("/login") ? "/login" : "/contracts";
 
   const clientId = (process.env.GOOGLE_CLIENT_ID || "").trim();
   const redirectUri = `${baseOrigin}/api/auth/google/callback`;
 
   if (!clientId) {
-    return NextResponse.redirect(`${baseOrigin}/contracts?auth_error=google_not_configured`);
+    return NextResponse.redirect(`${baseOrigin}${errorBasePath}?auth_error=google_not_configured`);
   }
 
   const nonce = createOAuthNonce();

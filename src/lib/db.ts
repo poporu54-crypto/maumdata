@@ -235,7 +235,7 @@ export async function getBusinessByBNo(bNo: string): Promise<BusinessRecord | nu
     npsChrgAmt: business.nps_chrg_amt ? parseInt(business.nps_chrg_amt, 10) : 0,
     corpEnm: business.corp_enm || "",
     crno: business.crno || "",
-    enpTlno: business.enp_tlno || "",
+    enpTlno: (business.phone_override && String(business.phone_override).trim()) || business.enp_tlno || "",
     enpFxno: business.enp_fxno || "",
     enpPncd: business.enp_pncd || "",
     enpStacNm: business.enp_stac_nm || "",
@@ -254,7 +254,7 @@ export async function getBusinessByBNo(bNo: string): Promise<BusinessRecord | nu
     zipCd: business.zip_cd || "",
     newAcqsNmps: business.new_acqs_nmps || 0,
     lossSbscrbNmps: business.loss_sbscrb_nmps || 0,
-    telNo: business.tel_no || "",
+    telNo: (business.phone_override && String(business.phone_override).trim()) || business.tel_no || "",
     brand_name: business.brand_name || "",
     ntsLastSyncAt: business.nts_last_sync_at,
     npsLastSyncAt: business.nps_last_sync_at,
@@ -637,7 +637,10 @@ export async function upsertBusiness(biz: any) {
       END,
       corp_enm = COALESCE(NULLIF(EXCLUDED.corp_enm, ''), businesses.corp_enm),
       crno = COALESCE(NULLIF(NULLIF(EXCLUDED.crno, ''), '-'), businesses.crno),
-      enp_tlno = COALESCE(NULLIF(NULLIF(EXCLUDED.enp_tlno, ''), '-'), businesses.enp_tlno),
+      enp_tlno = CASE
+        WHEN COALESCE(TRIM(businesses.phone_override), '') <> '' THEN businesses.phone_override
+        ELSE COALESCE(NULLIF(NULLIF(EXCLUDED.enp_tlno, ''), '-'), businesses.enp_tlno)
+      END,
       enp_fxno = COALESCE(NULLIF(NULLIF(EXCLUDED.enp_fxno, ''), '-'), businesses.enp_fxno),
       enp_pncd = COALESCE(NULLIF(NULLIF(EXCLUDED.enp_pncd, ''), '-'), businesses.enp_pncd),
       enp_stac_nm = COALESCE(NULLIF(NULLIF(EXCLUDED.enp_stac_nm, ''), '-'), businesses.enp_stac_nm),
@@ -660,7 +663,10 @@ export async function upsertBusiness(biz: any) {
         THEN businesses.loss_sbscrb_nmps
         ELSE EXCLUDED.loss_sbscrb_nmps
       END,
-      tel_no = COALESCE(NULLIF(NULLIF(EXCLUDED.tel_no, ''), '-'), businesses.tel_no),
+      tel_no = CASE
+        WHEN COALESCE(TRIM(businesses.phone_override), '') <> '' THEN businesses.phone_override
+        ELSE COALESCE(NULLIF(NULLIF(EXCLUDED.tel_no, ''), '-'), businesses.tel_no)
+      END,
       brand_name = CASE
         WHEN COALESCE(TRIM(EXCLUDED.brand_name), '') IN ('', '상호 정보 없음', '상호 미등록 사업자')
           AND COALESCE(TRIM(businesses.brand_name), '') NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
@@ -2207,7 +2213,7 @@ export async function upsertContractUser(data: {
 }) {
   await ensureContractsTable();
   const isVerifiedOAuth =
-    (data.provider === "kakao" || data.provider === "google") &&
+    (data.provider === "kakao" || data.provider === "google" || data.provider === "naver") &&
     data.verifiedEmail === true;
 
   const res = await query(
@@ -2226,7 +2232,7 @@ export async function upsertContractUser(data: {
        company = COALESCE(NULLIF($5, ''), contract_users.company),
        password_hash = CASE
          WHEN $7::boolean THEN NULL
-         WHEN contract_users.provider IN ('kakao', 'google') THEN contract_users.password_hash
+         WHEN contract_users.provider IN ('kakao', 'google', 'naver') THEN contract_users.password_hash
          ELSE COALESCE(NULLIF($6, ''), contract_users.password_hash)
        END
      RETURNING id, provider, email, name, company, created_at`,

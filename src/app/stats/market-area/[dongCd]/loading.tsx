@@ -3,7 +3,7 @@ import React from "react";
 export default function MarketAreaDetailLoading() {
   return (
     <div style={{ padding: "24px 0 80px 0" }}>
-      <div className="container" style={{ maxWidth: "720px", display: "flex", flexDirection: "column", gap: "24px" }}>
+      <div className="container" style={{ maxWidth: "1360px", display: "flex", flexDirection: "column", gap: "24px" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
           <div className="skeleton-pulse" style={{ width: "160px", height: "24px", borderRadius: "20px" }} />
           <div className="skeleton-pulse" style={{ width: "65%", height: "32px", borderRadius: "8px" }} />

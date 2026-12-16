@@ -116,7 +116,7 @@ export default async function DirectoryHubDetailPage({ params }: HubPageProps) {
   return (
     <div className="animate-fade-in" style={{ padding: "32px 0 84px 0" }}>
       <JsonLd data={jsonLd} />
-      <div className="container" style={{ maxWidth: "980px" }}>
+      <div className="container" style={{ maxWidth: "1360px" }}>
         {/* 브레드크럼 네비게이션 */}
         <nav
           aria-label="이동 경로"

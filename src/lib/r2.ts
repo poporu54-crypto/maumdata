@@ -100,3 +100,42 @@ export async function uploadContractSnapshotToR2(
     return null;
   }
 }
+
+/**
+ * 기업 공식 인증 신청 증빙서류(사업자등록증 사본·재직증명서 등)를 Cloudflare R2에 안전하게 보관합니다.
+ */
+export async function uploadVerificationProofToR2(
+  bNo: string,
+  requestId: string,
+  fileBuffer: Buffer,
+  contentType: string,
+  ext: string
+): Promise<string | null> {
+  const bucketName = process.env.R2_BUCKET_NAME || "maumdata";
+  const client = getR2Client();
+  if (!client) {
+    return null;
+  }
+
+  const safeBNo = bNo.replace(/[^0-9]/g, "").slice(0, 10);
+  const safeReqId = requestId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 48);
+  const safeExt = ext.replace(/[^a-z0-9]/gi, "").toLowerCase() || "bin";
+  if (!safeBNo || !safeReqId) return null;
+
+  const key = `verifications/${safeBNo}/${safeReqId}.${safeExt}`;
+
+  try {
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucketName,
+        Key: key,
+        Body: fileBuffer,
+        ContentType: contentType,
+      })
+    );
+    return key;
+  } catch (err) {
+    console.error("[R2] 인증 증빙서류 업로드 실패:", err);
+    return null;
+  }
+}

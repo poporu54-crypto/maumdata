@@ -163,7 +163,7 @@ export default function ExtensionPage() {
   return (
     <div className="animate-fade-in" style={{ padding: "36px 0 84px 0" }}>
       <JsonLd data={buildExtensionJsonLd()} />
-      <div className="container" style={{ maxWidth: "960px" }}>
+      <div className="container" style={{ maxWidth: "1240px" }}>
         {/* 히어로 섹션 */}
         <section
           className="card"

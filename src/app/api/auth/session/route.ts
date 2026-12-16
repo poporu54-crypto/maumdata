@@ -185,7 +185,7 @@ export async function POST(request: NextRequest) {
         email: updated.email,
         name: updated.name || cleanEmail.split("@")[0],
         company: updated.company || "",
-        provider: (updated.provider || "quick") as "kakao" | "google" | "quick",
+        provider: (updated.provider || "quick") as "kakao" | "google" | "naver" | "quick",
       };
       const sessionToken = createSignedUserSessionToken(userPayload);
 
@@ -276,7 +276,10 @@ export async function DELETE(request: NextRequest) {
     }
 
     await deleteContractUser(authUser.id, authUser.email, {
-      allowEmailMatch: authUser.provider === "kakao" || authUser.provider === "google",
+      allowEmailMatch:
+        authUser.provider === "kakao" ||
+        authUser.provider === "google" ||
+        authUser.provider === "naver",
     });
     const res = NextResponse.json({ success: true }, { headers: NO_STORE_HEADERS });
     clearUserSessionCookie(res);

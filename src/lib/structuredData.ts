@@ -2,6 +2,10 @@ import type { BusinessData } from "@/app/biz/[b_no]/utils/dataLoader";
 import type { NtsCompanyStatus } from "@/lib/ntsApi";
 import type { TemplateSummary } from "@/lib/formSummaries";
 import { TAG_RULES, matchesTagRule } from "@/lib/tagRules";
+import {
+  formatEffectiveListingStatus,
+  isInactiveOrBankruptBusiness,
+} from "./bizStatusHelpers";
 
 export const SITE_URL = "https://www.maumdata.com";
 export const ORG_ID = `${SITE_URL}/#organization`;
@@ -287,6 +291,7 @@ export function buildBusinessDetailJsonLd(params: {
   formattedFoundingDt?: string;
   dartCode?: string | null;
   faqs?: FaqItem[];
+  privacy?: { hideFinancials?: boolean; hideSalary?: boolean };
 }) {
   const {
     cleanBNo,
@@ -298,6 +303,7 @@ export function buildBusinessDetailJsonLd(params: {
     formattedFoundingDt,
     dartCode,
     faqs = [],
+    privacy,
   } = params;
 
   if (isInvalid || !business || !isMeaningfulText(business.b_nm)) {
@@ -370,6 +376,20 @@ export function buildBusinessDetailJsonLd(params: {
   // 화면에 실제 노출되는 정량·상태 속성 (Organization/Corporation 표준 필드 knowsAbout·description 매핑)
   const ntsStatus = apiStatus?.b_stt || business.bStt || "계속사업자";
   const taxType = apiStatus?.tax_type || business.taxType || "";
+  const bizLifecycle = isInactiveOrBankruptBusiness(
+    apiStatus?.b_stt_cd || business.bSttCd,
+    ntsStatus,
+    business.p_nm
+  );
+  const listingInfo = formatEffectiveListingStatus({
+    rawListingStatus: business.listing_status,
+    enpPbncYn: business.enpPbncYn,
+    stockCode: business.stockCode,
+    bSttCd: apiStatus?.b_stt_cd || business.bSttCd,
+    bStt: ntsStatus,
+    pNm: business.p_nm,
+  });
+
   const knowsAboutItems: string[] = [];
   if (isMeaningfulText(business.b_sector)) {
     knowsAboutItems.push(business.b_sector.trim());
@@ -377,8 +397,8 @@ export function buildBusinessDetailJsonLd(params: {
   if (isMeaningfulText(business.is_sme)) {
     knowsAboutItems.push(business.is_sme.trim());
   }
-  if (isMeaningfulText(business.listing_status)) {
-    knowsAboutItems.push(business.listing_status.trim());
+  if (isMeaningfulText(listingInfo.displayLabel)) {
+    knowsAboutItems.push(listingInfo.displayLabel);
   }
 
   // 추정치가 아닌 실제 수집 결산 재무가 있을 때만 매출액 요약 반영
@@ -393,14 +413,16 @@ export function buildBusinessDetailJsonLd(params: {
   if (isMeaningfulText(taxType)) summaryParts.push(`과세유형: ${taxType}`);
   if (isMeaningfulText(business.b_sector)) summaryParts.push(`주요 업종: ${business.b_sector.trim()}`);
   if (isMeaningfulText(business.is_sme)) summaryParts.push(`기업 규모: ${business.is_sme.trim()}`);
-  if (isMeaningfulText(business.listing_status)) summaryParts.push(`상장 구분: ${business.listing_status.trim()}`);
-  if (latestFin && typeof latestFin.revenue === "number" && latestFin.revenue > 0) {
+  if (isMeaningfulText(listingInfo.displayLabel)) summaryParts.push(`상장 구분: ${listingInfo.displayLabel}`);
+  if (!privacy?.hideFinancials && latestFin && typeof latestFin.revenue === "number" && latestFin.revenue > 0) {
     summaryParts.push(`${latestFin.year}년 매출액: ${latestFin.revenue.toLocaleString("ko-KR")}억원`);
   }
 
   const rawPhone = business.enpTlno || business.telNo;
   const cleanPhone = isMeaningfulText(rawPhone) ? rawPhone.trim() : undefined;
-  const cleanHomepage = cleanExternalHttpUrl(business.homepage);
+  const cleanHomepage = bizLifecycle.blockExternalHomepage
+    ? undefined
+    : cleanExternalHttpUrl(business.homepage);
   const rawZip = business.zipCd || business.enpPncd;
   const cleanZip = isMeaningfulText(rawZip) ? rawZip.trim() : undefined;
 

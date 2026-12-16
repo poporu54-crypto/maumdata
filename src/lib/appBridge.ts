@@ -506,7 +506,7 @@ export async function shareDocumentPdf({
 /**
  * 소셜 로그인 실행 (안드로이드 WebView 내 Google 403 disallowed_useragent 원천 해결)
  */
-export function startSocialLogin(provider: "kakao" | "google"): void {
+export function startSocialLogin(provider: "kakao" | "google" | "naver"): void {
   if (typeof window === "undefined") return;
   vibrateDevice(25);
 
