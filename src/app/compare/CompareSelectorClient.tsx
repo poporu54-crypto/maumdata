@@ -34,12 +34,14 @@ interface SearchCandidate {
 const searchMemCache = new Map<string, SearchCandidate[]>();
 
 function CompanySearchSlot({
+  badgeLetter,
   slotLabel,
   accentColor,
   selected,
   onSelect,
   onClear,
 }: {
+  badgeLetter: "A" | "B";
   slotLabel: string;
   accentColor: string;
   selected: PickedCompanyMini | null;
@@ -109,14 +111,36 @@ function CompanySearchSlot({
     >
       <div
         style={{
-          fontSize: "0.75rem",
+          display: "inline-flex",
+          alignItems: "center",
+          gap: "7px",
+          fontSize: "0.78rem",
           fontWeight: 800,
           color: accentColor,
           marginBottom: "8px",
-          letterSpacing: "0.03em",
+          letterSpacing: "0.02em",
         }}
       >
-        {slotLabel}
+        <span
+          aria-hidden="true"
+          style={{
+            width: "20px",
+            height: "20px",
+            borderRadius: "999px",
+            backgroundColor: accentColor,
+            color: "#ffffff",
+            fontSize: "0.7rem",
+            fontWeight: 900,
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            lineHeight: 1,
+            flexShrink: 0,
+          }}
+        >
+          {badgeLetter}
+        </span>
+        <span>{slotLabel}</span>
       </div>
 
       {selected ? (
@@ -310,7 +334,8 @@ export default function CompareSelectorClient({
         }}
       >
         <CompanySearchSlot
-          slotLabel="🅰️ 비교 기업 A"
+          badgeLetter="A"
+          slotLabel="비교 기업 A"
           accentColor="#2563eb"
           selected={companyA}
           onSelect={setCompanyA}
@@ -339,7 +364,8 @@ export default function CompareSelectorClient({
         </div>
 
         <CompanySearchSlot
-          slotLabel="🅱️ 비교 기업 B"
+          badgeLetter="B"
+          slotLabel="비교 기업 B"
           accentColor="#0d9488"
           selected={companyB}
           onSelect={setCompanyB}

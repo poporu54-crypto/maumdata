@@ -48,7 +48,7 @@ const FORM_NAV_ITEMS: NavItem[] = [
   { href: "/form", label: "서식홈", isActive: (p) => p === "/form" },
   { href: "/form/resume", label: "이력서 작성", isActive: (p) => p === "/form/resume" },
   { href: "/form/resignation", label: "사직서 작성", isActive: (p) => p === "/form/resignation" },
-  { href: "/contracts", label: "📁 계약 보관함", isActive: (p) => p.startsWith("/contracts") },
+  { href: "/contracts", label: "계약 보관함", isActive: (p) => p.startsWith("/contracts") },
   { href: "/", label: "기업 BIZ 분석 →", isActive: () => false, className: "btn-portal-switch" },
 ];
 
@@ -65,11 +65,11 @@ const BIZ_NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/form",
-    label: "무료 서식 🎁",
+    label: "무료 서식",
     isActive: (p) => p.startsWith("/form"),
     className: "nav-link-highlight",
   },
-  { href: "/contracts", label: "📁 계약 보관함", isActive: (p) => p.startsWith("/contracts") },
+  { href: "/contracts", label: "계약 보관함", isActive: (p) => p.startsWith("/contracts") },
 ];
 
 export default function Header() {

@@ -500,13 +500,7 @@ export default function B2BDueDiligenceCard({
         </span>
       </div>
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))",
-          gap: "12px",
-        }}
-      >
+      <div className="biz-dd-grid">
         {items.map((item) => {
           const tone = STATUS_STYLE[item.status];
           return (

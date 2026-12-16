@@ -438,9 +438,11 @@ export async function IndustrySection({
 // 3. 차트 1 (매출액/영업이익 추이) 렌더링 헬퍼 컴포넌트
 function DualChart({ history }: { history: BusinessData["history"] }) {
   if (!history || history.length === 0) return null;
-  const chartWidth = 320;
-  const height = 130;
-  const padding = 25;
+  const chartWidth = 340;
+  const height = 140;
+  const padX = 38;
+  const padTop = 30;
+  const padBottom = 26;
 
   const revenues = history.map((d) => d.revenue);
   const incomes = history.map((d) => d.operatingIncome);
@@ -452,17 +454,17 @@ function DualChart({ history }: { history: BusinessData["history"] }) {
   const getX = (index: number) =>
     history.length === 1
       ? chartWidth / 2
-      : padding + (index * (chartWidth - 2 * padding)) / (history.length - 1);
+      : padX + (index * (chartWidth - 2 * padX)) / (history.length - 1);
 
   const revenuePoints = history.map((d, index) => {
     const x = getX(index);
-    const y = height - padding - ((d.revenue - minVal) / valRange) * (height - 2 * padding);
+    const y = height - padBottom - ((d.revenue - minVal) / valRange) * (height - padTop - padBottom);
     return { x, y, val: d.revenue, year: d.year };
   });
 
   const incomePoints = history.map((d, index) => {
     const x = getX(index);
-    const y = height - padding - ((d.operatingIncome - minVal) / valRange) * (height - 2 * padding);
+    const y = height - padBottom - ((d.operatingIncome - minVal) / valRange) * (height - padTop - padBottom);
     return { x, y, val: d.operatingIncome };
   });
 
@@ -471,9 +473,9 @@ function DualChart({ history }: { history: BusinessData["history"] }) {
 
   return (
     <svg width="100%" height="100%" viewBox={`0 0 ${chartWidth} ${height}`} style={{ overflow: "visible" }}>
-      <line x1={padding} y1={padding} x2={chartWidth - padding} y2={padding} stroke="var(--color-border)" strokeWidth="0.5" strokeDasharray="2 2" />
-      <line x1={padding} y1={height / 2} x2={chartWidth - padding} y2={height / 2} stroke="var(--color-border)" strokeWidth="0.5" strokeDasharray="2 2" />
-      <line x1={padding} y1={height - padding} x2={chartWidth - padding} y2={height - padding} stroke="var(--color-border)" strokeWidth="1" />
+      <line x1={padX} y1={padTop} x2={chartWidth - padX} y2={padTop} stroke="var(--color-border)" strokeWidth="0.5" strokeDasharray="2 2" />
+      <line x1={padX} y1={(padTop + height - padBottom) / 2} x2={chartWidth - padX} y2={(padTop + height - padBottom) / 2} stroke="var(--color-border)" strokeWidth="0.5" strokeDasharray="2 2" />
+      <line x1={padX} y1={height - padBottom} x2={chartWidth - padX} y2={height - padBottom} stroke="var(--color-border)" strokeWidth="1" />
 
       {/* 매출액 선 (Blue) */}
       {history.length > 1 && (
@@ -828,14 +830,14 @@ export function InsightSection({ business }: { business: BusinessData }) {
                 <div style={{
                   display: "grid",
                   gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))",
-                  gap: "24px",
+                  gap: "16px",
                   backgroundColor: "var(--bg-color-main)",
                   border: "1px solid var(--color-border)",
                   borderRadius: "16px",
-                  padding: "24px",
+                  padding: "20px",
                   boxShadow: "var(--shadow-sm)"
                 }}>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "10px", justifyContent: "center" }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "10px", justifyContent: "center", border: "1px solid var(--color-border)", borderRadius: "12px", padding: "12px 14px" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
                       <span style={{ fontSize: "0.85rem", color: "var(--color-text-sub)", fontWeight: 700 }}>실시간 국민연금 고용 지표</span>
                       <span style={{
@@ -865,7 +867,7 @@ export function InsightSection({ business }: { business: BusinessData }) {
                     </div>
                   </div>
 
-                  <div style={{ display: "flex", flexDirection: "column", gap: "10px", borderLeft: "1px solid var(--color-border)", paddingLeft: "20px" }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "10px", border: "1px solid var(--color-border)", borderRadius: "12px", padding: "12px 14px" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
                       <span style={{ fontSize: "0.85rem", color: "var(--color-text-sub)", fontWeight: 700 }}>고용 성장 안정도</span>
                       <span style={{ fontSize: "1.4rem", fontWeight: 900, color: alertColor }}>{stabilityScore} 점</span>
@@ -984,9 +986,10 @@ export function FinancialTableSection({
               </a>
             )}
           </div>
-          <div style={{ overflowX: "auto", border: "1px solid var(--color-border)", borderRadius: "14px" }}>
+          <div style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch", border: "1px solid var(--color-border)", borderRadius: "14px" }}>
             <table style={{
               width: "100%",
+              minWidth: "500px",
               borderCollapse: "collapse",
               textAlign: "right",
               fontSize: "0.9rem",

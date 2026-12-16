@@ -26,12 +26,16 @@ interface PageProps {
 }
 
 const CATEGORY_QUICK_TAGS: Record<string, string[]> = {
-  노무: ["근로계약서", "사직서", "휴가신청서", "이력서", "인사"],
+  노무: ["근로계약서", "사직서", "휴가신청서", "인사"],
+  계약: ["계약", "견적서", "발주서", "영업", "거래일반"],
+  부동산: ["전월세임대차", "부동산계약", "내용증명"],
+  법률: ["차용증", "내용증명", "민사", "반성문·탄원서", "법률일반"],
+  재무: ["견적서", "발주서", "지출결의서", "경리", "회계"],
   행정: ["기안서", "품의서", "회의록", "경위서", "사무일반"],
-  재무: ["지출결의서", "경리", "회계", "세무"],
-  계약: ["견적서", "발주서", "구매", "영업", "거래일반"],
-  법률: ["차용증", "내용증명", "채권", "민사", "법률일반"],
+  법인: ["법인설립·주총", "계약", "사업자등록"],
   정부: ["주민등록", "가족관계", "사업자등록", "납세증명서", "정부서식일반"],
+  개인: ["이력서", "체험학습·학업", "법률일반"],
+  전문: ["IT·크리에이터", "계약", "거래일반"],
 };
 
 export async function generateMetadata(props: PageProps): Promise<Metadata> {
@@ -82,6 +86,7 @@ export default async function Page(props: PageProps) {
     templateId,
     title: tpl.title,
     category,
+    guideJson: (tpl as any).guideJson || null,
   });
 
   const jsonLd = buildFormDetailJsonLd({
@@ -339,7 +344,7 @@ export default async function Page(props: PageProps) {
                 textDecoration: "none",
               }}
             >
-              전체 300+종 무료 서식 보기 ➔
+              전체 480+종 무료 서식 보기 ➔
             </Link>
           </div>
 

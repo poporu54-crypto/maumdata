@@ -138,7 +138,6 @@ export default function SearchForm({ initialQuery = "" }: { initialQuery?: strin
     { label: "스타벅스", href: `/search?q=${encodeURIComponent("스타벅스")}`, icon: "☕" },
     { label: "카카오", href: `/search?q=${encodeURIComponent("카카오")}`, icon: "🚀" },
     { label: "역삼동 상권", href: "/stats/market-area/1168064000", icon: "📍" },
-    { label: "137-86-51839", href: "/biz/1378651839", icon: "🔢" },
   ];
 
   return (
@@ -204,51 +203,75 @@ export default function SearchForm({ initialQuery = "" }: { initialQuery?: strin
             </button>
           )}
 
-                    {/* 명함/사업자등록증 카메라 스캔 버튼 */}
-          <button
-            type="button"
-            onClick={() => {
-              vibrateDevice(30);
-              setIsScannerOpen(true);
-            }}
-            style={{
-              background: "var(--color-info-bg)",
-              border: "1px solid var(--color-info-border)",
-              color: "var(--color-info-text)",
-              cursor: "pointer",
-              padding: "8px 12px",
-              display: "flex",
-              alignItems: "center",
-              gap: "4px",
-              borderRadius: "10px",
-              marginRight: "6px",
-              fontSize: "0.82rem",
-              fontWeight: 700,
-              flexShrink: 0
-            }}
-            title="명함 또는 사업자등록증 촬영 스캔"
-          >
-            <span style={{ fontSize: "1.1rem" }}>📷</span>
-            <span style={{ display: "inline-block" }}>스캔</span>
-          </button>
+          {/* 명함/사업자등록증 카메라 스캔 및 조회 버튼 그룹 */}
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+            <button
+              type="button"
+              onClick={() => {
+                vibrateDevice(30);
+                setIsScannerOpen(true);
+              }}
+              style={{
+                height: "44px",
+                background: "var(--bg-color-main)",
+                border: "1px solid var(--color-border)",
+                color: "var(--color-text-main)",
+                cursor: "pointer",
+                padding: "0 14px",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "6px",
+                borderRadius: "12px",
+                fontSize: "0.9rem",
+                fontWeight: 700,
+                whiteSpace: "nowrap",
+              }}
+              title="명함 또는 사업자등록증 촬영 스캔"
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4 7V5a2 2 0 0 1 2-2h2" />
+                <path d="M16 3h2a2 2 0 0 1 2 2v2" />
+                <path d="M20 17v2a2 2 0 0 1-2 2h-2" />
+                <path d="M8 21H6a2 2 0 0 1-2-2v-2" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <span>스캔</span>
+            </button>
 
-          <button
-            type="submit"
-            disabled={isPending}
-            className="btn-primary"
-            style={{
-              borderRadius: "14px",
-              padding: "12px 22px",
-              fontSize: "0.95rem",
-              fontWeight: 700,
-              whiteSpace: "nowrap",
-              boxShadow: "0 4px 14px rgba(49, 130, 246, 0.35)",
-              border: "none",
-              opacity: isPending ? 0.8 : 1,
-            }}
-          >
-            {isPending ? "조회 중..." : "조회"}
-          </button>
+            <button
+              type="submit"
+              disabled={isPending}
+              className="btn-primary"
+              style={{
+                height: "44px",
+                borderRadius: "12px",
+                padding: "0 22px",
+                fontSize: "0.9rem",
+                fontWeight: 700,
+                whiteSpace: "nowrap",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                boxShadow: "0 4px 12px rgba(49, 130, 246, 0.28)",
+                border: "none",
+                opacity: isPending ? 0.8 : 1,
+                cursor: isPending ? "wait" : "pointer",
+              }}
+            >
+              {isPending ? "조회 중..." : "조회"}
+            </button>
+          </div>
         </div>
 
         {error && (

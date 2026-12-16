@@ -40,6 +40,7 @@ function HubGridSection({
   title,
   desc,
   items,
+  gridClassName = "dir-hub-grid",
   deferRender = false,
 }: {
   id: string;
@@ -47,6 +48,7 @@ function HubGridSection({
   title: string;
   desc: string;
   items: DirectoryHubCardPreview[];
+  gridClassName?: string;
   deferRender?: boolean;
 }) {
   if (items.length === 0) return null;
@@ -59,7 +61,7 @@ function HubGridSection({
         <p className="dir-section-desc">{desc}</p>
       </div>
 
-      <div className="dir-hub-grid">
+      <div className={gridClassName}>
         {items.map((hub) => (
           <Link
             key={`${hub.kind}-${hub.slug}`}
@@ -123,7 +125,7 @@ export default async function DirectoryOverviewPage() {
   return (
     <div className="animate-fade-in" style={{ padding: "36px 0 84px 0" }}>
       <JsonLd data={jsonLd} />
-      <div className="container" style={{ maxWidth: "1360px" }}>
+      <div className="container">
         {/* 히어로 헤더 */}
         <div style={{ marginBottom: "28px" }}>
           <div
@@ -140,7 +142,7 @@ export default async function DirectoryOverviewPage() {
               marginBottom: "12px",
             }}
           >
-            <span>🏆 실데이터 검증 기업 랭킹 · 디렉토리</span>
+            <span>실데이터 검증 기업 랭킹 · 디렉토리</span>
           </div>
 
           <h1
@@ -250,6 +252,7 @@ export default async function DirectoryOverviewPage() {
           title="🏆 테마별 알짜 기업 실데이터 랭킹"
           desc="취업·이직 준비생과 B2B 영업·세무 실무자가 가장 많이 확인하는 연봉·채용·매출·영업이익·상장시장별 리더보드입니다."
           items={rankingHubs}
+          gridClassName="dir-ranking-grid"
         />
 
         <HubGridSection
@@ -258,6 +261,7 @@ export default async function DirectoryOverviewPage() {
           title="📍 전국 주요 업무지구 · 권역별 기업 디렉토리"
           desc="강남 테헤란로, 판교 테크노밸리, 여의도, 가산·구로 G밸리, 성수 등 주요 비즈니스 거점별 핵심 기업 목록입니다."
           items={regionHubs}
+          gridClassName="dir-region-grid"
           deferRender
         />
 

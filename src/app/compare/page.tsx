@@ -79,7 +79,7 @@ export default function CompareHubPage() {
   return (
     <div className="animate-fade-in" style={{ padding: "36px 0 84px 0" }}>
       <JsonLd data={buildCompareHubJsonLd()} />
-      <div className="container" style={{ maxWidth: "1360px" }}>
+      <div className="container">
         {/* 히어로 헤더 */}
         <div style={{ marginBottom: "24px" }}>
           <div
@@ -152,13 +152,7 @@ export default function CompareHubPage() {
             </p>
           </div>
 
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))",
-              gap: "14px",
-            }}
-          >
+          <div className="compare-matchup-grid">
             {FEATURED_RIVALRIES.map((rv) => (
               <Link
                 key={rv.pairSlug}

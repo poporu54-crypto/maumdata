@@ -4,97 +4,52 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import type { TemplateSummary } from "@/lib/formSummaries";
+import { FORM_CATEGORIES_META, FORM_CATEGORY_MAP, type CategoryMeta } from "@/lib/formLayoutEngine";
 import AdSpace from "@/components/AdSpace";
 
 const FeedbackModal = dynamic(() => import("@/components/FeedbackModal"), {
   ssr: false,
 });
 
-const FORM_CATEGORIES = [
-  {
-    key: "노무",
-    title: "📋 인사 / 노무 서식",
-    desc: "근로계약서, 사직서, 연차신청서, 이력서 등 노무 필수 양식",
-    color: "linear-gradient(135deg, rgba(49, 130, 246, 0.03) 0%, rgba(49, 130, 246, 0.09) 100%)",
-    borderColor: "rgba(49, 130, 246, 0.15)",
-    subcategories: [
-      { name: "근로계약서", tag: "근로계약서" },
-      { name: "사직서", tag: "사직서" },
-      { name: "휴가신청서", tag: "휴가신청서" },
-      { name: "이력서/자소서", tag: "이력서" },
-      { name: "인사/노무일반", tag: "인사" },
-    ],
-  },
-  {
-    key: "행정",
-    title: "📂 기획 / 행정 서식",
-    desc: "기안서, 품의서, 회의록, 경위서 등 사내 행정 양식",
-    color: "linear-gradient(135deg, rgba(0, 180, 216, 0.03) 0%, rgba(0, 180, 216, 0.09) 100%)",
-    borderColor: "rgba(0, 180, 216, 0.15)",
-    subcategories: [
-      { name: "기안서", tag: "기안서" },
-      { name: "품의서", tag: "품의서" },
-      { name: "회의록", tag: "회의록" },
-      { name: "경위서/시말서", tag: "경위서" },
-      { name: "행정/사무일반", tag: "사무일반" },
-    ],
-  },
-  {
-    key: "재무",
-    title: "💰 세무 / 회계 / 경리",
-    desc: "지출결의서, 영수증, 출납, 자금 관리 서식",
-    color: "linear-gradient(135deg, rgba(45, 202, 115, 0.03) 0%, rgba(45, 202, 115, 0.09) 100%)",
-    borderColor: "rgba(45, 202, 115, 0.15)",
-    subcategories: [
-      { name: "지출결의서", tag: "지출결의서" },
-      { name: "경리/출납", tag: "경리" },
-      { name: "회계/재무", tag: "회계" },
-      { name: "세무/소득세", tag: "세무" },
-    ],
-  },
-  {
-    key: "계약",
-    title: "🤝 계약 / 영업 / 구매",
-    desc: "견적서, 발주서, 표준 계약서 및 거래 양식",
-    color: "linear-gradient(135deg, rgba(255, 157, 0, 0.03) 0%, rgba(255, 157, 0, 0.09) 100%)",
-    borderColor: "rgba(255, 157, 0, 0.15)",
-    subcategories: [
-      { name: "견적서", tag: "견적서" },
-      { name: "발주서", tag: "발주서" },
-      { name: "구매/자재", tag: "구매" },
-      { name: "판매/영업", tag: "영업" },
-      { name: "거래일반", tag: "거래일반" },
-    ],
-  },
-  {
-    key: "법률",
-    title: "⚖️ 법률 / 민사 서식",
-    desc: "차용증, 내용증명, 위임장 등 법적 권리 증빙 서식",
-    color: "linear-gradient(135deg, rgba(160, 32, 240, 0.03) 0%, rgba(160, 32, 240, 0.09) 100%)",
-    borderColor: "rgba(160, 32, 240, 0.15)",
-    subcategories: [
-      { name: "차용증/금전", tag: "차용증" },
-      { name: "내용증명", tag: "내용증명" },
-      { name: "채권/채무", tag: "채권" },
-      { name: "민사/가사", tag: "민사" },
-      { name: "법률일반", tag: "법률일반" },
-    ],
-  },
-  {
-    key: "정부",
-    title: "🏛️ 정부 / 공공 민원 서식",
-    desc: "정부24, 대법원, 국세청 등의 대한민국 공식 민원 양식",
-    color: "linear-gradient(135deg, rgba(49, 130, 246, 0.03) 0%, rgba(49, 130, 246, 0.09) 100%)",
-    borderColor: "rgba(49, 130, 246, 0.15)",
-    subcategories: [
-      { name: "주민등록", tag: "주민등록" },
-      { name: "가족관계", tag: "가족관계" },
-      { name: "사업자등록", tag: "사업자등록" },
-      { name: "납세증명서", tag: "납세증명서" },
-      { name: "정부서식일반", tag: "정부서식일반" },
-    ],
-  },
+const QUICK_POPULAR_CHIPS = [
+  { id: "contract", label: "표준 근로계약서" },
+  { id: "estimate", label: "표준 견적서" },
+  { id: "resignation", label: "사직서" },
+  { id: "hr_decommission_cert", label: "해촉증명서" },
+  { id: "realty_free_residence_cert", label: "무상거주사실확인서" },
+  { id: "iou", label: "금전차용증" },
+  { id: "generic_nda", label: "비밀유지계약서" },
+  { id: "life_field_trip_application", label: "교외체험학습 신청서" },
+  { id: "resume", label: "표준 이력서" },
+  { id: "generic_certification_of_contents", label: "내용증명서" },
 ];
+
+function CategoryVectorIcon({ name, color }: { name: CategoryMeta["iconName"]; color: string }) {
+  const props = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: color, strokeWidth: 2.1, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  switch (name) {
+    case "users":
+      return <svg {...props}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>;
+    case "handshake":
+      return <svg {...props}><path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/></svg>;
+    case "building":
+      return <svg {...props}><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/></svg>;
+    case "scale":
+      return <svg {...props}><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg>;
+    case "wallet":
+      return <svg {...props}><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>;
+    case "folder":
+      return <svg {...props}><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>;
+    case "briefcase":
+      return <svg {...props}><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/></svg>;
+    case "landmark":
+      return <svg {...props}><line x1="3" x2="21" y1="22" y2="22"/><line x1="6" x2="6" y1="18" y2="11"/><line x1="10" x2="10" y1="18" y2="11"/><line x1="14" x2="14" y1="18" y2="11"/><line x1="18" x2="18" y1="18" y2="11"/><polygon points="12 2 20 7 4 7"/></svg>;
+    case "user":
+      return <svg {...props}><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>;
+    case "cpu":
+    default:
+      return <svg {...props}><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg>;
+  }
+}
 
 const LOAD_MORE_BATCH = 60;
 const FILTER_PAGE_LIMIT = 100;
@@ -106,20 +61,8 @@ interface CachedQueryEntry {
 }
 
 function getCategoryBadgeLabel(category: string): string {
-  switch (category) {
-    case "노무":
-      return "📋 노무";
-    case "행정":
-      return "📂 행정";
-    case "재무":
-      return "💰 재무";
-    case "법률":
-      return "⚖️ 법률";
-    case "정부":
-      return "🏛️ 정부";
-    default:
-      return "🤝 계약";
-  }
+  const meta = FORM_CATEGORY_MAP.get(category);
+  return meta ? meta.shortLabel : category || "서식";
 }
 
 export default function FormCatalogClient({
@@ -132,6 +75,7 @@ export default function FormCatalogClient({
   categoryCounts: Record<string, number>;
 }) {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [sortMode, setSortMode] = useState<"popular" | "alpha">("popular");
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [displayedTemplates, setDisplayedTemplates] = useState<TemplateSummary[]>(initialSummaries);
@@ -160,9 +104,9 @@ export default function FormCatalogClient({
     return () => window.clearTimeout(timer);
   }, [searchQuery]);
 
-  // 카테고리 전환 또는 검색어 입력 시에만 온디맨드 조회 (초기 마운트 시 SSR 데이터 그대로 사용, 중복 fetch 0건)
+  // 카테고리 전환, 검색어 입력 또는 가나다순 정렬 시에만 온디맨드 조회 (초기 마운트 시 SSR 데이터 그대로 사용)
   useEffect(() => {
-    const isFiltered = Boolean(selectedCategory || debouncedQuery);
+    const isFiltered = Boolean(selectedCategory || debouncedQuery || sortMode !== "popular");
     if (!isFiltered) {
       abortRef.current?.abort();
       const loaded = unfilteredLoadedRef.current;
@@ -174,7 +118,7 @@ export default function FormCatalogClient({
       return;
     }
 
-    const cacheKey = `${selectedCategory || ""}|${debouncedQuery.toLowerCase()}`;
+    const cacheKey = `${selectedCategory || ""}|${debouncedQuery.toLowerCase()}|${sortMode}`;
     const cached = queryCacheRef.current.get(cacheKey);
     if (cached) {
       setDisplayedTemplates(cached.items);
@@ -192,6 +136,7 @@ export default function FormCatalogClient({
     const params = new URLSearchParams();
     if (selectedCategory) params.set("category", selectedCategory);
     if (debouncedQuery) params.set("q", debouncedQuery);
+    if (sortMode === "alpha") params.set("sort", "alpha");
     params.set("offset", "0");
     params.set("limit", String(FILTER_PAGE_LIMIT));
 
@@ -226,7 +171,7 @@ export default function FormCatalogClient({
     return () => {
       controller.abort();
     };
-  }, [selectedCategory, debouncedQuery, totalTemplatesCount]);
+  }, [selectedCategory, debouncedQuery, sortMode, totalTemplatesCount]);
 
   const handleSelectCategory = (catKey: string | null) => {
     if (selectedCategory === catKey) {
@@ -248,6 +193,7 @@ export default function FormCatalogClient({
       const params = new URLSearchParams();
       if (selectedCategory) params.set("category", selectedCategory);
       if (debouncedQuery) params.set("q", debouncedQuery);
+      if (sortMode === "alpha") params.set("sort", "alpha");
       params.set("offset", String(displayedTemplates.length));
       params.set("limit", String(LOAD_MORE_BATCH));
 
@@ -265,10 +211,10 @@ export default function FormCatalogClient({
       setMatchedTotal(total);
       setHasMore(more && merged.length < total);
 
-      if (!selectedCategory && !debouncedQuery) {
+      if (!selectedCategory && !debouncedQuery && sortMode === "popular") {
         unfilteredLoadedRef.current = merged;
       } else {
-        const cacheKey = `${selectedCategory || ""}|${debouncedQuery.toLowerCase()}`;
+        const cacheKey = `${selectedCategory || ""}|${debouncedQuery.toLowerCase()}|${sortMode}`;
         queryCacheRef.current.set(cacheKey, {
           items: merged,
           total,
@@ -280,51 +226,74 @@ export default function FormCatalogClient({
     } finally {
       setIsLoadingMore(false);
     }
-  }, [isLoadingMore, hasMore, selectedCategory, debouncedQuery, displayedTemplates, matchedTotal]);
+  }, [isLoadingMore, hasMore, selectedCategory, debouncedQuery, sortMode, displayedTemplates, matchedTotal]);
 
   const remainingCount = Math.max(0, matchedTotal - displayedTemplates.length);
 
   return (
-    <div className="container animate-fade-in" style={{ padding: "40px 24px" }}>
-      {/* 1. 헤더 정보 */}
-      <div className="docs-header" style={{ marginBottom: "32px", textAlign: "center" }}>
+    <div className="animate-fade-in" style={{ padding: "36px 0 48px 0" }}>
+      <div className="container">
+      {/* 1. 헤더 정보 (Executive Page Header) */}
+      <div className="docs-header" style={{ marginBottom: "28px" }}>
         <span
           style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "8px",
             backgroundColor: "var(--color-primary-light)",
             color: "var(--color-primary)",
-            padding: "6px 16px",
-            borderRadius: "20px",
-            fontSize: "0.85rem",
-            fontWeight: 700,
+            padding: "5px 13px",
+            borderRadius: "999px",
+            fontSize: "0.8rem",
+            fontWeight: 800,
+            marginBottom: "12px",
           }}
         >
-          마음데이타 FORM - {totalTemplatesCount}+종 무료 서식 빅데이터 라이브러리
+          마음데이타 FORM · {totalTemplatesCount}+종 무료 서식 라이브러리
         </span>
-        <h1 className="hero-title" style={{ marginTop: "16px", marginBottom: "12px" }}>
+        <h1
+          style={{
+            fontSize: "2.1rem",
+            fontWeight: 850,
+            color: "var(--color-text-main)",
+            letterSpacing: "-0.03em",
+            margin: "0 0 10px 0",
+            wordBreak: "keep-all",
+          }}
+        >
           스마트 무료 서식 센터
         </h1>
-        <p className="hero-subtitle" style={{ maxWidth: "650px", margin: "0 auto", fontSize: "1.05rem" }}>
+        <p
+          style={{
+            fontSize: "1rem",
+            color: "var(--color-text-sub)",
+            lineHeight: 1.6,
+            margin: 0,
+            maxWidth: "740px",
+            wordBreak: "keep-all",
+          }}
+        >
           계약·노무·법률·행정·세무 등 {totalTemplatesCount}여 종의 실무 서식을 회원가입 없이 실시간 입력하고 최적화된 A4 비율의 PDF로 저장 및 즉시 인쇄하세요.
         </p>
       </div>
 
-      {/* 3. 검색 폼 */}
-      <div style={{ position: "relative", width: "100%", maxWidth: "600px", margin: "0 auto 24px auto" }}>
+      {/* 3. 검색 폼 + 인기 바로가기 칩 */}
+      <div style={{ position: "relative", width: "100%", maxWidth: "740px", margin: "0 0 12px 0" }}>
         <input
           type="text"
           maxLength={80}
-          placeholder="필요한 서식명 또는 카테고리 검색 (예: 사직서, 근로계약서, 지출결의서...)"
+          placeholder="필요한 서식명 또는 키워드 검색 (예: 해촉증명서, 무상거주, 견적서, 반성문, 정관...)"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           style={{
             width: "100%",
             padding: "16px 20px",
-            paddingRight: "50px",
+            paddingRight: searchQuery ? "86px" : "50px",
             border: "1.5px solid var(--color-border)",
             borderRadius: "16px",
             backgroundColor: "var(--bg-color-card)",
             color: "var(--color-text-main)",
-            fontSize: "1.05rem",
+            fontSize: "1.02rem",
             boxShadow: "var(--shadow-sm)",
             outline: "none",
             transition: "all 0.3s ease",
@@ -332,15 +301,88 @@ export default function FormCatalogClient({
           onFocus={(e) => (e.target.style.borderColor = "var(--color-primary)")}
           onBlur={(e) => (e.target.style.borderColor = "var(--color-border)")}
         />
-        <span style={{ position: "absolute", right: "20px", top: "18px", fontSize: "1.2rem", opacity: 0.6 }}>🔍</span>
+        {searchQuery && (
+          <button
+            type="button"
+            aria-label="검색어 지우기"
+            onClick={() => {
+              setSearchQuery("");
+              setDebouncedQuery("");
+            }}
+            style={{
+              position: "absolute",
+              right: "48px",
+              top: "50%",
+              transform: "translateY(-50%)",
+              background: "var(--bg-color-main)",
+              border: "1px solid var(--color-border)",
+              borderRadius: "50%",
+              width: "24px",
+              height: "24px",
+              fontSize: "0.75rem",
+              cursor: "pointer",
+              color: "var(--color-text-sub)",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            ✕
+          </button>
+        )}
+        <span
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            right: "18px",
+            top: "50%",
+            transform: "translateY(-50%)",
+            color: "var(--color-text-desc)",
+            display: "inline-flex",
+            alignItems: "center",
+            pointerEvents: "none",
+          }}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+        </span>
       </div>
 
-      {/* 3-1. 카테고리 빠른 필터 바 */}
+      {/* 많이 찾는 대표 서식 1초 바로가기 칩 */}
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px", marginBottom: "18px" }}>
+        <span style={{ fontSize: "0.76rem", fontWeight: 800, color: "var(--color-text-desc)", marginRight: "4px" }}>
+          자주 찾는 양식:
+        </span>
+        {QUICK_POPULAR_CHIPS.map((chip) => (
+          <Link
+            key={chip.id}
+            href={`/form/${chip.id}`}
+            prefetch={false}
+            style={{
+              fontSize: "0.77rem",
+              fontWeight: 700,
+              padding: "4px 11px",
+              borderRadius: "999px",
+              backgroundColor: "var(--bg-color-card)",
+              border: "1px solid var(--color-border)",
+              color: "var(--color-text-sub)",
+              textDecoration: "none",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {chip.label}
+          </Link>
+        ))}
+      </div>
+
+      {/* 3-1. 카테고리 빠른 필터 바 (10대 분야) */}
       <div
         style={{
           display: "flex",
           flexWrap: "wrap",
-          justifyContent: "center",
+          justifyContent: "flex-start",
           gap: "8px",
           marginBottom: "28px",
         }}
@@ -349,9 +391,9 @@ export default function FormCatalogClient({
           type="button"
           onClick={() => handleSelectCategory(null)}
           style={{
-            padding: "8px 16px",
+            padding: "8px 14px",
             borderRadius: "24px",
-            fontSize: "0.88rem",
+            fontSize: "0.84rem",
             fontWeight: 700,
             border: !selectedCategory ? "1.5px solid var(--color-primary)" : "1.5px solid var(--color-border)",
             backgroundColor: !selectedCategory ? "var(--color-primary)" : "var(--bg-color-card)",
@@ -361,9 +403,9 @@ export default function FormCatalogClient({
             boxShadow: "var(--shadow-sm)",
           }}
         >
-          🌐 전체 ({totalTemplatesCount})
+          전체 ({totalTemplatesCount})
         </button>
-        {FORM_CATEGORIES.map((cat) => {
+        {FORM_CATEGORIES_META.map((cat) => {
           const isCatActive = selectedCategory === cat.key;
           return (
             <button
@@ -371,19 +413,19 @@ export default function FormCatalogClient({
               type="button"
               onClick={() => handleSelectCategory(cat.key)}
               style={{
-                padding: "8px 16px",
+                padding: "8px 14px",
                 borderRadius: "24px",
-                fontSize: "0.88rem",
+                fontSize: "0.84rem",
                 fontWeight: 700,
-                border: isCatActive ? "1.5px solid var(--color-primary)" : "1.5px solid var(--color-border)",
-                backgroundColor: isCatActive ? "var(--color-primary)" : "var(--bg-color-card)",
+                border: isCatActive ? `1.5px solid ${cat.accent}` : "1.5px solid var(--color-border)",
+                backgroundColor: isCatActive ? cat.accent : "var(--bg-color-card)",
                 color: isCatActive ? "#ffffff" : "var(--color-text-main)",
                 cursor: "pointer",
                 transition: "all 0.2s ease",
-                boxShadow: isCatActive ? "0 4px 12px rgba(49, 130, 246, 0.25)" : "var(--shadow-sm)",
+                boxShadow: isCatActive ? "0 4px 12px rgba(49, 130, 246, 0.22)" : "var(--shadow-sm)",
               }}
             >
-              {cat.title.split(" ")[0]} {cat.key} ({categoryCounts[cat.key] || 0}종)
+              {cat.shortLabel} ({categoryCounts[cat.key] || 0})
             </button>
           );
         })}
@@ -392,11 +434,11 @@ export default function FormCatalogClient({
       {/* 3-2. 검색바·필터 하단 광고 배너 (초기 뷰포트 CLS 방지) */}
       <AdSpace format="horizontal" style={{ width: "100%", margin: "0 auto 36px auto" }} />
 
-      {/* 4. 카테고리 대형 진열판 */}
-      <div style={{ marginBottom: "56px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
-          <h2 style={{ fontSize: "1.35rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0, paddingLeft: "4px" }}>
-            🗂️ 카테고리별 전체 서식 찾아보기
+      {/* 4. 10대 카테고리 대형 진열판 (5x2 그리드) */}
+      <div style={{ marginBottom: "52px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
+          <h2 style={{ fontSize: "1.3rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0, paddingLeft: "4px" }}>
+            🗂️ 10대 분야별 전체 서식 찾아보기
           </h2>
           {selectedCategory && (
             <button
@@ -416,14 +458,8 @@ export default function FormCatalogClient({
           )}
         </div>
 
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))",
-            gap: "24px",
-          }}
-        >
-          {FORM_CATEGORIES.map((cat) => {
+        <div className="form-category-grid">
+          {FORM_CATEGORIES_META.map((cat) => {
             const isCatActive = selectedCategory === cat.key;
             return (
               <div
@@ -431,55 +467,71 @@ export default function FormCatalogClient({
                 className="card"
                 onClick={() => handleSelectCategory(cat.key)}
                 style={{
-                  padding: "24px",
-                  border: isCatActive ? "2px solid var(--color-primary)" : `1.5px solid ${cat.borderColor}`,
-                  background: cat.color,
+                  padding: "18px",
+                  border: isCatActive ? `2px solid ${cat.accent}` : `1.5px solid ${cat.borderTint}`,
+                  background: cat.bgTint,
                   display: "flex",
                   flexDirection: "column",
-                  gap: "14px",
+                  justifyContent: "space-between",
+                  gap: "12px",
                   borderRadius: "var(--radius-md)",
                   transition: "var(--transition-smooth)",
                   cursor: "pointer",
-                  boxShadow: isCatActive ? "0 8px 24px rgba(49, 130, 246, 0.18)" : "var(--shadow-sm)",
+                  boxShadow: isCatActive ? "0 8px 24px rgba(49, 130, 246, 0.16)" : "var(--shadow-sm)",
                   transform: isCatActive ? "translateY(-2px)" : "none",
                 }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px" }}>
-                  <div>
-                    <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "6px" }}>
-                      {cat.title}
-                    </h3>
-                    <p style={{ fontSize: "0.85rem", color: "var(--color-text-sub)", lineHeight: 1.4, margin: 0 }}>
-                      {cat.desc}
-                    </p>
+                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}>
+                    <span
+                      style={{
+                        width: "32px",
+                        height: "32px",
+                        borderRadius: "9px",
+                        backgroundColor: "var(--bg-color-card)",
+                        border: "1px solid var(--color-border)",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <CategoryVectorIcon name={cat.iconName} color={cat.accent} />
+                    </span>
+                    <span
+                      style={{
+                        fontSize: "0.72rem",
+                        fontWeight: 800,
+                        color: isCatActive ? "#ffffff" : cat.accent,
+                        backgroundColor: isCatActive ? cat.accent : "var(--bg-color-card)",
+                        padding: "3px 8px",
+                        borderRadius: "10px",
+                        whiteSpace: "nowrap",
+                        border: "1px solid var(--color-border)",
+                      }}
+                    >
+                      {isCatActive ? "선택됨 ✓" : `${categoryCounts[cat.key] || 0}종`}
+                    </span>
                   </div>
-                  <span
-                    style={{
-                      fontSize: "0.75rem",
-                      fontWeight: 700,
-                      color: isCatActive ? "var(--color-primary)" : "var(--color-text-desc)",
-                      backgroundColor: isCatActive ? "var(--color-primary-light)" : "var(--bg-color-card)",
-                      padding: "4px 10px",
-                      borderRadius: "12px",
-                      whiteSpace: "nowrap",
-                      border: "1px solid var(--color-border)",
-                    }}
-                  >
-                    {isCatActive ? "선택됨 ✓" : `전체 (${categoryCounts[cat.key] || 0}종) →`}
-                  </span>
+                  <h3 style={{ fontSize: "1rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
+                    {cat.title}
+                  </h3>
+                  <p style={{ fontSize: "0.78rem", color: "var(--color-text-sub)", lineHeight: 1.4, margin: 0, wordBreak: "keep-all" }}>
+                    {cat.desc}
+                  </p>
                 </div>
 
                 {/* 하부 소분류 태그 리스트 */}
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "4px" }}>
-                  {cat.subcategories.map((sub) => (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "5px" }}>
+                  {cat.subcategories.slice(0, 3).map((sub) => (
                     <Link
-                      key={sub.tag}
+                      key={`${cat.key}-${sub.name}`}
                       href={`/form/tag/${encodeURIComponent(sub.tag)}`}
                       prefetch={false}
                       onClick={(e) => {
                         e.stopPropagation();
                       }}
                       className="fc-sub-chip"
+                      style={{ fontSize: "0.72rem", padding: "3px 8px" }}
                     >
                       {sub.name}
                     </Link>
@@ -538,8 +590,42 @@ export default function FormCatalogClient({
               </button>
             )}
           </div>
-          <div style={{ fontSize: "0.85rem", color: "var(--color-text-desc)" }}>
-            {isLoading ? "서식 조회 중..." : <>검색 결과: <strong>{matchedTotal}</strong>개 양식</>}
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            <div style={{ display: "inline-flex", border: "1px solid var(--color-border)", borderRadius: "10px", overflow: "hidden", backgroundColor: "var(--bg-color-card)" }}>
+              <button
+                type="button"
+                onClick={() => setSortMode("popular")}
+                style={{
+                  padding: "5px 11px",
+                  fontSize: "0.78rem",
+                  fontWeight: 700,
+                  border: "none",
+                  cursor: "pointer",
+                  backgroundColor: sortMode === "popular" ? "var(--color-primary)" : "transparent",
+                  color: sortMode === "popular" ? "#ffffff" : "var(--color-text-sub)",
+                }}
+              >
+                인기순
+              </button>
+              <button
+                type="button"
+                onClick={() => setSortMode("alpha")}
+                style={{
+                  padding: "5px 11px",
+                  fontSize: "0.78rem",
+                  fontWeight: 700,
+                  border: "none",
+                  cursor: "pointer",
+                  backgroundColor: sortMode === "alpha" ? "var(--color-primary)" : "transparent",
+                  color: sortMode === "alpha" ? "#ffffff" : "var(--color-text-sub)",
+                }}
+              >
+                가나다순
+              </button>
+            </div>
+            <div style={{ fontSize: "0.85rem", color: "var(--color-text-desc)" }}>
+              {isLoading ? "서식 조회 중..." : <>표시 결과: <strong>{matchedTotal}</strong>종</>}
+            </div>
           </div>
         </div>
 
@@ -573,7 +659,11 @@ export default function FormCatalogClient({
           <>
             <div className="docs-grid">
               {displayedTemplates.map((tpl) => (
-                <div key={tpl.id} className="doc-card" style={{ position: "relative" }}>
+                <div
+                  key={tpl.id}
+                  className="doc-card"
+                  style={{ position: "relative", display: "flex", flexDirection: "column" }}
+                >
                   {tpl.popular && <span className="fc-pop-badge">인기</span>}
 
                   <span className="fc-cat-badge">{getCategoryBadgeLabel(tpl.category)}</span>
@@ -714,24 +804,42 @@ export default function FormCatalogClient({
 
       {/* 6. 건의 및 문의 하단 배너 */}
       <div
-        className="card"
         style={{
           textAlign: "center",
-          background: "linear-gradient(135deg, var(--bg-color-card) 0%, var(--color-primary-light) 100%)",
-          borderRadius: "var(--radius-md)",
+          background: "linear-gradient(135deg, #0f172a 0%, #1e293b 100%)",
+          border: "1px solid rgba(148, 163, 184, 0.22)",
+          borderRadius: "20px",
           padding: "40px 24px",
+          color: "#f8fafc",
+          boxShadow: "var(--shadow-md)",
         }}
       >
-        <h2 style={{ fontSize: "1.3rem", fontWeight: 800, marginBottom: "10px" }}>
-          💡 기업 대량 맞춤 서식 구축 문의
+        <span
+          style={{
+            display: "inline-block",
+            padding: "4px 12px",
+            borderRadius: "999px",
+            backgroundColor: "rgba(59, 130, 246, 0.2)",
+            border: "1px solid rgba(96, 165, 250, 0.35)",
+            color: "#93c5fd",
+            fontSize: "0.75rem",
+            fontWeight: 800,
+            marginBottom: "12px",
+          }}
+        >
+          ENTERPRISE CUSTOM FORM
+        </span>
+        <h2 style={{ fontSize: "1.35rem", fontWeight: 850, color: "#ffffff", marginBottom: "10px", wordBreak: "keep-all" }}>
+          기업 대량 맞춤 서식 구축 문의
         </h2>
         <p
           style={{
-            color: "var(--color-text-sub)",
+            color: "#cbd5e1",
             fontSize: "0.95rem",
-            marginBottom: "20px",
+            lineHeight: 1.6,
             maxWidth: "600px",
-            margin: "0 auto 20px auto",
+            margin: "0 auto 22px auto",
+            wordBreak: "keep-all",
           }}
         >
           사내 전용 결재라인 매핑, 자사 전용 템플릿의 실시간 A4 PDF 출력 자동화 솔루션이 필요한 기업 고객은 문의해 주세요.
@@ -739,12 +847,14 @@ export default function FormCatalogClient({
         <button
           type="button"
           onClick={() => setIsFeedbackOpen(true)}
-          className="btn-secondary"
+          className="btn-primary"
           style={{
-            padding: "10px 24px",
-            fontSize: "0.9rem",
+            padding: "11px 26px",
+            fontSize: "0.92rem",
+            fontWeight: 800,
+            borderRadius: "10px",
             cursor: "pointer",
-            border: "1px solid var(--color-border)",
+            border: "none",
           }}
         >
           기업 맞춤 서식 솔루션 문의
@@ -754,6 +864,7 @@ export default function FormCatalogClient({
       {isFeedbackOpen && (
         <FeedbackModal isOpen={isFeedbackOpen} onClose={() => setIsFeedbackOpen(false)} />
       )}
+      </div>
     </div>
   );
 }

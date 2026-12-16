@@ -49,11 +49,6 @@ export default function LoginClient() {
   const [currentUser, setCurrentUser] = useState<ContractUser | null>(null);
   const [isIOSApp, setIsIOSApp] = useState(false);
 
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
-  const [company, setCompany] = useState("");
-  const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [noticeMsg, setNoticeMsg] = useState("");
 
@@ -107,7 +102,7 @@ export default function LoginClient() {
             authError === "naver_not_configured"
           ) {
             setNoticeMsg(
-              "현재 소셜 로그인 연동 설정이 준비 중입니다. 아래 사내 이메일·비밀번호 로그인으로 바로 시작하실 수 있습니다."
+              "선택하신 소셜 로그인 연동이 일시적으로 준비 중입니다. 다른 소셜 로그인 수단을 이용해 주세요."
             );
           } else {
             setErrorMsg("소셜 로그인 인증이 취소되었거나 만료되었습니다. 다시 시도해 주세요.");
@@ -190,7 +185,7 @@ export default function LoginClient() {
         return;
       }
       setErrorMsg(
-        "카카오톡·인앱 브라우저에서는 Google 보안 정책상 구글 로그인이 제한됩니다. 카카오·네이버 로그인이나 아래 이메일 로그인을 이용해 주세요."
+        "카카오톡·인앱 브라우저에서는 Google 보안 정책상 구글 로그인이 제한됩니다. 위의 카카오 또는 네이버 로그인을 이용해 주세요."
       );
       return;
     }
@@ -198,60 +193,6 @@ export default function LoginClient() {
     window.location.href = `/api/auth/${provider}?returnTo=${encodeURIComponent(
       loginCallbackPath
     )}`;
-  };
-
-  const handleEmailAuth = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg("");
-    setNoticeMsg("");
-
-    const cleanEmail = email.trim();
-    const cleanPassword = password.trim();
-
-    if (!cleanEmail || !cleanEmail.includes("@")) {
-      setErrorMsg("올바른 이메일 주소를 입력해 주세요.");
-      return;
-    }
-    if (cleanPassword.length < 4) {
-      setErrorMsg("비밀번호를 입력해 주세요. (신규 가입 시 6자리 이상)");
-      return;
-    }
-
-    setLoading(true);
-    vibrateDevice(20);
-
-    try {
-      const res = await fetch("/api/auth/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: cleanEmail,
-          password: cleanPassword,
-          name: name.trim(),
-          company: company.trim(),
-          provider: "quick",
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.success || !data.user) {
-        throw new Error(data.error || "로그인에 실패했습니다.");
-      }
-
-      setLoggedInUser(data.user);
-      setCurrentUser(data.user);
-      showAppToast(
-        data.isNewUser
-          ? `${data.user.name}님 계정이 생성되었습니다.`
-          : `${data.user.name}님 환영합니다!`
-      );
-      router.push(returnTo);
-    } catch (err: unknown) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "로그인 처리 중 오류가 발생했습니다."
-      );
-    } finally {
-      setLoading(false);
-    }
   };
 
   const handleLogout = async () => {
@@ -556,7 +497,7 @@ export default function LoginClient() {
                     <div>
                       <strong>영구 전자계약 보관함 자동 연동</strong>
                       <div style={{ color: "#94a3b8", fontSize: "0.8rem", marginTop: "2px" }}>
-                        작성·체결한 계약서가 Cloudflare R2 보안 보관소에 안전하게 유지됩니다.
+                        작성·체결한 계약서가 암호화 보안 보관소에 안전하게 유지됩니다.
                       </div>
                     </div>
                   </div>
@@ -575,11 +516,11 @@ export default function LoginClient() {
                 }}
               >
                 💡 <strong>빠른 기업 인증 팁:</strong>{" "}
-                <code style={{ color: "#93c5fd" }}>hr@company.co.kr</code>처럼 회사 공식 홈페이지 도메인과 일치하는 이메일로 로그인하면 심사 시 자동 도메인 확인이 적용되어 승인 속도가 빨라집니다.
+                <code style={{ color: "#93c5fd" }}>hr@company.co.kr</code>처럼 Google Workspace 사내 계정으로 로그인하거나, 기업 인증 신청 시 공식 도메인 이메일을 함께 제출하면 자동 도메인 확인이 적용되어 승인 속도가 빨라집니다.
               </div>
             </div>
 
-            {/* 오른쪽: 로그인 / 간편 가입 카드 */}
+            {/* 오른쪽: 공식 소셜 보안 로그인 카드 */}
             <div
               className="card"
               style={{
@@ -590,46 +531,62 @@ export default function LoginClient() {
                 boxShadow: "var(--shadow-md)",
                 display: "flex",
                 flexDirection: "column",
-                gap: "18px",
+                justifyContent: "space-between",
+                gap: "20px",
               }}
             >
-              <div>
-                <h2
-                  style={{
-                    margin: 0,
-                    fontSize: "1.35rem",
-                    fontWeight: 800,
-                    color: "var(--color-text-main)",
-                  }}
-                >
-                  로그인 · 신규 시작하기
-                </h2>
-                <p
-                  style={{
-                    margin: "6px 0 0 0",
-                    fontSize: "0.84rem",
-                    color: "var(--color-text-sub)",
-                  }}
-                >
-                  처음 오신 분도 별도 가입 절차 없이 바로 계정을 시작할 수 있습니다.
-                </p>
-              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+                <div>
+                  <span
+                    style={{
+                      display: "inline-block",
+                      fontSize: "0.73rem",
+                      fontWeight: 800,
+                      padding: "3px 9px",
+                      borderRadius: "999px",
+                      backgroundColor: "var(--color-primary-light)",
+                      color: "var(--color-primary)",
+                      marginBottom: "10px",
+                    }}
+                  >
+                    Zero-Password OAuth 2.0
+                  </span>
+                  <h2
+                    style={{
+                      margin: 0,
+                      fontSize: "1.35rem",
+                      fontWeight: 800,
+                      color: "var(--color-text-main)",
+                    }}
+                  >
+                    소셜 계정으로 안전하게 시작하기
+                  </h2>
+                  <p
+                    style={{
+                      margin: "6px 0 0 0",
+                      fontSize: "0.84rem",
+                      color: "var(--color-text-sub)",
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    별도 회원가입이나 비밀번호 생성 없이 카카오 · 네이버 · Google 공식 보안 인증으로 1초 만에 로그인하세요.
+                  </p>
+                </div>
 
-              {!isIOSApp && (
-                <>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                {!isIOSApp ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "11px" }}>
                     <button
                       type="button"
                       onClick={() => handleSocialLogin("kakao")}
                       style={{
                         width: "100%",
-                        padding: "13px 16px",
+                        padding: "14px 16px",
                         borderRadius: "12px",
                         border: "none",
                         backgroundColor: "#FEE500",
                         color: "#191919",
                         fontWeight: 800,
-                        fontSize: "0.94rem",
+                        fontSize: "0.95rem",
                         cursor: "pointer",
                         display: "flex",
                         alignItems: "center",
@@ -646,13 +603,13 @@ export default function LoginClient() {
                       onClick={() => handleSocialLogin("naver")}
                       style={{
                         width: "100%",
-                        padding: "13px 16px",
+                        padding: "14px 16px",
                         borderRadius: "12px",
                         border: "none",
                         backgroundColor: "#03C75A",
                         color: "#ffffff",
                         fontWeight: 800,
-                        fontSize: "0.94rem",
+                        fontSize: "0.95rem",
                         cursor: "pointer",
                         display: "flex",
                         alignItems: "center",
@@ -677,172 +634,69 @@ export default function LoginClient() {
                       onClick={() => handleSocialLogin("google")}
                       style={{
                         width: "100%",
-                        padding: "13px 16px",
+                        padding: "14px 16px",
                         borderRadius: "12px",
                         border: "1px solid var(--color-border)",
                         backgroundColor: "#ffffff",
                         color: "#1e293b",
                         fontWeight: 700,
-                        fontSize: "0.94rem",
+                        fontSize: "0.95rem",
                         cursor: "pointer",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
-                        gap: "8px",
+                        gap: "9px",
                       }}
                     >
-                      <span style={{ fontWeight: 900, color: "#ea4335" }}>G</span>
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        aria-hidden="true"
+                      >
+                        <path
+                          fill="#4285F4"
+                          d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+                        />
+                        <path
+                          fill="#34A853"
+                          d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
+                        />
+                        <path
+                          fill="#FBBC05"
+                          d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
+                        />
+                        <path
+                          fill="#EA4335"
+                          d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
+                        />
+                      </svg>
                       <span>Google 계정으로 시작하기</span>
                     </button>
                   </div>
-
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                    <div style={{ flex: 1, height: "1px", backgroundColor: "var(--color-border)" }} />
-                    <span style={{ fontSize: "0.76rem", color: "var(--color-text-desc)", fontWeight: 600 }}>
-                      또는 사내 이메일 · 비밀번호 로그인
-                    </span>
-                    <div style={{ flex: 1, height: "1px", backgroundColor: "var(--color-border)" }} />
-                  </div>
-                </>
-              )}
-
-              <form
-                onSubmit={handleEmailAuth}
-                style={{ display: "flex", flexDirection: "column", gap: "12px" }}
-              >
-                <div>
-                  <label
-                    htmlFor="login-email"
+                ) : (
+                  <div
                     style={{
-                      display: "block",
-                      fontSize: "0.8rem",
-                      fontWeight: 700,
-                      color: "var(--color-text-main)",
-                      marginBottom: "5px",
+                      padding: "16px",
+                      borderRadius: "14px",
+                      backgroundColor: "var(--bg-color-main)",
+                      border: "1px solid var(--color-border)",
+                      fontSize: "0.84rem",
+                      color: "var(--color-text-sub)",
+                      lineHeight: 1.6,
                     }}
                   >
-                    이메일 주소 (기업 도메인 이메일 권장)
-                  </label>
-                  <input
-                    id="login-email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="예: hr@company.co.kr"
-                    autoComplete="email"
-                    required
-                    style={{
-                      width: "100%",
-                      padding: "11px 13px",
-                      borderRadius: "10px",
-                      border: "1.5px solid var(--color-border)",
-                      backgroundColor: "var(--bg-color-main)",
-                      color: "var(--color-text-main)",
-                      fontSize: "0.92rem",
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="login-password"
-                    style={{
-                      display: "block",
-                      fontSize: "0.8rem",
-                      fontWeight: 700,
-                      color: "var(--color-text-main)",
-                      marginBottom: "5px",
-                    }}
-                  >
-                    비밀번호 (신규 가입 시 6자리 이상)
-                  </label>
-                  <input
-                    id="login-password"
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="보안 비밀번호 입력"
-                    autoComplete="current-password"
-                    required
-                    style={{
-                      width: "100%",
-                      padding: "11px 13px",
-                      borderRadius: "10px",
-                      border: "1.5px solid var(--color-border)",
-                      backgroundColor: "var(--bg-color-main)",
-                      color: "var(--color-text-main)",
-                      fontSize: "0.92rem",
-                    }}
-                  />
-                </div>
-
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-                  <div>
-                    <label
-                      htmlFor="login-name"
-                      style={{
-                        display: "block",
-                        fontSize: "0.78rem",
-                        color: "var(--color-text-desc)",
-                        marginBottom: "4px",
-                      }}
-                    >
-                      성명 (선택)
-                    </label>
-                    <input
-                      id="login-name"
-                      type="text"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="예: 김민수"
-                      autoComplete="name"
-                      style={{
-                        width: "100%",
-                        padding: "10px 12px",
-                        borderRadius: "10px",
-                        border: "1.5px solid var(--color-border)",
-                        backgroundColor: "var(--bg-color-main)",
-                        color: "var(--color-text-main)",
-                        fontSize: "0.9rem",
-                      }}
-                    />
+                    <strong style={{ display: "block", color: "var(--color-text-main)", marginBottom: "6px" }}>
+                      웹 포털 전용 공식 소셜 로그인 안내
+                    </strong>
+                    iOS 앱에서는 로그인 없이 기업 조회 · 비교 · 전자서식 작성 기능을 자유롭게 이용하실 수 있으며, 기업 공식 관리 센터 및 클라우드 계약 보관함 로그인은 PC/모바일 웹(<code style={{ color: "var(--color-primary)" }}>maumdata.com/login</code>)에서 공식 소셜 인증으로 지원됩니다.
                   </div>
-                  <div>
-                    <label
-                      htmlFor="login-company"
-                      style={{
-                        display: "block",
-                        fontSize: "0.78rem",
-                        color: "var(--color-text-desc)",
-                        marginBottom: "4px",
-                      }}
-                    >
-                      소속 기업명 (선택)
-                    </label>
-                    <input
-                      id="login-company"
-                      type="text"
-                      value={company}
-                      onChange={(e) => setCompany(e.target.value)}
-                      placeholder="예: (주)마음"
-                      autoComplete="organization"
-                      style={{
-                        width: "100%",
-                        padding: "10px 12px",
-                        borderRadius: "10px",
-                        border: "1.5px solid var(--color-border)",
-                        backgroundColor: "var(--bg-color-main)",
-                        color: "var(--color-text-main)",
-                        fontSize: "0.9rem",
-                      }}
-                    />
-                  </div>
-                </div>
+                )}
 
                 {noticeMsg && (
                   <div
                     style={{
-                      padding: "10px 12px",
+                      padding: "11px 13px",
                       borderRadius: "10px",
                       backgroundColor: "var(--color-info-bg)",
                       border: "1px solid var(--color-info-border)",
@@ -859,7 +713,7 @@ export default function LoginClient() {
                 {errorMsg && (
                   <div
                     style={{
-                      padding: "10px 12px",
+                      padding: "11px 13px",
                       borderRadius: "10px",
                       backgroundColor: "var(--color-danger-bg)",
                       border: "1px solid var(--color-danger-border)",
@@ -873,25 +727,41 @@ export default function LoginClient() {
                   </div>
                 )}
 
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="btn-primary"
+                <div
                   style={{
-                    marginTop: "4px",
-                    padding: "13px",
-                    borderRadius: "12px",
-                    border: "none",
-                    backgroundColor: "var(--color-primary)",
-                    color: "#ffffff",
-                    fontWeight: 800,
-                    fontSize: "0.95rem",
-                    cursor: loading ? "wait" : "pointer",
+                    backgroundColor: "var(--bg-color-main)",
+                    border: "1px solid var(--color-border)",
+                    borderRadius: "14px",
+                    padding: "15px 16px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "8px",
                   }}
                 >
-                  {loading ? "인증 확인 중..." : "이메일로 로그인 · 시작하기"}
-                </button>
-              </form>
+                  <div
+                    style={{
+                      fontSize: "0.82rem",
+                      fontWeight: 800,
+                      color: "var(--color-text-main)",
+                    }}
+                  >
+                    🔒 비밀번호 미저장 · 보안 인증 원칙
+                  </div>
+                  <ul
+                    style={{
+                      margin: 0,
+                      paddingLeft: "18px",
+                      fontSize: "0.78rem",
+                      color: "var(--color-text-sub)",
+                      lineHeight: 1.6,
+                    }}
+                  >
+                    <li>자체 비밀번호를 서버 DB에 생성·보관하지 않아 유출 위험을 원천 차단합니다.</li>
+                    <li>공식 OAuth 2.0 인증과 HttpOnly 서명 쿠키로만 관리자 세션을 보호합니다.</li>
+                    <li>사용 후 언제든 즉시 로그아웃하거나 연결을 해제할 수 있습니다.</li>
+                  </ul>
+                </div>
+              </div>
 
               <div
                 style={{
@@ -900,9 +770,22 @@ export default function LoginClient() {
                   lineHeight: 1.5,
                   borderTop: "1px solid var(--color-border)",
                   paddingTop: "12px",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "8px",
                 }}
               >
-                비밀번호는 scrypt 방식으로 암호화 저장되며, 웹 세션은 HttpOnly 서명 쿠키로 보호됩니다.
+                <span>로그인 시 서비스 약관 및 개인정보 처리방침에 동의합니다.</span>
+                <span style={{ display: "inline-flex", gap: "10px" }}>
+                  <Link href="/terms" prefetch={false} style={{ color: "var(--color-text-sub)", fontWeight: 700 }}>
+                    이용약관
+                  </Link>
+                  <Link href="/privacy" prefetch={false} style={{ color: "var(--color-text-sub)", fontWeight: 700 }}>
+                    개인정보처리방침
+                  </Link>
+                </span>
               </div>
             </div>
           </div>

@@ -480,6 +480,136 @@ export default async function DirectoryHubDetailPage({ params }: HubPageProps) {
           </div>
         </section>
 
+        {/* 업종 특성 맞춤형 소비재·도매·숙박 시너지 연동 (문맥 일치 허브 전용) */}
+        {detail.kind === "industry" &&
+          (detail.slug === "cosmetics-fashion-consumer" ||
+            detail.slug === "ecommerce-distribution") && (
+            <section
+              aria-label={`${detail.meta.shortTitle} 시중 가격 변동 및 도매 시너지`}
+              className="card"
+              style={{
+                marginTop: "24px",
+                padding: "22px 24px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--bg-color-card)",
+              }}
+            >
+              <h2 style={{ fontSize: "1rem", fontWeight: 800, color: "var(--color-text-main)", margin: "0 0 6px 0" }}>
+                🛍️ {detail.meta.shortTitle} 브랜드 시중 최저가 · B2B 도매 연동
+              </h2>
+              <p style={{ fontSize: "0.83rem", color: "var(--color-text-desc)", margin: "0 0 12px 0", lineHeight: 1.5 }}>
+                해당 업종 기업이 생산·유통하는 제품의 실시간 온라인 가격 변동과 사업자 B2B 도매 특가를 함께 확인해 보세요.
+              </p>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                <a
+                  href="https://www.couspi.com/brands"
+                  target="_blank"
+                  rel="noopener"
+                  style={{
+                    padding: "8px 14px",
+                    borderRadius: "10px",
+                    backgroundColor: "var(--color-primary)",
+                    color: "#ffffff",
+                    fontSize: "0.82rem",
+                    fontWeight: 800,
+                    textDecoration: "none",
+                  }}
+                >
+                  📉 브랜드별 실시간 최저가 추이 (쿠스피) ↗
+                </a>
+                <a
+                  href="https://www.couspi.com/curation/today-lowest"
+                  target="_blank"
+                  rel="noopener"
+                  style={{
+                    padding: "8px 14px",
+                    borderRadius: "10px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-main)",
+                    color: "var(--color-text-main)",
+                    fontSize: "0.82rem",
+                    fontWeight: 700,
+                    textDecoration: "none",
+                  }}
+                >
+                  🔥 오늘의 역대 최저가 큐레이션 ↗
+                </a>
+                <a
+                  href="https://www.maumpick.com/deals"
+                  target="_blank"
+                  rel="noopener"
+                  style={{
+                    padding: "8px 14px",
+                    borderRadius: "10px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-main)",
+                    color: "var(--color-text-main)",
+                    fontSize: "0.82rem",
+                    fontWeight: 700,
+                    textDecoration: "none",
+                  }}
+                >
+                  🏷️ 사업자 도매 직출고 특가 (마음픽) ↗
+                </a>
+              </div>
+            </section>
+          )}
+
+        {detail.kind === "industry" && detail.slug === "real-estate-hospitality" && (
+          <section
+            aria-label="호텔·숙박 시세 및 호스피탈리티 비품 연동"
+            className="card"
+            style={{
+              marginTop: "24px",
+              padding: "22px 24px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--bg-color-card)",
+            }}
+          >
+            <h2 style={{ fontSize: "1rem", fontWeight: 800, color: "var(--color-text-main)", margin: "0 0 6px 0" }}>
+              🏨 호스피탈리티 숙소 시세 비교 · F&amp;B 부자재 도매 연동
+            </h2>
+            <p style={{ fontSize: "0.83rem", color: "var(--color-text-desc)", margin: "0 0 12px 0", lineHeight: 1.5 }}>
+              국내 주요 호텔·숙박업 시세 차트와 호텔·레스토랑 사업자용 대용량 식자재·소모품 발주를 바로 확인하세요.
+            </p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+              <a
+                href="https://www.staychart.com/ko/deals/korea-picks"
+                target="_blank"
+                rel="noopener"
+                style={{
+                  padding: "8px 14px",
+                  borderRadius: "10px",
+                  backgroundColor: "var(--color-primary)",
+                  color: "#ffffff",
+                  fontSize: "0.82rem",
+                  fontWeight: 800,
+                  textDecoration: "none",
+                }}
+              >
+                🏨 국내 호텔·숙소 90일 시세 차트 (스테이차트) ↗
+              </a>
+              <a
+                href="https://www.maumpick.com/quick-order"
+                target="_blank"
+                rel="noopener"
+                style={{
+                  padding: "8px 14px",
+                  borderRadius: "10px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--bg-color-main)",
+                  color: "var(--color-text-main)",
+                  fontSize: "0.82rem",
+                  fontWeight: 700,
+                  textDecoration: "none",
+                }}
+              >
+                📦 호스피탈리티 식자재 3초 발주 (마음픽) ↗
+              </a>
+            </div>
+          </section>
+        )}
+
         <StatsRelatedNav currentPath="/directory" />
       </div>
     </div>

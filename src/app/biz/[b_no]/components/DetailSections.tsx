@@ -197,7 +197,7 @@ export async function BidsSection({
         padding: "24px",
         boxShadow: "var(--shadow-sm)"
       }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: "6px", borderRight: "1px solid var(--color-border)", paddingRight: "16px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "6px", border: "1px solid var(--color-border)", borderRadius: "12px", padding: "12px 14px" }}>
           <span style={{ fontSize: "0.82rem", color: "var(--color-text-sub)", fontWeight: 700 }}>B2G 정부 입찰 역량 등급</span>
           <div style={{ display: "flex", alignItems: "center", gap: "12px", marginTop: "4px" }}>
             <span style={{
@@ -223,7 +223,7 @@ export async function BidsSection({
           </div>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: "6px", paddingLeft: "8px", borderRight: "1px solid var(--color-border)", paddingRight: "16px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "6px", border: "1px solid var(--color-border)", borderRadius: "12px", padding: "12px 14px" }}>
           <span style={{ fontSize: "0.82rem", color: "var(--color-text-sub)", fontWeight: 700 }}>누적 공공 수주 사업 규모</span>
           <div style={{ marginTop: "12px" }}>
             <span style={{ fontSize: "1.7rem", fontWeight: 800, color: "var(--color-primary)" }}>
@@ -238,7 +238,7 @@ export async function BidsSection({
           </div>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: "6px", paddingLeft: "8px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "6px", border: "1px solid var(--color-border)", borderRadius: "12px", padding: "12px 14px" }}>
           <span style={{ fontSize: "0.82rem", color: "var(--color-text-sub)", fontWeight: 700 }}>안정적 현금 흐름 지수</span>
           <div style={{ marginTop: "8px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "6px" }}>
@@ -472,7 +472,7 @@ export async function PatentsSection({
         padding: "24px",
         boxShadow: "var(--shadow-sm)"
       }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: "6px", borderRight: "1px solid var(--color-border)", paddingRight: "16px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "6px", border: "1px solid var(--color-border)", borderRadius: "12px", padding: "12px 14px" }}>
           <span style={{ fontSize: "0.82rem", color: "var(--color-text-sub)", fontWeight: 700 }}>기술 독점력 & R&D 혁신도</span>
           <div style={{ display: "flex", alignItems: "center", gap: "12px", marginTop: "4px" }}>
             <span style={{
@@ -504,7 +504,7 @@ export async function PatentsSection({
           </div>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: "6px", paddingLeft: "8px", borderRight: "1px solid var(--color-border)", paddingRight: "16px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "6px", border: "1px solid var(--color-border)", borderRadius: "12px", padding: "12px 14px" }}>
           <span style={{ fontSize: "0.82rem", color: "var(--color-text-sub)", fontWeight: 700 }}>원천 기술 가치 스코어</span>
           <div style={{ marginTop: "8px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "6px" }}>
@@ -525,7 +525,7 @@ export async function PatentsSection({
           </div>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: "6px", paddingLeft: "8px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "6px", border: "1px solid var(--color-border)", borderRadius: "12px", padding: "12px 14px" }}>
           <span style={{ fontSize: "0.82rem", color: "var(--color-text-sub)", fontWeight: 700 }}>원천 기술 특허 도메인</span>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "8px" }}>
             {tags.length > 0 ? (
@@ -577,9 +577,10 @@ export async function PatentsSection({
       )}
 
       {patents.length > 0 ? (
-        <div style={{ overflowX: "auto", border: "1px solid var(--color-border)", borderRadius: "14px" }}>
+        <div style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch", border: "1px solid var(--color-border)", borderRadius: "14px" }}>
           <table style={{
             width: "100%",
+            minWidth: "560px",
             borderCollapse: "collapse",
             textAlign: "left",
             fontSize: "0.88rem",
@@ -702,9 +703,10 @@ export async function DartDisclosuresSection({ dartCode }: { dartCode: string })
   return (
     <>
       {disclosures && disclosures.length > 0 ? (
-        <div style={{ overflowX: "auto", border: "1px solid var(--color-border)", borderRadius: "14px" }}>
+        <div style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch", border: "1px solid var(--color-border)", borderRadius: "14px" }}>
           <table style={{
             width: "100%",
+            minWidth: "560px",
             borderCollapse: "collapse",
             textAlign: "left",
             fontSize: "0.88rem",
@@ -788,9 +790,10 @@ export async function DartKeyDisclosuresSection({ dartCode }: { dartCode: string
   return (
     <>
       {keyDisclosures && keyDisclosures.length > 0 ? (
-        <div style={{ overflowX: "auto", border: "1px solid var(--color-border)", borderRadius: "14px" }}>
+        <div style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch", border: "1px solid var(--color-border)", borderRadius: "14px" }}>
           <table style={{
             width: "100%",
+            minWidth: "560px",
             borderCollapse: "collapse",
             textAlign: "left",
             fontSize: "0.88rem",
@@ -1166,7 +1169,9 @@ export function PublicContractsSection({
 
       <div
         style={{
+          width: "100%",
           overflowX: "auto",
+          WebkitOverflowScrolling: "touch",
           border: "1px solid var(--color-border)",
           borderRadius: "14px",
         }}
@@ -1174,6 +1179,7 @@ export function PublicContractsSection({
         <table
           style={{
             width: "100%",
+            minWidth: "600px",
             borderCollapse: "collapse",
             textAlign: "left",
             fontSize: "0.86rem",

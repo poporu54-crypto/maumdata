@@ -4,8 +4,8 @@ import React, { useEffect, useRef, useState } from "react";
 
 interface AdBannerProps {
   /**
-   * 상단/초기 뷰포트 영역에서 광고 미충전 시에도 예약 높이를 유지해 CLS를 0에 가깝게 고정합니다.
-   * 하단/비핵심 영역에서만 false로 지정하면 unfilled 시 부드럽게 접힙니다.
+   * false(기본값)면 광고 미충전/차단 시 슬롯을 부드럽게 접어 빈 공간을 남기지 않습니다.
+   * 상단/핵심 영역에서 CLS 고정이 필요할 때만 true로 지정합니다.
    */
   reserveSpace?: boolean;
   /** 기본 가로 배너 예약 높이(px) */
@@ -15,7 +15,7 @@ interface AdBannerProps {
 type AdStatus = "loading" | "filled" | "unfilled";
 
 export default function AdBanner({
-  reserveSpace = true,
+  reserveSpace = false,
   minHeight = 100,
 }: AdBannerProps = {}) {
   const insRef = useRef<HTMLModElement>(null);
@@ -59,7 +59,7 @@ export default function AdBanner({
       }
     }
 
-    // lazyOnload 전략을 고려해 충분한 대기 시간(8초) 후 응답 없는 슬롯을 unfilled로 전환
+    // 3.5초 대기 후 응답 없는 슬롯을 unfilled로 전환해 빈 여백 정리
     const fallbackTimer = window.setTimeout(() => {
       const currentStatus = insEl.getAttribute("data-ad-status");
       const hasIframe = Boolean(insEl.querySelector("iframe"));
@@ -68,7 +68,7 @@ export default function AdBanner({
       } else if (currentStatus === "filled" || hasIframe) {
         setStatus("filled");
       }
-    }, 8000);
+    }, 3500);
 
     return () => {
       window.clearTimeout(fallbackTimer);
@@ -114,7 +114,10 @@ export default function AdBanner({
           maxWidth: "100%",
           minWidth: 0,
           minHeight: shouldCollapse ? 0 : reservedPx,
+          maxHeight: shouldCollapse ? "0px" : "none",
+          overflow: shouldCollapse ? "hidden" : "visible",
           backgroundColor: "transparent",
+          colorScheme: "light",
           boxSizing: "border-box",
         }}
         data-ad-client="ca-pub-3713361723411048"

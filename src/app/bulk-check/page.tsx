@@ -89,9 +89,9 @@ function buildBulkCheckJsonLd() {
 
 export default function BulkCheckPage() {
   return (
-    <div className="animate-fade-in" style={{ padding: "36px 0 84px 0" }}>
+    <div className="animate-fade-in" style={{ padding: "32px 0 80px 0" }}>
       <JsonLd data={buildBulkCheckJsonLd()} />
-      <div className="container" style={{ maxWidth: "1360px" }}>
+      <div className="container">
         {/* 헤더 */}
         <div style={{ marginBottom: "24px" }}>
           <div

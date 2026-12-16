@@ -1,3 +1,6 @@
+import type React from "react";
+import type { FormCategory } from "@/lib/formLayoutEngine";
+
 export interface FormField {
   key: string;
   label: string;
@@ -35,7 +38,8 @@ export interface LayoutElement {
 export interface DocumentTemplate {
   id: string;
   title: string;
-  category: "노무" | "행정" | "재무" | "계약";
+  category: FormCategory;
+  docType?: string;
   desc: string;
   popular: boolean;
   tags: string[];
@@ -434,6 +438,18 @@ export const TEMPLATES: DocumentTemplate[] = [
               { label: "8. 사회보험", colSpan: 3, bold: true, align: "center", bg: "#f9fafb" },
               { label: "{socialInsurance}", colSpan: 9, key: "socialInsurance" }
             ]
+          },
+          {
+            cells: [
+              { label: "9. 연차유급휴가", colSpan: 3, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "근로기준법 제60조에서 정하는 바에 따라 부여함", colSpan: 9 }
+            ]
+          },
+          {
+            cells: [
+              { label: "10. 근로계약서 교부", colSpan: 3, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "사업주는 근로계약을 체결함과 동시에 본 계약서를 사본하여 근로자의 교부 요구와 관계없이 근로자에게 교부함(근로기준법 제17조 이행)", colSpan: 9, style: { fontSize: "8.5pt" } }
+            ]
           }
         ]
       },
@@ -447,7 +463,7 @@ export const TEMPLATES: DocumentTemplate[] = [
           {
             cells: [
               { label: "[사업주]\n사업체명: {employerName}\n주      소: {employerAddr}\n대 표 자: {employerCEO} (인)", colSpan: 6, style: { border: "none", fontSize: "9.5pt", whiteSpace: "pre-line", lineHeight: 1.5 } },
-              { label: "[근로자]\n성      명: {employeeName}\n주      소: {employeeAddr}\n연 락 처: {employeePhone} (인)", colSpan: 6, style: { border: "none", fontSize: "9.5pt", whiteSpace: "pre-line", lineHeight: 1.5 } }
+              { label: "[근로자]\n성      명: {employeeName} (인)\n주민번호: {employeeRegNo}\n주      소: {employeeAddr}\n연 락 처: {employeePhone}", colSpan: 6, style: { border: "none", fontSize: "9.5pt", whiteSpace: "pre-line", lineHeight: 1.5 } }
             ]
           }
         ]
@@ -559,13 +575,19 @@ export const TEMPLATES: DocumentTemplate[] = [
           },
           {
             cells: [
-              { label: "5. 임금 및 지급", colSpan: 3, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "{salaryType} : {salaryAmt} 원 (매월 {payDay} 지급 / {payMethod})", colSpan: 9, key: "salaryAmt" }
+              { label: "5. 근무일 / 휴일", colSpan: 3, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "근무일: {workingDays} / 주휴일: {holiday}", colSpan: 9, key: "holiday" }
             ]
           },
           {
             cells: [
-              { label: "6. 사회보험", colSpan: 3, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "6. 임금 및 지급", colSpan: 3, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{salaryType} : {salaryAmt} 원 (상여: {bonusAmt} / 기타: {otherPayAmt}, 매월 {payDay} {payMethod})", colSpan: 9, key: "salaryAmt" }
+            ]
+          },
+          {
+            cells: [
+              { label: "7. 사회보험", colSpan: 3, bold: true, align: "center", bg: "#f9fafb" },
               { label: "{socialInsurance}", colSpan: 9, key: "socialInsurance" }
             ]
           }
@@ -608,8 +630,8 @@ export const TEMPLATES: DocumentTemplate[] = [
           {
             cells: [
               { label: "[사업주]\n상호: {employerName}\n주소: {employerAddr}\n대표: {employerCEO} (인)", colSpan: 4, style: { border: "none", fontSize: "8.5pt", whiteSpace: "pre-line" } },
-              { label: "[근로자]\n성명: {employeeName}\n주소: {employeeAddr}\n연락처: {employeePhone} (인)", colSpan: 4, style: { border: "none", fontSize: "8.5pt", whiteSpace: "pre-line" } },
-              { label: "[친권자]\n성명: {parentName}\n주소: {parentAddr}\n연락처: {parentPhone} (인)", colSpan: 4, style: { border: "none", fontSize: "8.5pt", whiteSpace: "pre-line" } }
+              { label: "[근로자]\n성명: {employeeName} (인)\n주민번호: {employeeRegNo}\n주소: {employeeAddr}\n연락처: {employeePhone}", colSpan: 4, style: { border: "none", fontSize: "8.5pt", whiteSpace: "pre-line" } },
+              { label: "[친권자]\n성명: {parentName} (인)\n주소: {parentAddr}\n연락처: {parentPhone}", colSpan: 4, style: { border: "none", fontSize: "8.5pt", whiteSpace: "pre-line" } }
             ]
           }
         ]
@@ -733,7 +755,7 @@ export const TEMPLATES: DocumentTemplate[] = [
           {
             cells: [
               { label: "[사업주]\n회사명: {employerName}\n주  소: {employerAddr}\n대표자: {employerCEO} (인)", colSpan: 6, style: { border: "none", fontSize: "9pt", whiteSpace: "pre-line", lineHeight: 1.4 } },
-              { label: "[근로자]\n성  명: {employeeName}\n주  소: {employeeAddr}\n연락처: {employeePhone} (인)", colSpan: 6, style: { border: "none", fontSize: "9pt", whiteSpace: "pre-line", lineHeight: 1.4 } }
+              { label: "[근로자]\n성  명: {employeeName} (인)\n주민번호: {employeeRegNo}\n주  소: {employeeAddr}\n연락처: {employeePhone}", colSpan: 6, style: { border: "none", fontSize: "9pt", whiteSpace: "pre-line", lineHeight: 1.4 } }
             ]
           }
         ]
@@ -867,7 +889,7 @@ export const TEMPLATES: DocumentTemplate[] = [
           {
             cells: [
               { label: "임금 및 지급", colSpan: 3, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "{salaryType} : {salaryAmt} 원 (매월 {payDay} 지급 / {payMethod})", colSpan: 9, key: "salaryAmt", align: "center" }
+              { label: "{salaryType} : {salaryAmt} 원 (상여: {bonusAmt} / 수당: {otherPayAmt}, 매월 {payDay} {payMethod})", colSpan: 9, key: "salaryAmt", align: "center" }
             ]
           },
           {
@@ -888,7 +910,7 @@ export const TEMPLATES: DocumentTemplate[] = [
           {
             cells: [
               { label: "[사업주]\n회사명: {employerName}\n주  소: {employerAddr}\n대표자: {employerCEO} (인)", colSpan: 6, style: { border: "none", fontSize: "9pt", whiteSpace: "pre-line", lineHeight: 1.4 } },
-              { label: "[근로자]\n성  명: {employeeName}\n주  소: {employeeAddr}\n연락처: {employeePhone} (인)", colSpan: 6, style: { border: "none", fontSize: "9pt", whiteSpace: "pre-line", lineHeight: 1.4 } }
+              { label: "[근로자]\n성  명: {employeeName} (인)\n주민번호: {employeeRegNo}\n주  소: {employeeAddr}\n연락처: {employeePhone}", colSpan: 6, style: { border: "none", fontSize: "9pt", whiteSpace: "pre-line", lineHeight: 1.4 } }
             ]
           }
         ]
@@ -1017,8 +1039,8 @@ export const TEMPLATES: DocumentTemplate[] = [
           },
           {
             cells: [
-              { label: "근로시간\nWork Hours", colSpan: 3, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "{workTimeStart} ~ {workTimeEnd} (휴게 Break: {breakTimeStart} ~ {breakTimeEnd}) / {workingDays}", colSpan: 9, key: "workTimeEnd", align: "center" }
+              { label: "근로시간 및 휴일\nWork Hours & Holiday", colSpan: 3, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{workTimeStart} ~ {workTimeEnd} (휴게 Break: {breakTimeStart} ~ {breakTimeEnd}) / {workingDays} / 주휴일(Holiday): {holiday}", colSpan: 9, key: "workTimeEnd", align: "center" }
             ]
           },
           {
@@ -1526,7 +1548,7 @@ export const TEMPLATES: DocumentTemplate[] = [
             cells: [
               { label: "결 의 일 자", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
               { label: "{date}", colSpan: 4, key: "date", align: "center" },
-              { label: "지 출 금 금액", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "지 출 금 액", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
               { label: "{amount}", colSpan: 4, key: "amount", bold: true, align: "center" }
             ]
           },
@@ -1561,24 +1583,57 @@ export const TEMPLATES: DocumentTemplate[] = [
     id: "estimate",
     title: "표준 견적서",
     category: "재무",
-    desc: "공급업자가 거래처에 상품 또는 서비스에 관한 거래 가격 및 규격 조건을 명시하여 미리 알려주기 위한 거래 제안 서식입니다.",
+    docType: "quote",
+    desc: "공급업자가 거래처에 품목별 수량·단가, 부가세 포함/별도 조건 및 유효기간을 명시하여 제안하는 자동 합산 표준 견적서입니다.",
     popular: true,
     tags: ["견적서", "견적", "계약", "영업", "판매/영업", "구매/자재", "구매", "회사", "부서별"],
     fields: [
-      { key: "provider", label: "공급자 상호 / 대표", type: "text", placeholder: "예: 마음데이타 주식회사 (대표 김철수)" },
-      { key: "customer", label: "수신처 / 귀하", type: "text", placeholder: "예: 미래상사 귀하" },
-      { key: "estDate", label: "견적 일자", type: "text", placeholder: "2026년 06월 15일" },
-      { key: "estDetails", label: "견적 주요 품목", type: "text", placeholder: "예: 마움데이터 API 서비스 연간 구독료" },
-      { key: "totalPrice", label: "견적 금액 합계", type: "text", placeholder: "금 5,500,000원 (VAT 포함)" },
-      { key: "description", label: "상세 견적 조건 및 유효기간", type: "textarea", placeholder: "결제 조건 및 견적 유효기간 등을 작성해 주세요." }
+      { key: "customer", label: "수신처 / 귀하", type: "text", placeholder: "예: 미래소프트 주식회사 귀하" },
+      { key: "estDate", label: "견적 일자", type: "text", placeholder: "2026년 12월 17일" },
+      { key: "validUntil", label: "견적 유효기간", type: "text", placeholder: "견적일로부터 30일간" },
+      { key: "supplierName", label: "공급자 상호", type: "text", placeholder: "예: 마음데이타 주식회사" },
+      { key: "supplierBizNo", label: "공급자 사업자번호", type: "text", placeholder: "예: 120-81-00000" },
+      { key: "supplierCeo", label: "공급자 대표자", type: "text", placeholder: "예: 김철수" },
+      { key: "supplierAddr", label: "공급자 주소", type: "text", placeholder: "예: 서울특별시 마포구 마포대로 14" },
+      { key: "supplierPhone", label: "공급자 연락처", type: "text", placeholder: "예: 02-1234-5678" },
+      { key: "estDetails", label: "견적 건명", type: "text", placeholder: "예: 기업데이터 API 연동 및 시스템 구축 견적" },
+      { key: "taxMode", label: "부가세 과세 방식", type: "select", options: ["부가세 별도 (10% 가산)", "부가세 포함", "면세 (VAT 0%)"] },
+      {
+        key: "items",
+        label: "견적 세부 품목 내역",
+        type: "list",
+        listFields: [
+          { key: "name", label: "품목명", placeholder: "품목 입력", width: "36%" },
+          { key: "spec", label: "규격/단위", placeholder: "식 / EA", width: "16%" },
+          { key: "qty", label: "수량", placeholder: "1", width: "10%" },
+          { key: "unitPrice", label: "단가(원)", placeholder: "1,000,000", width: "18%" },
+          { key: "amount", label: "공급가액(원)", placeholder: "1,000,000", width: "20%" }
+        ]
+      },
+      { key: "supplyTotal", label: "공급가액 합계", type: "text", placeholder: "₩5,000,000" },
+      { key: "vatTotal", label: "부가가치세(VAT)", type: "text", placeholder: "₩500,000" },
+      { key: "totalPrice", label: "총 견적 합계금액", type: "text", placeholder: "일금 오백오십만원정 (₩5,500,000)" },
+      { key: "description", label: "특약 조건 및 참고사항", type: "textarea", placeholder: "결제 조건, 납기 및 유지보수 조건 등을 작성해 주세요." }
     ],
     initialValues: {
-      provider: "마음데이타 주식회사 (대표 김철수)\n사업자등록번호: 120-81-00000\n주소: 서울시 마포구 마포대로 14",
       customer: "미래소프트 주식회사 귀하",
       estDate: "",
-      estDetails: "마음데이타 기업분석 API 서비스 연간 패키지 라이선스",
-      totalPrice: "금 5,500,000원 (단가 5,000,000원 / 부가세 500,000원)",
-      description: "1. 견적 유효기간 : 제출일로부터 30일간\n2. 결제 조건 : 계약 후 7일 이내 현금 결제\n3. 기술 지원 : 연간 무상 원격 API 유지보수 지원 포함.",
+      validUntil: "발행일로부터 30일간",
+      supplierName: "마음데이타 주식회사",
+      supplierBizNo: "120-81-00000",
+      supplierCeo: "김철수",
+      supplierAddr: "서울특별시 마포구 마포대로 14",
+      supplierPhone: "02-6000-1234",
+      estDetails: "기업분석 API 연간 패키지 및 커스텀 연동 구축",
+      taxMode: "부가세 별도 (10% 가산)",
+      items: [
+        { name: "마음데이타 기업분석 API 연간 라이선스", spec: "1년", qty: "1", unitPrice: "4,000,000", amount: "4,000,000" },
+        { name: "전용 데이터 파이프라인 연동 기술지원", spec: "1식", qty: "1", unitPrice: "1,000,000", amount: "1,000,000" }
+      ],
+      supplyTotal: "₩5,000,000",
+      vatTotal: "₩500,000",
+      totalPrice: "일금 오백오십만원정 (₩5,500,000)",
+      description: "1. 결제 조건 : 계약 체결 후 7일 이내 지정 계좌 현금 입금 (세금계산서 발행)\n2. 납품 기한 : 착수일로부터 14영업일 이내 테스트 환경 제공\n3. 기술 지원 : 라이선스 기간 중 무상 원격 장애 대응 포함",
       useApproval: false
     },
     layout: [
@@ -1589,69 +1644,158 @@ export const TEMPLATES: DocumentTemplate[] = [
         rows: [
           {
             cells: [
-              { label: "공급받는자 (수신)", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "{customer}", colSpan: 4, key: "customer", bold: true, align: "center" },
+              { label: "수 신 처", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{customer}", colSpan: 4, key: "customer", bold: true },
+              { label: "공급자 상호", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{supplierName}", colSpan: 4, key: "supplierName", bold: true }
+            ]
+          },
+          {
+            cells: [
               { label: "견 적 일 자", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "{estDate}", colSpan: 4, key: "estDate", align: "center" }
+              { label: "{estDate}", colSpan: 4, key: "estDate", align: "center" },
+              { label: "사업자번호", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{supplierBizNo}", colSpan: 4, key: "supplierBizNo", align: "center" }
             ]
           },
           {
             cells: [
-              { label: "공 급 자 정보", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "{provider}", colSpan: 10, key: "provider", style: { fontSize: "8.5pt", whiteSpace: "pre-line" } }
+              { label: "유 효 기 간", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{validUntil}", colSpan: 4, key: "validUntil", align: "center" },
+              { label: "대표자 / 연락처", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{supplierCeo} ({supplierPhone})", colSpan: 4, key: "supplierCeo", align: "center" }
             ]
           },
           {
             cells: [
-              { label: "견 적 제 목", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "공급자 주소", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{supplierAddr}", colSpan: 10, key: "supplierAddr" }
+            ]
+          },
+          {
+            cells: [
+              { label: "견 적 건 명", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
               { label: "{estDetails}", colSpan: 10, key: "estDetails", bold: true }
             ]
           },
           {
             cells: [
-              { label: "견적 총액 (합계)", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "{totalPrice}", colSpan: 10, key: "totalPrice", bold: true, align: "center", style: { fontSize: "11pt", color: "#111" } }
+              { label: "총 견적 합계금액", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{totalPrice}  ({taxMode})", colSpan: 10, key: "totalPrice", bold: true, align: "center", style: { fontSize: "10.5pt", color: "#111" } }
             ]
           }
         ]
       },
-      { type: "subtitle", value: "견적 상세 내용 및 특약조건" },
+      { type: "subtitle", value: "견적 품목 명세" },
       {
         type: "table",
         rows: [
           {
             cells: [
-              { label: "{description}", colSpan: 12, key: "description", style: { height: "220px", verticalAlign: "top", whiteSpace: "pre-wrap" } }
+              { label: "No", width: "6%", bold: true, align: "center", bg: "#f9fafb" },
+              { label: "품 목 명", width: "34%", bold: true, align: "center", bg: "#f9fafb" },
+              { label: "규격/단위", width: "15%", bold: true, align: "center", bg: "#f9fafb" },
+              { label: "수량", width: "9%", bold: true, align: "center", bg: "#f9fafb" },
+              { label: "단 가 (원)", width: "17%", bold: true, align: "center", bg: "#f9fafb" },
+              { label: "공급가액 (원)", width: "19%", bold: true, align: "center", bg: "#f9fafb" }
+            ]
+          },
+          {
+            repeatKey: "items",
+            cells: [
+              { label: "{_idx}", width: "6%", align: "center" },
+              { label: "{name}", width: "34%", key: "name" },
+              { label: "{spec}", width: "15%", key: "spec", align: "center" },
+              { label: "{qty}", width: "9%", key: "qty", align: "center" },
+              { label: "{unitPrice}", width: "17%", key: "unitPrice", align: "right" },
+              { label: "{amount}", width: "19%", key: "amount", align: "right" }
+            ]
+          },
+          {
+            cells: [
+              { label: "공급가액", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{supplyTotal}", colSpan: 1, key: "supplyTotal", align: "right" },
+              { label: "부가세(VAT)", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{vatTotal}", colSpan: 1, key: "vatTotal", align: "right" }
+            ]
+          },
+          {
+            cells: [
+              { label: "총 합계금액", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{totalPrice}", colSpan: 4, key: "totalPrice", bold: true, align: "right" }
+            ]
+          }
+        ]
+      },
+      { type: "subtitle", value: "특약 조건 및 참고사항" },
+      {
+        type: "table",
+        rows: [
+          {
+            cells: [
+              { label: "{description}", colSpan: 12, key: "description", style: { minHeight: "95px", verticalAlign: "top", whiteSpace: "pre-wrap" } }
             ]
           }
         ]
       },
       { type: "spacer" },
-      { type: "paragraph", value: "※ 견적 내용에 대한 유효기간 및 특약조건을 확인하시기 바랍니다. 관련 문의사항은 공급자 정보에 기재된 연락처로 문의바랍니다.", style: { fontSize: "8.5pt", color: "#555555" } }
+      { type: "paragraph", value: "상기와 같이 정히 견적합니다.", style: { fontSize: "9.5pt", textAlign: "center", fontWeight: "bold" } },
+      { type: "sign-block", value: "공급자 : {supplierName} 대표 {supplierCeo} (인)" }
     ]
   },
   {
     id: "order",
     title: "발주서",
     category: "재무",
-    desc: "구매처가 공급업자에게 특정 제품 또는 가공품의 수량, 단가, 납품 장소 등을 명시하여 납품을 공식 의뢰하는 구매 서식입니다.",
+    docType: "quote",
+    desc: "구매처가 공급업체에 발주 품목별 수량, 단가, 납기 및 검수 조건을 명시하여 납품을 공식 의뢰하는 자동 합산 표준 발주서입니다.",
     popular: false,
     tags: ["발주서", "발주", "계약", "영업", "판매/영업", "구매/자재", "구매", "회사", "부서별"],
     fields: [
-      { key: "provider", label: "공급자 정보 (받는 곳)", type: "text", placeholder: "마음데이타 주식회사" },
-      { key: "customer", label: "발주자 정보 (보내는 곳)", type: "text", placeholder: "미래상사" },
-      { key: "orderDate", label: "발주 일자", type: "text", placeholder: "2026년 06월 15일" },
-      { key: "deliveryDate", label: "납기 기한", type: "text", placeholder: "2026년 06월 30일" },
-      { key: "totalPrice", label: "발주 금액 총액", type: "text", placeholder: "3,300,000원 (VAT 포함)" },
-      { key: "description", label: "발주 상세 내용 및 특일사항", type: "textarea", placeholder: "납품 방식 및 운송 조건 등을 기재하세요." }
+      { key: "provider", label: "공급처 상호 (받는 곳)", type: "text", placeholder: "마음데이타 주식회사 귀하" },
+      { key: "supplierName", label: "발주처 상호 (보내는 곳)", type: "text", placeholder: "주식회사 미래테크" },
+      { key: "supplierBizNo", label: "발주처 사업자번호", type: "text", placeholder: "220-81-12345" },
+      { key: "supplierCeo", label: "발주처 대표/담당자", type: "text", placeholder: "이대표" },
+      { key: "supplierAddr", label: "발주처 사업장 주소", type: "text", placeholder: "경기도 수원시 영통구 광교로 156" },
+      { key: "supplierPhone", label: "발주처 연락처", type: "text", placeholder: "031-8000-1234" },
+      { key: "orderDate", label: "발주 일자", type: "text", placeholder: "2026년 12월 17일" },
+      { key: "deliveryDate", label: "납기 기한", type: "text", placeholder: "2026년 12월 31일" },
+      { key: "taxMode", label: "부가세 과세 방식", type: "select", options: ["부가세 별도 (10% 가산)", "부가세 포함", "면세 (VAT 0%)"] },
+      {
+        key: "items",
+        label: "발주 품목 내역",
+        type: "list",
+        listFields: [
+          { key: "name", label: "품목명", placeholder: "품목 입력", width: "36%" },
+          { key: "spec", label: "규격", placeholder: "식 / EA", width: "16%" },
+          { key: "qty", label: "수량", placeholder: "1", width: "10%" },
+          { key: "unitPrice", label: "단가(원)", placeholder: "1,500,000", width: "18%" },
+          { key: "amount", label: "금액(원)", placeholder: "1,500,000", width: "20%" }
+        ]
+      },
+      { key: "supplyTotal", label: "공급가액 합계", type: "text", placeholder: "₩3,000,000" },
+      { key: "vatTotal", label: "부가가치세(VAT)", type: "text", placeholder: "₩300,000" },
+      { key: "totalPrice", label: "발주 금액 총액", type: "text", placeholder: "일금 삼백삼십만원정 (₩3,300,000)" },
+      { key: "description", label: "납품 장소 및 검수 특약", type: "textarea", placeholder: "납품 장소, 결제 조건 및 하자보증 사항을 입력하세요." }
     ],
     initialValues: {
       provider: "마음데이타 주식회사 귀하",
-      customer: "주식회사 미래테크\n사업자등록번호: 220-81-12345\n주소: 경기도 수원시 광교로 156",
+      supplierName: "주식회사 미래테크",
+      supplierBizNo: "220-81-12345",
+      supplierCeo: "이영수",
+      supplierAddr: "경기도 수원시 영통구 광교로 156",
+      supplierPhone: "031-8000-1234",
       orderDate: "",
-      deliveryDate: "2026년 06월 30일 (화요일限)",
-      totalPrice: "3,300,000원 (VAT 포함)",
-      description: "1. 발주 품목: 기업 API 분석 커스텀 라이브러리 SDK 1식\n2. 납품 장소: 발주처 메일 전송 또는 클라우드 다운로드 배포\n3. 기타: 성능 테스트 통과 후 정산서 발행 요망.",
+      deliveryDate: "발주일로부터 14일 이내",
+      taxMode: "부가세 별도 (10% 가산)",
+      items: [
+        { name: "기업 분석 커스텀 라이브러리 SDK 라이선스", spec: "1식", qty: "1", unitPrice: "2,500,000", amount: "2,500,000" },
+        { name: "초기 설치 및 검수 테스트 기술지원", spec: "1회", qty: "1", unitPrice: "500,000", amount: "500,000" }
+      ],
+      supplyTotal: "₩3,000,000",
+      vatTotal: "₩300,000",
+      totalPrice: "일금 삼백삼십만원정 (₩3,300,000)",
+      description: "1. 납품 장소 : 발주처 지정 저장소 배포 및 검수 담당자 메일 회신\n2. 대금 지급 : 검수 합격 및 전자세금계산서 수령 후 익월 10일 현금 이체\n3. 기    타 : 납기 지연 또는 규격 불일치 시 발주처 검수 기준에 따라 보완 납품",
       useApproval: true
     },
     layout: [
@@ -1662,41 +1806,97 @@ export const TEMPLATES: DocumentTemplate[] = [
         rows: [
           {
             cells: [
-              { label: "발 주 일 자", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "{orderDate}", colSpan: 4, key: "orderDate", align: "center" },
-              { label: "납 기 기 한", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "{deliveryDate}", colSpan: 4, key: "deliveryDate", align: "center" }
+              { label: "공급처 (수신)", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{provider}", colSpan: 4, key: "provider", bold: true },
+              { label: "발주처 (발신)", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{supplierName}", colSpan: 4, key: "supplierName", bold: true }
             ]
           },
           {
             cells: [
-              { label: "공 급 처 (수신)", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "{provider}", colSpan: 4, key: "provider", align: "center" },
-              { label: "발 주 처 (발신)", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "{customer}", colSpan: 4, key: "customer", style: { fontSize: "8.5pt", whiteSpace: "pre-line" } }
+              { label: "발 주 일 자", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{orderDate}", colSpan: 4, key: "orderDate", align: "center" },
+              { label: "사업자번호", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{supplierBizNo}", colSpan: 4, key: "supplierBizNo", align: "center" }
+            ]
+          },
+          {
+            cells: [
+              { label: "납 기 기 한", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{deliveryDate}", colSpan: 4, key: "deliveryDate", align: "center" },
+              { label: "담당 / 연락처", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{supplierCeo} ({supplierPhone})", colSpan: 4, key: "supplierCeo", align: "center" }
+            ]
+          },
+          {
+            cells: [
+              { label: "발주처 주소", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{supplierAddr}", colSpan: 10, key: "supplierAddr" }
             ]
           },
           {
             cells: [
               { label: "발주 금액 총액", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "{totalPrice}", colSpan: 10, key: "totalPrice", bold: true, align: "center", style: { fontSize: "11pt" } }
+              { label: "{totalPrice}  ({taxMode})", colSpan: 10, key: "totalPrice", bold: true, align: "center", style: { fontSize: "10.5pt" } }
             ]
           }
         ]
       },
-      { type: "subtitle", value: "발주 품목 명세 및 요청 사항" },
+      { type: "subtitle", value: "발주 품목 명세" },
       {
         type: "table",
         rows: [
           {
             cells: [
-              { label: "{description}", colSpan: 12, key: "description", style: { height: "240px", verticalAlign: "top", whiteSpace: "pre-wrap" } }
+              { label: "No", width: "6%", bold: true, align: "center", bg: "#f9fafb" },
+              { label: "품 목 명", width: "34%", bold: true, align: "center", bg: "#f9fafb" },
+              { label: "규격", width: "15%", bold: true, align: "center", bg: "#f9fafb" },
+              { label: "수량", width: "9%", bold: true, align: "center", bg: "#f9fafb" },
+              { label: "단 가 (원)", width: "17%", bold: true, align: "center", bg: "#f9fafb" },
+              { label: "금 액 (원)", width: "19%", bold: true, align: "center", bg: "#f9fafb" }
+            ]
+          },
+          {
+            repeatKey: "items",
+            cells: [
+              { label: "{_idx}", width: "6%", align: "center" },
+              { label: "{name}", width: "34%", key: "name" },
+              { label: "{spec}", width: "15%", key: "spec", align: "center" },
+              { label: "{qty}", width: "9%", key: "qty", align: "center" },
+              { label: "{unitPrice}", width: "17%", key: "unitPrice", align: "right" },
+              { label: "{amount}", width: "19%", key: "amount", align: "right" }
+            ]
+          },
+          {
+            cells: [
+              { label: "공급가액", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{supplyTotal}", colSpan: 1, key: "supplyTotal", align: "right" },
+              { label: "부가세(VAT)", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{vatTotal}", colSpan: 1, key: "vatTotal", align: "right" }
+            ]
+          },
+          {
+            cells: [
+              { label: "발주 총액", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{totalPrice}", colSpan: 4, key: "totalPrice", bold: true, align: "right" }
+            ]
+          }
+        ]
+      },
+      { type: "subtitle", value: "납품 장소 및 검수 특약" },
+      {
+        type: "table",
+        rows: [
+          {
+            cells: [
+              { label: "{description}", colSpan: 12, key: "description", style: { minHeight: "95px", verticalAlign: "top", whiteSpace: "pre-wrap" } }
             ]
           }
         ]
       },
       { type: "spacer" },
-      { type: "paragraph", value: "위와 같이 정히 발주하오니 납기일을 준수하여 성실히 납품하여 주시기 바랍니다. 규격 위반이나 파손 시 책임을 물을 수 있습니다.", style: { fontSize: "8.5pt", color: "#555555" } }
+      { type: "paragraph", value: "위와 같이 정히 발주하오니 납기일을 준수하여 납품하여 주시기 바랍니다.", style: { fontSize: "9pt", textAlign: "center", color: "#333333" } },
+      { type: "sign-block", value: "발주처 : {supplierName} 대표 {supplierCeo} (인)" }
     ]
   },
 
@@ -1846,7 +2046,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_prosecution",
     title: "고소장",
-    category: "계약",
+    category: "법률",
     desc: "범죄 피해자가 범죄 사실을 수사기관에 신고하여 범인의 처벌을 요구하는 표준 고소 서식입니다.",
     popular: true,
     tags: ["고소장", "경찰청", "경찰서", "민원", "법률", "법률일반", "형사"],
@@ -1957,7 +2157,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_complaint",
     title: "진정서",
-    category: "계약",
+    category: "법률",
     desc: "개인 또는 단체가 국가나 공공기관에 대하여 유리한 조치를 취해줄 것을 희망하는 의사를 제출하는 표준 서식입니다.",
     popular: false,
     tags: ["진정서", "경찰청", "고용노동부", "민원", "법률", "행정"],
@@ -2067,8 +2267,8 @@ export const TEMPLATES: DocumentTemplate[] = [
   },
   {
     id: "generic_power_of_attorney",
-    title: "위임장",
-    category: "계약",
+    title: "위임장 (법률·부동산·대리인용)",
+    category: "법률",
     desc: "특정인에게 대리권을 수여하여 대리 행위를 할 수 있도록 본인이 작성 및 날인하는 권한 위임 서식입니다.",
     popular: true,
     tags: ["위임장", "대리", "계약", "법률", "법률일반", "민사", "행정"],
@@ -2166,8 +2366,8 @@ export const TEMPLATES: DocumentTemplate[] = [
   },
   {
     id: "generic_settlement",
-    title: "합의서",
-    category: "계약",
+    title: "합의서 (민·형사 분쟁종결용)",
+    category: "법률",
     desc: "사고나 분쟁이 발생했을 때 양 당사자가 조건과 보상액을 합의하고 향후 이의 제기를 않기로 약정하는 표준 합의 서식입니다.",
     popular: true,
     tags: ["합의서", "교통사고", "민사", "형사", "법률", "합의"],
@@ -2273,7 +2473,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_statement",
     title: "진술서",
-    category: "계약",
+    category: "법률",
     desc: "사건이나 정황에 대하여 본인이 겪은 사실을 그대로 기술하여 증빙이나 소명용으로 제출하는 표준 서식입니다.",
     popular: false,
     tags: ["진술서", "증명", "경찰청", "법률", "법률일반", "행정"],
@@ -2360,7 +2560,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_cancellation",
     title: "고소 취소장",
-    category: "계약",
+    category: "법률",
     desc: "수사기관에 제출했던 고소를 철회하고 처벌을 희망하지 않음을 공식 소명하는 고소취소 서식입니다.",
     popular: false,
     tags: ["고소 취소장", "고소취소장", "철회", "경찰청", "경찰서", "법률", "형사"],
@@ -2423,7 +2623,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   },
   {
     id: "generic_employment_cert",
-    title: "재직증명서",
+    title: "재직증명서 (인사·범용 확인용)",
     category: "노무",
     desc: "근로자가 현재 당사에 소속되어 근무하고 있음을 증명하는 범용 재직 확인 서식입니다.",
     popular: true,
@@ -2698,7 +2898,7 @@ export const TEMPLATES: DocumentTemplate[] = [
         ]
       },
       { type: "spacer" },
-      { type: "paragraph", value: "상기 기술된 업무 인수인계 사항을 상호 간에 확인하고 정히 인계인수합니다." },
+      { type: "paragraph", value: "상기 기술된 업무 인수인계 사항을 상호 간에 확인하고 {company} 업무를 정히 인계인수합니다." },
       { type: "paragraph", value: "{date}", style: { fontSize: "11pt", fontWeight: "bold", textAlign: "center" } },
       { type: "spacer" },
       {
@@ -3057,7 +3257,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_residence",
     title: "주민등록표 등·초본 교부 신청서",
-    category: "행정",
+    category: "정부",
     desc: "주민센터(읍·면·동 행정복지센터) 제출용 주민등록표 등본 및 초본 교부 또는 열람 신청서 대한민국 공식 행정 양식입니다.",
     popular: true,
     tags: ["주민등록", "등본", "초본", "정부24", "동사무소관련서식", "공공민원", "정부서식", "행정"],
@@ -3205,7 +3405,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_family",
     title: "가족관계등록부 발급 신청서",
-    category: "행정",
+    category: "정부",
     desc: "가족관계증명서, 기본증명서, 혼인관계증명서 등 대법원 소관 가족관계 서류의 교부 및 열람을 요청하기 위한 공식 정부 규격 서식입니다.",
     popular: true,
     tags: ["가족관계", "가족관계증명서", "기본증명서", "대법원", "동사무소관련서식", "공공민원", "정부서식", "행정"],
@@ -3392,7 +3592,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_biz_reg",
     title: "사업자등록신청서 (개인사업자용)",
-    category: "계약",
+    category: "정부",
     desc: "신규 사업 개시 후 관할 세무서에 개인사업자 신규 등록 및 업태/종목 지정을 상신하기 위한 국세청 법정 행정 서식입니다.",
     popular: true,
     tags: ["사업자등록", "국세청", "사업자등록신청서", "세무서", "창업관련", "공공민원", "정부서식", "계약"],
@@ -3499,7 +3699,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_tax_cert",
     title: "납세증명 신청서",
-    category: "재무",
+    category: "정부",
     desc: "세무서 제출용 국세 및 지방세 체납내역 없음 확인을 청구하기 위한 대한민국 공식 납세증명서 발급 신청서입니다.",
     popular: true,
     tags: ["납세증명서", "국세청", "세무서", "세무/회계", "공공민원", "정부서식", "재무"],
@@ -3685,9 +3885,11 @@ export const TEMPLATES: DocumentTemplate[] = [
     fields: [
       { key: "name", label: "위임인 성명", type: "text", placeholder: "홍길동" },
       { key: "birth", label: "위임인 주민등록번호", type: "text", placeholder: "900101-1234567" },
+      { key: "phone", label: "위임인 연락처", type: "text", placeholder: "010-1234-5678" },
       { key: "address", label: "위임인 주소", type: "text", placeholder: "서울특별시 마포구 마포대로 14" },
       { key: "agentName", label: "대리인 성명", type: "text", placeholder: "장길산" },
       { key: "agentBirth", label: "대리인 생년월일", type: "text", placeholder: "1992년 05월 10일" },
+      { key: "agentPhone", label: "대리인 연락처", type: "text", placeholder: "010-9876-5432" },
       { key: "agentAddress", label: "대리인 주소", type: "text", placeholder: "경기도 김포시 김포대로 10" },
       { key: "relation", label: "위임인과의 관계", type: "text", placeholder: "직원" },
       { key: "content", label: "위임할 사항 및 범위", type: "textarea", placeholder: "예: 마포구청 민원 서류 신청 및 발급에 관한 일체의 권한" },
@@ -3696,9 +3898,11 @@ export const TEMPLATES: DocumentTemplate[] = [
     initialValues: {
       name: "홍길동",
       birth: "900101-1234567",
+      phone: "010-1234-5678",
       address: "서울특별시 마포구 마포대로 14",
       agentName: "장길산",
       agentBirth: "1992년 05월 10일",
+      agentPhone: "010-9876-5432",
       agentAddress: "경기도 김포시 김포대로 10",
       relation: "직원",
       content: "마포구청 민원 서류 신청 및 발급에 관한 일체의 권한 및 위임인 명의 법인 인감 확인의 건",
@@ -3721,6 +3925,12 @@ export const TEMPLATES: DocumentTemplate[] = [
           },
           {
             cells: [
+              { label: "연 락 처", bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{phone}", colSpan: 3, key: "phone" }
+            ]
+          },
+          {
+            cells: [
               { label: "주 소", bold: true, align: "center", bg: "#f9fafb" },
               { label: "{address}", colSpan: 3, key: "address" }
             ]
@@ -3737,6 +3947,12 @@ export const TEMPLATES: DocumentTemplate[] = [
               { label: "{agentName}", width: "30%", key: "agentName", align: "center" },
               { label: "생년월일", width: "20%", bold: true, align: "center", bg: "#f9fafb" },
               { label: "{agentBirth}", width: "30%", key: "agentBirth", align: "center" }
+            ]
+          },
+          {
+            cells: [
+              { label: "연 락 처", bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{agentPhone}", colSpan: 3, key: "agentPhone" }
             ]
           },
           {
@@ -3893,13 +4109,21 @@ export const TEMPLATES: DocumentTemplate[] = [
       { type: "spacer" },
       { type: "paragraph", value: "정보제공자 {firstParty} (이하 \"갑\")와 정보수령자 {secondParty} (이하 \"을\")는 상호 간의 비즈니스 협력과 관련하여 신뢰를 바탕으로 취득한 비밀정보를 보호하고자 다음과 같이 계약을 체결한다." },
       { type: "subtitle", value: "제1조 (목적)" },
-      { type: "paragraph", value: "본 계약은 양사 간 \"{purpose}\"을(를) 위한 협의 과정에서 제공되는 제반 비밀정보의 누설과 오용을 방지하고 상호 비밀유지 의무를 정함을 목적으로 한다." },
-      { type: "subtitle", value: "제2조 (비밀정보의 유지 및 보호)" },
-      { type: "paragraph", value: "\"을\"은 \"갑\"으로부터 서면, 구두, 또는 전자적 수단으로 제공받은 모든 기술 및 영업상 비밀정보를 본 계약의 목적 외의 용도로 사용하여서는 아니 되며, 철저히 비밀로 유지하여야 한다." },
-      { type: "subtitle", value: "제3조 (유효 기간)" },
-      { type: "paragraph", value: "본 계약에 따른 비밀유지 의무는 계약 체결일로부터 \"{period}\" 동안 효력을 유지하며, 유효기간 경과 후에도 상대방의 서면 동의 없이는 비밀을 누설할 수 없다." },
-      { type: "subtitle", value: "제4조 (손해배상)" },
-      { type: "paragraph", value: "어느 일방이 본 계약상의 의무를 위반하여 상대방에게 손해를 입힌 경우, 그 위반 당사자는 위약금으로 \"{compensation}\"을(를) 지급하고 상대방에게 발생한 제반 손해를 전액 배상할 책임을 진다." },
+      { type: "paragraph", value: "본 계약은 {purpose}을(를) 위한 협의 및 업무 수행 과정에서 제공되는 제반 비밀정보의 무단 누설·오용·제3자 제공을 방지하고 상호 비밀유지 의무를 정함을 목적으로 한다." },
+      { type: "subtitle", value: "제2조 (비밀정보의 정의)" },
+      { type: "paragraph", value: "본 계약에서 비밀정보라 함은 서면, 구두, 전자파일 또는 기타 유·무형의 매체를 통해 정보제공자(\"갑\")가 정보수령자(\"을\")에게 제공하거나 \"을\"이 업무 수행 중 지득한 일체의 기술상·영업상·경영상 정보, 소스코드, 고객 목록, 가격 정책, 사업계획을 의미한다." },
+      { type: "subtitle", value: "제3조 (비밀유지 및 사용제한)" },
+      { type: "paragraph", value: "\"을\"은 제공받은 비밀정보를 본 계약의 목적 외의 용도로 복제·배포·사용하여서는 아니 되며, 업무상 직접 접근이 필요한 최소한의 임직원에게만 동일 수준의 비밀유지 의무를 부과하여 열람을 허용한다." },
+      { type: "subtitle", value: "제4조 (비밀정보의 예외)" },
+      { type: "paragraph", value: "정보수령 당시 이미 공지된 정보, 수령 후 \"을\"의 귀책사유 없이 공지된 정보, 정당한 권원을 가진 제3자로부터 비밀유지 의무 없이 적법하게 취득한 정보 및 법령·법원의 명령에 의해 공개가 강제된 정보는 본 계약상 비밀정보에서 제외한다." },
+      { type: "subtitle", value: "제5조 (비밀정보의 반환 및 파기)" },
+      { type: "paragraph", value: "본 계약이 종료되거나 \"갑\"의 서면 요청이 있는 경우 \"을\"은 지체 없이 보유 중인 모든 비밀정보 원본·사본 및 전자적 기록을 반환하거나 복구 불가능한 방법으로 파기하고 파기확인서를 교부한다." },
+      { type: "subtitle", value: "제6조 (유효 기간)" },
+      { type: "paragraph", value: "본 계약에 따른 비밀유지 의무는 {period} 효력을 유지하며, 유효기간 경과 후에도 상대방의 영업비밀에 해당하는 정보는 관련 법령에 따라 보호된다." },
+      { type: "subtitle", value: "제7조 (손해배상)" },
+      { type: "paragraph", value: "어느 일방이 본 계약상의 의무를 위반하여 상대방에게 손해를 입힌 경우, 위반 당사자는 위약금으로 {compensation}을(를) 지급하고 상대방에게 발생한 제반 손해를 배상할 책임을 진다." },
+      { type: "subtitle", value: "제8조 (분쟁해결 및 관할법원)" },
+      { type: "paragraph", value: "본 계약과 관련하여 분쟁이 발생하는 경우 양 당사자는 신의성실로 협의하여 해결하며, 합의에 이르지 못한 경우 \"갑\"의 본점 소재지를 관할하는 법원을 전속 관할법원으로 한다." },
       { type: "spacer" },
       { type: "paragraph", value: "본 계약의 성립을 증명하기 위해 계약서 2부를 작성하여 갑과 을이 기명날인 후 각각 1부씩 보관한다." },
       { type: "paragraph", value: "{date}", style: { fontSize: "11pt", fontWeight: "bold", textAlign: "center" } },
@@ -3956,7 +4180,7 @@ export const TEMPLATES: DocumentTemplate[] = [
     layout: [
       { type: "title", value: "동 업 계 약 서" },
       { type: "spacer" },
-      { type: "paragraph", value: "동업자 김철수 (이하 \"갑\")와 동업자 이영희 (이하 \"을\")는 공동으로 추진하는 사업 \"{businessName}\"(이하 \"공동사업\")을 공동 경영하기로 합의하고 다음과 같이 계약을 체결한다." },
+      { type: "paragraph", value: "동업자 {firstParty} (이하 \"갑\")와 동업자 {secondParty} (이하 \"을\")은 공동으로 추진하는 사업 \"{businessName}\"(이하 \"공동사업\")을 공동 경영하기로 합의하고 다음과 같이 계약을 체결한다." },
       { type: "subtitle", value: "제1조 (목적)" },
       { type: "paragraph", value: "본 계약은 \"갑\"과 \"을\"이 신의성실의 원칙에 따라 공동사업을 원활히 추진 및 운영하기 위한 출자, 업무 분담, 지분 등 필요한 약정 사항을 정함을 목적으로 한다." },
       { type: "subtitle", value: "제2조 (출자 및 지분)" },
@@ -3975,8 +4199,8 @@ export const TEMPLATES: DocumentTemplate[] = [
         rows: [
           {
             cells: [
-              { label: "동업자 (갑)\n성명: {firstParty}\n주소: {firstAddr}\n서명: (인)", width: "50%", style: { border: "none", fontSize: "10pt", whiteSpace: "pre-line" } },
-              { label: "동업자 (을)\n성명: {secondParty}\n주소: {secondAddr}\n서명: (인)", width: "50%", style: { border: "none", fontSize: "10pt", whiteSpace: "pre-line" } }
+              { label: "동업자 (갑)\n성명: {firstParty} (인)\n주민번호: {firstBirth}\n주소: {firstAddr}", width: "50%", style: { border: "none", fontSize: "10pt", whiteSpace: "pre-line" } },
+              { label: "동업자 (을)\n성명: {secondParty} (인)\n주민번호: {secondBirth}\n주소: {secondAddr}", width: "50%", style: { border: "none", fontSize: "10pt", whiteSpace: "pre-line" } }
             ]
           }
         ]
@@ -4252,7 +4476,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   // 25. 지출결의서
   {
     id: "generic_expense_resolution",
-    title: "지출결의서",
+    title: "지출결의서 (품목별 결재용)",
     category: "재무",
     desc: "회사 내부 예산의 지출을 결재받기 위해 사용하며, 발의부서 및 목적, 지출 목록 및 총금액을 명확하게 파악할 수 있는 재무 표준 서식입니다.",
     popular: true,
@@ -4335,7 +4559,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_petition",
     title: "탄원서",
-    category: "행정",
+    category: "법률",
     desc: "개인이나 단체의 억울한 사정을 진술하고, 피탄원인의 선처 및 형사처벌 감경 등을 사법기관에 호소하기 위해 정중한 격식으로 작성하는 문서입니다.",
     popular: true,
     tags: ["탄원서", "선처호소", "법원제출", "경감신청", "생활행정", "법률"],
@@ -4431,7 +4655,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_certification_of_contents",
     title: "내용증명서",
-    category: "행정",
+    category: "법률",
     desc: "채무 연체 또는 임대 계약 위반에 대하여 법적인 독촉을 이행하고, 향후 해지 통보의 증거 자료로 확보하기 위해 작성하는 공식 내용증명 표준 서식입니다.",
     popular: true,
     tags: ["내용증명", "채무독촉", "임대차", "계약해지", "법률서식", "생활법률"],
@@ -4619,7 +4843,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_seal_attorney",
     title: "위임장 (인감증명서 발급용)",
-    category: "행정",
+    category: "정부",
     desc: "대한민국 인감증명법 시행령 별지 제13호 서식에 따라 본인을 대신하여 대리인이 인감증명서를 신청 및 발급받을 수 있도록 지정 위임하는 정부 법정 표준 서식입니다.",
     popular: true,
     tags: ["인감증명", "위임장", "정부서식", "행정", "민원", "주민센터", "법률"],
@@ -4836,7 +5060,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_move_in",
     title: "전입신고서 (세대주 직접 신고용)",
-    category: "행정",
+    category: "정부",
     desc: "주민등록법 시행규칙 별지 제15호서식에 따라 다른 거주지로 이동한 경우 관할 읍·면·동 행정복지센터에 거주지 이동 사실을 법적으로 알리기 위한 대한민국 정부 공식 전입 서식입니다.",
     popular: true,
     tags: ["전입신고", "동사무소", "행정", "민원", "정부서식", "주민등록"],
@@ -4959,7 +5183,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_complaint",
     title: "표준 고소장",
-    category: "행정",
+    category: "법률",
     desc: "범죄 피해자가 수사기관(경찰청 또는 검찰청)에 피해 사실을 공식 신고하고 피고소인의 형사처벌을 정식으로 강력히 요구하는 사법 표준 고소 서식입니다.",
     popular: true,
     tags: ["고소장", "경찰서", "검찰청", "법률", "소장", "행정"],
@@ -5092,7 +5316,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_power_of_attorney",
     title: "위임장 (일반 행정기관 제출용)",
-    category: "행정",
+    category: "정부",
     desc: "주민센터, 구청, 세무서 등 행정기관에 민원 신청 및 발급 등을 본인을 대신하여 대리인이 처리할 수 있도록 권한을 정식으로 수여하는 공용 위임 서식입니다.",
     popular: true,
     tags: ["위임장", "대리인", "민원신청", "동사무소", "공용서식", "행정"],
@@ -5206,7 +5430,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_seal_register",
     title: "인감(변경)신고서 (서면신고)",
-    category: "행정",
+    category: "정부",
     desc: "인감증명법 시행령 별지 제1호서식에 따라 관할 읍·면·동 주민센터에 본인의 개인 인감을 최초로 신고(등록)하거나, 기존에 신고된 인감을 변경할 때 사용하는 정부 공식 행정 서식입니다.",
     popular: false,
     tags: ["인감신고", "인감변경", "주민센터", "동사무소", "정부서식", "행정"],
@@ -5312,7 +5536,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_biz_update",
     title: "사업자등록 정정신청서 (개인사업자용)",
-    category: "행정",
+    category: "정부",
     desc: "부가가치세법 시행규칙 별지 제11호서식에 따라 상호 변경, 사업장 소재지 이전, 업종 추가 등 등록 사항의 정정이 필요한 개인사업자가 관할 세무서에 이를 신청하는 정식 세무 민원 서식입니다.",
     popular: true,
     tags: ["사업자등록", "사업자변경", "사업자정정", "세무서", "국세청", "행정"],
@@ -5425,7 +5649,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_biz_close",
     title: "휴업·폐업 신고서",
-    category: "행정",
+    category: "정부",
     desc: "부가가치세법 시행규칙 별지 제9호서식에 따라 개인/법인 사업자가 사업을 일시 중단(휴업)하거나 완전히 종료(폐업)할 때 관할 세무서에 정식으로 상신하는 세무 민원 서식입니다.",
     popular: true,
     tags: ["휴업신고", "폐업신고", "세무서", "국세청", "사업중단", "행정"],
@@ -5536,7 +5760,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_rent_report",
     title: "주택임대차계약 신고서",
-    category: "행정",
+    category: "부동산",
     desc: "부동산 거래신고 등에 관한 법률 시행규칙 별지 제5호의2서식에 따라 주택 임대차(전월세) 계약 체결 후 30일 이내에 관할 지자체에 계약 내용을 의무 신고하기 위한 정부 표준 서식입니다.",
     popular: true,
     tags: ["임대차신고", "전월세신고", "주택임대차", "동사무소", "부동산", "행정"],
@@ -5671,7 +5895,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_income_cert",
     title: "소득금액증명 신청서",
-    category: "재무",
+    category: "정부",
     desc: "국세청 소관 법정 양식에 따라 종합소득세 신고자, 근로소득자 등이 금융기관 제출, 관공서 제출 등의 목적으로 본인의 전년도 소득금액증명서 발급을 세무서에 신청할 때 작성하는 양식입니다.",
     popular: true,
     tags: ["소득금액증명", "소득증명", "세무서", "국세청", "원천징수", "재무"],
@@ -5773,7 +5997,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_car_transfer",
     title: "자동차양도증명서 (직접거래용)",
-    category: "계약",
+    category: "개인",
     desc: "자동차관리법 시행규칙 별지 제15호서식에 의거하여 매매업자를 거치지 않고 양도인과 양수인이 직접 중고 자동차 매매 계약을 체결하고 소유권 이전 등록을 진행할 때 작성하는 법정 표준 서식입니다.",
     popular: true,
     tags: ["양도증명서", "자동차매매", "차량매매", "차량이전", "직접거래", "계약"],
@@ -6011,7 +6235,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_co_founder_agreement",
     title: "주주간 계약서",
-    category: "계약",
+    category: "법인",
     desc: "공동창업자 간 지분 회수, 역할 분담, 의사결정 방식 및 지분 처분에 대한 권리와 의무를 조율하여 분쟁을 예방하는 스타트업 필수 동업 계약 서식입니다.",
     popular: true,
     tags: ["주주간계약서", "동업계약서", "공동창업", "스타트업", "지분"],
@@ -6079,7 +6303,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_stock_option",
     title: "스톡옵션 부여 계약서",
-    category: "계약",
+    category: "법인",
     desc: "회사 성장에 기여할 임직원을 대상으로 상법 절차에 따라 주식을 매수할 수 있는 선택권을 부여하고 행사 조건 등을 규정하는 계약 서식입니다.",
     popular: true,
     tags: ["스톡옵션", "주식매수선택권", "임직원보상", "스타트업", "계약서"],
@@ -6142,7 +6366,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_board_minutes",
     title: "이사회 의사록",
-    category: "행정",
+    category: "법인",
     desc: "법인 내 최고의사결정기구인 이사회 소집 및 의결 내용을 공정하게 기록하여 공증 및 등기 신청의 법적 증빙으로 제출하는 표준 서식입니다.",
     popular: true,
     tags: ["이사회", "의사록", "법인등기", "의결", "경영"],
@@ -6624,7 +6848,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_corp_register",
     title: "법인 설립 및 사업자등록신청서",
-    category: "행정",
+    category: "법인",
     desc: "신규 설립하는 법인의 상호, 자본금, 대표자 정보 및 업태/종목을 명기하여 관할 세무서에 제출하고 법인 등록 및 사업자번호 발급을 요청하는 법정 행정 서식입니다.",
     popular: true,
     tags: ["법인설립", "사업자등록", "국세청", "세무서", "창업", "행정서식"],
@@ -6710,7 +6934,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_research_lab",
     title: "연구소 설립 신고서",
-    category: "행정",
+    category: "법인",
     desc: "기초연구진흥 및 기술개발지원에 관한 법률에 의거하여, 기업부설연구소를 적법하게 설치하고 세제 혜택 및 정부 연구 과제 가점을 받기 위해 과학기술정보통신부에 제출하는 법정 서식입니다.",
     popular: false,
     tags: ["연구소설립", "기업부설연구소", "과학기술정보통신부", "KOITA", "연구개발", "정부신고"],
@@ -6788,7 +7012,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_venture_cert",
     title: "벤처기업 확인 신청 요약서",
-    category: "행정",
+    category: "법인",
     desc: "기술성 및 사업성 평가를 토대로 벤처기업 인증(혁신성장형 등)을 획득하고자 기업의 지재권, 매출 비중, 핵심 성과를 집약하는 공식 심사용 요약서식입니다.",
     popular: true,
     tags: ["벤처인증", "벤처기업", "기술보증기금", "혁신성장", "행정"],
@@ -6857,7 +7081,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_english_nda",
     title: "영문 비밀유지계약서",
-    category: "계약",
+    category: "전문",
     desc: "해외 바이어나 외국계 글로벌 기업과의 업무 추진 혹은 기술 검토(M&A 포함) 과정에서 발생하는 핵심 기술의 무단 도용과 누설을 차단하는 영한 혼용 Mutual NDA 표준안 서식입니다.",
     popular: true,
     tags: ["NDA", "비밀유지계약서", "영문계약서", "글로벌", "IP보호", "M&A"],
@@ -6989,7 +7213,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_ip_transfer",
     title: "지식재산권 양도 계약서",
-    category: "계약",
+    category: "전문",
     desc: "특허권, 저작권, 디자인권 등 창작하거나 소유하고 있는 지식재산권의 일체(또는 일부)를 타 기업이나 개인에게 적법하게 이전하고 대금을 확정하는 매매/양도 표준계약 서식입니다.",
     popular: false,
     tags: ["지재권양도", "특허양도", "저작권양수도", "IP양도", "기술이전", "계약서"],
@@ -7097,8 +7321,13 @@ export const TEMPLATES: DocumentTemplate[] = [
           {
             cells: [
               { label: "상호 및 업종", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "{shopName}", colSpan: 4, key: "shopName", align: "center" },
-              { label: "점포 소재지", colSpan: 6, key: "address" }
+              { label: "{shopName}", colSpan: 10, key: "shopName" }
+            ]
+          },
+          {
+            cells: [
+              { label: "점포 소재지", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{address}", colSpan: 10, key: "address" }
             ]
           }
         ]
@@ -7132,7 +7361,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_rent_renewal",
     title: "계약갱신요구권 행사/거절 통지서",
-    category: "계약",
+    category: "부동산",
     desc: "주택 및 상가 건물 임대차보호법에 의거, 계약 종료 2개월 전까지 임차인이 갱신 요구권을 적법하게 행사하거나 임대인이 법적 정당 사유를 들어 거절할 때 증빙으로 사용하는 내용증명용 서식입니다.",
     popular: false,
     tags: ["계약갱신", "계약갱신요구권", "임대차3법", "거절통지", "내용증명", "부동산"],
@@ -7195,7 +7424,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_inheritance_agreement",
     title: "상속재산 분할협의서",
-    category: "계약",
+    category: "법률",
     desc: "피상속인의 사망 시 상속인 전원이 합의 하에 상속재산(부동산, 예금 등)의 분할 비율과 취득 형태를 약정하고 관공서 소유권 이전 등기에 증빙 서류로 제출하는 법정 상속 양식입니다.",
     popular: true,
     tags: ["상속분할", "상속협의서", "상속재산", "부동산상속", "민사", "법원"],
@@ -7274,7 +7503,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_real_estate_sale",
     title: "부동산 매매계약서",
-    category: "계약",
+    category: "부동산",
     desc: "서울중앙지방법원 '생활 속의 계약서' 표준 예시를 준수하여, 매도인과 매수인 간 부동산 표시, 매매대금 지급조건(계약금/중도금/잔금) 및 권리 이전 의무를 명확히 기록하는 계약서입니다.",
     popular: true,
     tags: ["부동산매매", "매매계약서", "부동산직거래", "아파트매매", "토지매매", "법원서식"],
@@ -7366,7 +7595,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_real_estate_rent",
     title: "부동산 임대차계약서",
-    category: "계약",
+    category: "부동산",
     desc: "서울중앙지방법원 및 법무부 임대차 표준 가이드를 반영하여 임대인과 임차인 간 보증금 및 차임(월세) 거래 조건, 계약 기간, 임대 조건 및 원상복구 의무를 기재하는 계약 서식입니다.",
     popular: true,
     tags: ["부동산임대차", "임대차계약서", "월세계약서", "전세계약서", "직거래", "원상복구", "법원서식"],
@@ -7451,7 +7680,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_loan_general",
     title: "금전소비대차계약서 (일반형)",
-    category: "계약",
+    category: "법률",
     desc: "서울중앙지방법원 '생활 속의 계약서' 표준 양식에 준거하여, 개인 간의 차용 대여 관계를 이자율 및 상환 시기를 조항으로 규정하는 표준 계약서입니다.",
     popular: true,
     tags: ["차용증", "금전대여", "차용계약서", "돈빌릴때", "채무증서", "법원서식"],
@@ -7521,7 +7750,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_loan_guarantor",
     title: "금전소비대차계약서 (연대보증형)",
-    category: "계약",
+    category: "법률",
     desc: "돈을 빌려줄 때 채무자의 변제 실패에 대비해 제3자인 연대보증인을 포함하여 계약을 체결하고 연대 채무 의무를 지게 하는 서울중앙지방법원 양식입니다.",
     popular: true,
     tags: ["연대보증", "보증인차용증", "금전대차", "채무보증", "보증계약서", "법원서식"],
@@ -7597,7 +7826,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_loan_mortgage_borrower",
     title: "금전소비대차계약서 (채무자부동산 담보설정)",
-    category: "계약",
+    category: "법률",
     desc: "돈을 빌려줄 때 채무자 소유의 부동산을 물적 담보로 제공받아 근저당권이나 저당권을 설정하고 채권의 안전을 담보하는 서울중앙지방법원 표준 계약 서식입니다.",
     popular: false,
     tags: ["담보차용증", "저당권설정", "근저당설정", "부동산담보", "금전소비대차", "법원서식"],
@@ -7658,7 +7887,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_loan_mortgage_thirdparty",
     title: "금전소비대차계약서 (제3자부동산 담보설정)",
-    category: "계약",
+    category: "법률",
     desc: "채무자 본인의 담보 능력이 부족하여 제3자인 물상보증인 소유의 부동산을 담보로 제공받아 저당권을 설정하고 작성하는 대법원/법원 표준 대차계약 서식입니다.",
     popular: false,
     tags: ["물상보증", "제3자담보", "저당권설정", "근저당설정", "금전대차", "법원서식"],
@@ -7736,8 +7965,8 @@ export const TEMPLATES: DocumentTemplate[] = [
   // 64. 영수증 (일반형 - 서울중앙지법 생활속계약서형)
   {
     id: "generic_gov_receipt_general",
-    title: "영수증",
-    category: "행정",
+    title: "영수증 (합의금·현금 수령용)",
+    category: "재무",
     desc: "개인 간 거래에서 계약금, 합의금, 변제 대금 등을 현금 또는 대체 지급하고 수취하였음을 공적으로 증명하는 서울중앙지방법원 양식입니다.",
     popular: true,
     tags: ["영수증", "수령증", "합의금영수증", "대금영수", "수금확인서", "법원서식"],
@@ -7795,26 +8024,51 @@ export const TEMPLATES: DocumentTemplate[] = [
     id: "generic_gov_transaction_statement",
     title: "거래명세서",
     category: "재무",
-    desc: "공급자와 공급받는 자 간의 물품 거래 내역(품목, 규격, 수량, 단가, 공급가액, 세액)을 대칭 그리드로 정밀하게 기록하는 표준 거래명세서 서식입니다.",
+    docType: "quote",
+    desc: "공급자와 공급받는 자 간의 거래 품목, 규격, 수량, 단가, 공급가액 및 부가세 합계를 자동 계산하여 정밀하게 발행하는 표준 거래명세서입니다.",
     popular: true,
     tags: ["거래명세서", "거래내역서", "납품서", "영수증", "세무", "재무"],
     fields: [
-      { key: "supplier", label: "공급자 상호/성명", type: "text", placeholder: "주식회사 마음테크" },
-      { key: "receiver", label: "공급받는자 상호", type: "text", placeholder: "대박상사 귀하" },
-      { key: "date", label: "거래 일자", type: "text", placeholder: "2026년 06월 16일" },
-      { key: "totalPrice", label: "합계 금액 (VAT 포함)", type: "text", placeholder: "1,100,000원" },
-      { key: "item1", label: "품목 및 규격 1", type: "text", placeholder: "AI 조판 라이선스 API" },
-      { key: "qty1", label: "수량 1", type: "text", placeholder: "1" },
-      { key: "price1", label: "단가 1", type: "text", placeholder: "1,000,000원" }
+      { key: "supplierName", label: "공급자 상호", type: "text", placeholder: "주식회사 마음테크" },
+      { key: "supplierBizNo", label: "공급자 사업자번호", type: "text", placeholder: "120-81-00000" },
+      { key: "supplierCeo", label: "공급자 대표자", type: "text", placeholder: "이대표" },
+      { key: "supplierAddr", label: "공급자 사업장 주소", type: "text", placeholder: "서울특별시 마포구 마포대로 14" },
+      { key: "customer", label: "공급받는자 상호", type: "text", placeholder: "미래상사 귀하" },
+      { key: "date", label: "거래 일자", type: "text", placeholder: "2026년 12월 17일" },
+      { key: "taxMode", label: "부가세 과세 방식", type: "select", options: ["부가세 별도 (10% 가산)", "부가세 포함", "면세 (VAT 0%)"] },
+      {
+        key: "items",
+        label: "거래 품목 상세 내역",
+        type: "list",
+        listFields: [
+          { key: "name", label: "품목명", placeholder: "품목명 입력", width: "36%" },
+          { key: "spec", label: "규격", placeholder: "규격", width: "16%" },
+          { key: "qty", label: "수량", placeholder: "1", width: "10%" },
+          { key: "unitPrice", label: "단가(원)", placeholder: "500,000", width: "18%" },
+          { key: "amount", label: "공급가액(원)", placeholder: "500,000", width: "20%" }
+        ]
+      },
+      { key: "supplyTotal", label: "공급가액 합계", type: "text", placeholder: "₩1,000,000" },
+      { key: "vatTotal", label: "세액(VAT) 합계", type: "text", placeholder: "₩100,000" },
+      { key: "totalPrice", label: "합계 금액 (VAT 포함)", type: "text", placeholder: "일금 일백일십만원정 (₩1,100,000)" },
+      { key: "description", label: "비고 및 수령 안내", type: "textarea", placeholder: "결제 기한, 반품 조건 또는 인수자 확인 사항을 기재하세요." }
     ],
     initialValues: {
-      supplier: "주식회사 마음테크 (대표이사 이대표)",
-      receiver: "대박상사 귀하",
-      date: "2026년 06월 16일",
-      totalPrice: "1,100,000원 (부가가치세 포함)",
-      item1: "AI 디지털 문서 조판 라이선스 연동 API 모듈",
-      qty1: "1",
-      price1: "1,000,000원"
+      supplierName: "주식회사 마음테크",
+      supplierBizNo: "120-81-00000",
+      supplierCeo: "이대표",
+      supplierAddr: "서울특별시 마포구 마포대로 14",
+      customer: "미래상사 귀하",
+      date: "",
+      taxMode: "부가세 별도 (10% 가산)",
+      items: [
+        { name: "AI 디지털 문서 조판 라이선스 모듈", spec: "1식", qty: "1", unitPrice: "1,000,000", amount: "1,000,000" }
+      ],
+      supplyTotal: "₩1,000,000",
+      vatTotal: "₩100,000",
+      totalPrice: "일금 일백일십만원정 (₩1,100,000)",
+      description: "전자세금계산서 별도 발행 완료. 품목 수량 및 파손 여부를 현장에서 즉시 검수해 주시기 바랍니다.",
+      useApproval: false
     },
     layout: [
       { type: "title", value: "거 래 명 세 서" },
@@ -7823,80 +8077,96 @@ export const TEMPLATES: DocumentTemplate[] = [
         rows: [
           {
             cells: [
-              { label: "거래 일자", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "거 래 일 자", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
               { label: "{date}", colSpan: 4, key: "date", align: "center" },
-              { label: "합계 금액", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "{totalPrice}", colSpan: 4, key: "totalPrice", bold: true, align: "center" }
+              { label: "공급받는자", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{customer}", colSpan: 4, key: "customer", bold: true }
+            ]
+          },
+          {
+            cells: [
+              { label: "공급자 상호", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{supplierName}", colSpan: 4, key: "supplierName", bold: true },
+              { label: "사업자번호", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{supplierBizNo}", colSpan: 4, key: "supplierBizNo", align: "center" }
+            ]
+          },
+          {
+            cells: [
+              { label: "대표자 / 주소", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{supplierCeo} / {supplierAddr}", colSpan: 10, key: "supplierAddr" }
+            ]
+          },
+          {
+            cells: [
+              { label: "합 계 금 액", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{totalPrice}  ({taxMode})", colSpan: 10, key: "totalPrice", bold: true, align: "center" }
             ]
           }
         ]
       },
-      { type: "subtitle", value: "1. 거래 당사자 정보" },
+      { type: "subtitle", value: "거래 상세 품목 내역" },
       {
         type: "table",
         rows: [
           {
             cells: [
-              { label: "공 급 자 (매도인)", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "{supplier}", colSpan: 4, key: "supplier" },
-              { label: "공급받는자 (매수인)", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "{receiver}", colSpan: 4, key: "receiver" }
+              { label: "No", width: "6%", bold: true, align: "center", bg: "#f9fafb" },
+              { label: "품 목 명", width: "34%", bold: true, align: "center", bg: "#f9fafb" },
+              { label: "규격", width: "15%", bold: true, align: "center", bg: "#f9fafb" },
+              { label: "수량", width: "9%", bold: true, align: "center", bg: "#f9fafb" },
+              { label: "단 가 (원)", width: "17%", bold: true, align: "center", bg: "#f9fafb" },
+              { label: "공급가액 (원)", width: "19%", bold: true, align: "center", bg: "#f9fafb" }
+            ]
+          },
+          {
+            repeatKey: "items",
+            cells: [
+              { label: "{_idx}", width: "6%", align: "center" },
+              { label: "{name}", width: "34%", key: "name" },
+              { label: "{spec}", width: "15%", key: "spec", align: "center" },
+              { label: "{qty}", width: "9%", key: "qty", align: "center" },
+              { label: "{unitPrice}", width: "17%", key: "unitPrice", align: "right" },
+              { label: "{amount}", width: "19%", key: "amount", align: "right" }
+            ]
+          },
+          {
+            cells: [
+              { label: "공급가액", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{supplyTotal}", colSpan: 1, key: "supplyTotal", align: "right" },
+              { label: "부가세(VAT)", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{vatTotal}", colSpan: 1, key: "vatTotal", align: "right" }
+            ]
+          },
+          {
+            cells: [
+              { label: "총 합계금액", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{totalPrice}", colSpan: 4, key: "totalPrice", bold: true, align: "right" }
             ]
           }
         ]
       },
-      { type: "subtitle", value: "2. 거래 상세 품목 내역" },
       {
         type: "table",
         rows: [
           {
             cells: [
-              { label: "No", colSpan: 1, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "품 목 / 규 격", colSpan: 5, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "수 량", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "단 가", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "금 액 (VAT 별도)", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" }
-            ]
-          },
-          {
-            cells: [
-              { label: "1", colSpan: 1, align: "center" },
-              { label: "{item1}", colSpan: 5, key: "item1" },
-              { label: "{qty1}", colSpan: 2, key: "qty1", align: "center" },
-              { label: "{price1}", colSpan: 2, key: "price1", align: "right" },
-              { label: "1,000,000원", colSpan: 2, align: "right" }
-            ]
-          },
-          {
-            cells: [
-              { label: "2", colSpan: 1, align: "center" },
-              { label: "-", colSpan: 5 },
-              { label: "-", colSpan: 2, align: "center" },
-              { label: "-", colSpan: 2, align: "right" },
-              { label: "0원", colSpan: 2, align: "right" }
-            ]
-          },
-          {
-            cells: [
-              { label: "합 계", colSpan: 6, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "총 1건", colSpan: 2, align: "center" },
-              { label: "소계", colSpan: 2, align: "right", bg: "#f9fafb" },
-              { label: "1,000,000원", colSpan: 2, align: "right", bold: true }
+              { label: "비  고", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{description}", colSpan: 10, key: "description", style: { whiteSpace: "pre-wrap" } }
             ]
           }
         ]
       },
       { type: "spacer" },
-      { type: "paragraph", value: "위 물품을 정히 공급(또는 인수)하였음을 입증하기 위해 본 명세서를 교부합니다.", style: { textAlign: "center", fontSize: "9pt" } },
-      { type: "spacer" },
-      { type: "sign-block", value: "인수인 (공급받는자) : 대박상사 귀하                    (서명 또는 인)" }
+      { type: "paragraph", value: "위 물품을 정히 공급(또는 인수)하였음을 확인하기 위해 본 명세서를 교부합니다.", style: { textAlign: "center", fontSize: "9pt" } },
+      { type: "sign-block", value: "공급자 : {supplierName} ({supplierCeo}) (인)   /   인수자 : {customer} (서명 또는 인)" }
     ]
   },
   // 61. 이행각서 (표준 법률 보장형)
   {
     id: "generic_gov_memorandum_of_commitment",
     title: "이행각서",
-    category: "계약",
+    category: "법률",
     desc: "금전 채무 변제, 특정 기한 내 약정 의무 등 서약한 사안을 불이행할 시 민형사상 조치를 감수할 것을 채권자에게 확약하는 각서 서식입니다.",
     popular: true,
     tags: ["이행각서", "각서", "서약서", "합의이행", "채무각서", "법률서식"],
@@ -7965,7 +8235,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_demand_letter",
     title: "최고장 (독촉장)",
-    category: "계약",
+    category: "법률",
     desc: "채무자나 계약 의무 불이행자에게 정해진 기한 내에 채무 이행을 최종 통지하며, 기한 초과 시 소송 등 사법 절차 착수를 예고하는 독촉장 서식입니다.",
     popular: false,
     tags: ["최고장", "독촉장", "보증금독촉", "채무독촉", "내용증명", "법률"],
@@ -8333,7 +8603,7 @@ export const TEMPLATES: DocumentTemplate[] = [
   {
     id: "generic_gov_lawsuit_proxy",
     title: "소송 위임장",
-    category: "계약",
+    category: "법률",
     desc: "소송 대리인(변호사 등)을 선정하고 법원에 소송 수행과 관련된 변론 및 소취하, 화해 등 일체의 소송 행위를 위임하기 위해 제출하는 대법원 표준 양식입니다.",
     popular: false,
     tags: ["소송위임장", "법원대리", "소송대리인", "변호사위임장", "법률", "법원", "법정서식"],

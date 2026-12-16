@@ -93,6 +93,62 @@ const MAUMCALC_OVERDUE_INTEREST: FormSynergyToolLink = {
   external: true,
 };
 
+const MAUMCALC_RENT_CONVERSION: FormSynergyToolLink = {
+  emoji: "🏠",
+  label: "전월세 전환율 계산기 (마음계산기)",
+  desc: "보증금·월세 상호 전환 시 법정 전월세전환율 기준 적정 월세 산정",
+  href: "https://www.maumcalc.com/calculators/rent-conversion",
+  external: true,
+};
+
+const MAUMCALC_BROKERAGE: FormSynergyToolLink = {
+  emoji: "🧮",
+  label: "부동산 중개보수 계산기 (마음계산기)",
+  desc: "매매·전월세 거래금액별 법정 상한 복비 및 부가세 자동 계산",
+  href: "https://www.maumcalc.com/calculators/real-estate-brokerage",
+  external: true,
+};
+
+const COUSPI_LOWEST: FormSynergyToolLink = {
+  emoji: "📉",
+  label: "사무용품·IT 기기 역대 최저가 확인 (쿠스피)",
+  desc: "결재·구매 전 쿠팡 로켓배송 역대 최저가·가격 변동 그래프 비교",
+  href: "https://www.couspi.com/curation/today-lowest",
+  external: true,
+};
+
+const MAUMPICK_QUICK_ORDER: FormSynergyToolLink = {
+  emoji: "📦",
+  label: "식자재·매장 비품 3초 빠른 발주 (마음픽)",
+  desc: "식당·카페·급식 필수 품목 도매 직출고 및 1초 견적서 생성",
+  href: "https://www.maumpick.com/quick-order",
+  external: true,
+};
+
+const MAUMPICK_TAX_INVOICE: FormSynergyToolLink = {
+  emoji: "🧾",
+  label: "과세·면세 전자세금계산서 자동 발행 (마음픽)",
+  desc: "사업자 도매 구매 시 과세·면세 전자계산서 자동 분리 증빙",
+  href: "https://www.maumpick.com/tax-invoice",
+  external: true,
+};
+
+const MAUMPICK_DEALS: FormSynergyToolLink = {
+  emoji: "🏷️",
+  label: "사업자 도매 직출고 실시간 특가 (마음픽)",
+  desc: "전 상품 100g당 단가 비교·5만 원 이상 무료배송 도매 특가",
+  href: "https://www.maumpick.com/deals",
+  external: true,
+};
+
+const STAYCHART_KOREA_DEALS: FormSynergyToolLink = {
+  emoji: "🏨",
+  label: "출장지·체험학습 숙소 최저가 차트 (스테이차트)",
+  desc: "서울·부산·제주 등 전국 주요 권역 90일 숙소 가격 변동 비교",
+  href: "https://www.staychart.com/ko/deals/korea-picks",
+  external: true,
+};
+
 const INTERNAL_BULK_CHECK: FormSynergyToolLink = {
   emoji: "⚡",
   label: "거래처 휴·폐업 100건 일괄 검증기",
@@ -522,7 +578,7 @@ export const TEMPLATE_SPECIFIC_GUIDES: Record<string, FormPracticalGuide> = {
         a: "네. 에디터 상단의 기업 DB 불러오기 기능으로 거래처 상호를 검색하면 사업자번호·대표자·주소를 정확하게 불러올 수 있습니다.",
       },
     ],
-    synergyTools: [MAUMCALC_VAT, INTERNAL_BULK_CHECK, MAUMCALC_CORP_TAX, INTERNAL_EXTENSION],
+    synergyTools: [COUSPI_LOWEST, MAUMPICK_QUICK_ORDER, MAUMCALC_VAT, INTERNAL_BULK_CHECK],
   },
 
   // 15. 회의록
@@ -603,7 +659,7 @@ export const TEMPLATE_SPECIFIC_GUIDES: Record<string, FormPracticalGuide> = {
         a: "신규 등록 간이과세자나 직전 연도 공급대가 4,800만 원 미만 간이과세자는 세금계산서 발급이 제한(영수증 발급 대상)되므로, B2B 거래처에 세금계산서를 발행해야 한다면 일반과세자로 신청해야 합니다.",
       },
     ],
-    synergyTools: [INTERNAL_MARKET_AREA, MAUMCALC_VAT, MAUMCALC_INCOME_TAX, INTERNAL_BULK_CHECK],
+    synergyTools: [INTERNAL_MARKET_AREA, MAUMPICK_DEALS, MAUMPICK_TAX_INVOICE, INTERNAL_BULK_CHECK],
   },
 
   // 18. 휴업·폐업 신고서
@@ -684,7 +740,7 @@ export const TEMPLATE_SPECIFIC_GUIDES: Record<string, FormPracticalGuide> = {
         a: "마음데이타 거래처 100건 일괄 검증기에 CSV 파일이나 엑셀 번호 열을 넣으면 1초 만에 계속·휴업·폐업·간이과세 여부를 한눈에 검증하고 결과 CSV를 결재 첨부 자료로 보관할 수 있습니다.",
       },
     ],
-    synergyTools: [INTERNAL_BULK_CHECK, MAUMCALC_VAT, MAUMCALC_CORP_TAX, INTERNAL_EXTENSION],
+    synergyTools: [COUSPI_LOWEST, MAUMPICK_TAX_INVOICE, INTERNAL_BULK_CHECK, MAUMCALC_VAT],
   },
 
   // 21. 표준 견적서
@@ -738,7 +794,7 @@ export const TEMPLATE_SPECIFIC_GUIDES: Record<string, FormPracticalGuide> = {
         a: "에디터의 기업 DB 불러오기로 공급처 정보를 1초 만에 채우고, 아래 마음계산기 부가세 계산기로 공급가액과 세액을 검산한 뒤 PDF·전자서명으로 바로 발송할 수 있습니다.",
       },
     ],
-    synergyTools: [MAUMCALC_VAT, INTERNAL_BULK_CHECK, MAUMCALC_STAMP_TAX, INTERNAL_CONTRACTS],
+    synergyTools: [MAUMPICK_QUICK_ORDER, COUSPI_LOWEST, MAUMCALC_VAT, INTERNAL_BULK_CHECK],
   },
 
   // 23. 거래명세서
@@ -765,7 +821,7 @@ export const TEMPLATE_SPECIFIC_GUIDES: Record<string, FormPracticalGuide> = {
         a: "네. 간이과세자(세금계산서 발급불가)와 거래할 때는 거래명세서로 품목·단가를 정리하고, 결제 증빙은 현금영수증(지출증빙용)이나 계좌이체 내역·영수증으로 보완하면 됩니다.",
       },
     ],
-    synergyTools: [MAUMCALC_VAT, INTERNAL_BULK_CHECK, INTERNAL_EXTENSION, MAUMCALC_INCOME_TAX],
+    synergyTools: [MAUMCALC_VAT, MAUMPICK_TAX_INVOICE, INTERNAL_BULK_CHECK, MAUMCALC_INCOME_TAX],
   },
 
   // 24. 영수증
@@ -819,7 +875,7 @@ export const TEMPLATE_SPECIFIC_GUIDES: Record<string, FormPracticalGuide> = {
         a: "영수·청구 구분은 부가가치세법상 필요적 기재사항이 아닌 임의적 기재사항이므로 단순 오기만으로 매입세액 공제가 부인되지는 않으나, 회계·미수금 관리 혼선을 막기 위해 정확히 표기하는 것이 좋습니다.",
       },
     ],
-    synergyTools: [MAUMCALC_VAT, INTERNAL_BULK_CHECK, MAUMCALC_INCOME_TAX, MAUMCALC_CORP_TAX],
+    synergyTools: [MAUMCALC_VAT, MAUMPICK_TAX_INVOICE, INTERNAL_BULK_CHECK, MAUMCALC_CORP_TAX],
   },
 
   // 26. 납세증명 신청서
@@ -1170,7 +1226,7 @@ export const TEMPLATE_SPECIFIC_GUIDES: Record<string, FormPracticalGuide> = {
         a: "상법 제41조 영업양도 경업금지 규정이 적용될 수 있으나, 단순 시설 양도로 다툴 여지를 없애려면 권리금 계약서 특약에 '동일 행정동(또는 반경 Okm) 내 2년간 동종 업종 개업 금지' 조항을 명시하는 것이 확실합니다.",
       },
     ],
-    synergyTools: [INTERNAL_MARKET_AREA, MAUMCALC_INCOME_TAX, MAUMCALC_VAT, INTERNAL_BULK_CHECK],
+    synergyTools: [INTERNAL_MARKET_AREA, MAUMPICK_QUICK_ORDER, MAUMCALC_RENT_CONVERSION, INTERNAL_BULK_CHECK],
   },
 
   // 39. 자동차양도증명서 (직접거래용)
@@ -2314,10 +2370,53 @@ export const TEMPLATE_SPECIFIC_GUIDES: Record<string, FormPracticalGuide> = {
  * - 핵심 80개 주요 서식은 `TEMPLATE_SPECIFIC_GUIDES`의 1:1 전용 가이드를 우선 반환합니다.
  * - 그 외 서식은 카테고리·키워드 기반 7종 표준 폴백 가이드를 반환합니다.
  */
+function pickSynergyToolsByCategory(
+  category: string,
+  id: string,
+  title = ""
+): FormSynergyToolLink[] {
+  const combined = `${id} ${title}`;
+
+  if (/출장|여비|체험학습|여행|워크샵|연수/.test(combined)) {
+    return [STAYCHART_KOREA_DEALS, MAUMCALC_VAT, INTERNAL_DIRECTORY, INTERNAL_BULK_CHECK];
+  }
+  if (/비품|소모품|구매|자산|지출|품의|발주|물품|장비|재고/.test(combined)) {
+    return [COUSPI_LOWEST, MAUMPICK_QUICK_ORDER, MAUMCALC_VAT, INTERNAL_BULK_CHECK];
+  }
+  if (/세금계산서|사업자등록|거래명세|가맹|식당|카페|창업/.test(combined)) {
+    return [MAUMPICK_TAX_INVOICE, MAUMPICK_DEALS, INTERNAL_BULK_CHECK, MAUMCALC_VAT];
+  }
+  if (category === "노무" || id.startsWith("hr_") || id.startsWith("contract")) {
+    return [MAUMCALC_NET_SALARY, MAUMCALC_SEVERANCE, MAUMCALC_WEEKLY_HOLIDAY, INTERNAL_COMPARE];
+  }
+  if (category === "부동산" || id.startsWith("realty_") || id.includes("rent")) {
+    return [MAUMCALC_RENT_CONVERSION, MAUMCALC_BROKERAGE, MAUMCALC_OVERDUE_INTEREST, INTERNAL_MARKET_AREA];
+  }
+  if (category === "재무" || id.startsWith("fin_")) {
+    return [INTERNAL_BULK_CHECK, MAUMPICK_TAX_INVOICE, MAUMCALC_VAT, COUSPI_LOWEST];
+  }
+  if (category === "법인" || id.startsWith("corp_")) {
+    return [MAUMCALC_CORP_TAX, MAUMCALC_STAMP_TAX, INTERNAL_COMPARE, INTERNAL_DIRECTORY];
+  }
+  if (category === "개인" || id.startsWith("life_") || id.includes("resume")) {
+    return [INTERNAL_COMPARE, MAUMCALC_NET_SALARY, STAYCHART_KOREA_DEALS, INTERNAL_DIRECTORY];
+  }
+  if (category === "법률" || id.startsWith("law_")) {
+    return [MAUMCALC_OVERDUE_INTEREST, MAUMCALC_STAMP_TAX, INTERNAL_BULK_CHECK, MAUMCALC_INCOME_TAX];
+  }
+  return [INTERNAL_DIRECTORY, INTERNAL_BULK_CHECK, MAUMCALC_VAT, MAUMCALC_INCOME_TAX];
+}
+
 export function resolveFormPracticalGuide(params: {
   templateId: string;
   title: string;
   category: string;
+  guideJson?: {
+    badge?: string;
+    heading?: string;
+    checkpoints?: string[];
+    faqs?: FormFaqItem[];
+  } | null;
 }): FormPracticalGuide {
   const id = (params.templateId || "").toLowerCase().trim();
   const title = (params.title || "").trim();
@@ -2326,6 +2425,33 @@ export function resolveFormPracticalGuide(params: {
   // 0. 핵심 80개 표준 서식 전용 1:1 실무 가이드 우선 매칭
   if (id && TEMPLATE_SPECIFIC_GUIDES[id]) {
     return TEMPLATE_SPECIFIC_GUIDES[id];
+  }
+
+  // 0-b. DB 서식 전용 맞춤형 guideJson 우선 적용
+  if (
+    params.guideJson &&
+    Array.isArray(params.guideJson.checkpoints) &&
+    params.guideJson.checkpoints.length > 0
+  ) {
+    return {
+      badge: params.guideJson.badge || `${category} 실무 체크`,
+      heading: params.guideJson.heading || `${title} 작성 시 핵심 확인사항`,
+      checkpoints: params.guideJson.checkpoints,
+      faqs:
+        Array.isArray(params.guideJson.faqs) && params.guideJson.faqs.length > 0
+          ? params.guideJson.faqs
+          : [
+              {
+                q: `${title} 작성 후 무료로 A4 PDF나 한글(HWP)·워드로 저장할 수 있나요?`,
+                a: "네. 회원가입 없이 에디터에서 내용을 기입한 뒤 상단 인쇄·PDF 버튼이나 더보기(HWP/Word 저장)로 즉시 저장할 수 있습니다.",
+              },
+              {
+                q: "작성한 내용은 외부 서버로 전송되나요?",
+                a: "아니요. 일반 작성 및 인쇄는 브라우저 내부에서만 처리되며, 사용자가 직접 비대면 전자서명 요청을 실행할 때만 암호화 저장됩니다.",
+              },
+            ],
+      synergyTools: pickSynergyToolsByCategory(category, id, title),
+    };
   }
 
   const combined = `${id} ${title}`;
@@ -2516,14 +2642,122 @@ export function resolveFormPracticalGuide(params: {
     };
   }
 
-  // 7. 행정 / 정부 민원 / 기타 표준 서식
+  // 7. 부동산 / 임대차
+  if (category === "부동산" || id.startsWith("realty_") || combined.includes("임대차") || combined.includes("전세") || combined.includes("월세")) {
+    return {
+      badge: "부동산 · 임대차 실무 체크",
+      heading: `${title} 계약·통지 시 보증금과 권리를 지키는 확인사항`,
+      checkpoints: [
+        "계약 체결 당일 등기사항전부증명서(등기부등본)를 발급해 소유자 일치 여부와 선순위 근저당·가압류·체납 세금 여부를 반드시 확인하세요.",
+        "계약 목적물 소재지·동·호수·보증금·월차임·계약기간·특약(하자 수선, 원상복구, 중도해지, 전세자금대출 협조)은 애매한 표현 없이 구체적으로 명시해야 합니다.",
+        "주택임대차 계약 체결일로부터 30일 이내 임대차 신고(또는 확정일자)와 잔금일 전입신고를 완료해야 우선변제권 및 대항력이 유지됩니다.",
+        "갱신거절·해지·보증금 반환 독촉 통지는 도달 시점이 법적 분쟁의 핵심이므로 우체국 내용증명 또는 비대면 전자서명 이력으로 증빙을 남기세요.",
+      ],
+      faqs: [
+        {
+          q: `${title} 작성 시 특약사항에 꼭 넣어야 할 문구는 무엇인가요?`,
+          a: "임차목적물의 현 상태와 시설물 수리 책임, 임대인의 담보권 추가 설정 금지 및 전세보증보험·대출 불가 시 계약금 반환 조건을 명확히 기재하는 것이 안전합니다.",
+        },
+        {
+          q: "보증금 반환이 지연되거나 월세가 연체되었을 때 지연손해금은 어떻게 계산하나요?",
+          a: "아래 법정이자·지연손해금 계산기에서 미반환 원금과 경과 일수를 입력하면 민법·소송촉진특례법 기준 법정이자를 바로 확인할 수 있습니다.",
+        },
+        {
+          q: "계약 당사자가 직접 방문하지 못해 대리인이 계약할 때는 어떤 서류가 필요한가요?",
+          a: "소유자 본인의 인감도장이 날인된 위임장과 인감증명서(본인발급분)를 반드시 확인하고 사본을 함께 보관해야 합니다.",
+        },
+      ],
+      synergyTools: pickSynergyToolsByCategory("부동산", id, title),
+    };
+  }
+
+  // 8. 법인 / 주총 / 스타트업
+  if (category === "법인" || id.startsWith("corp_")) {
+    return {
+      badge: "상법 · 법인 등기 실무 체크",
+      heading: `${title} 작성 및 법인 등기·비치 시 핵심 점검사항`,
+      checkpoints: [
+        "주주총회·이사회 의사록은 상법상 소집 통지 기한(주총 2주 전, 소규모 법인 특례 10일 전 또는 전원 서면동의), 의사정족수·의결정족수 충족 여부를 먼저 점검하세요.",
+        "법인 인감과 사용인감은 날인 위치가 정확히 구분되며, 법인 등기소·공증사무소 제출용 문서에는 법인등기부상 상호·본점 주소·대표이사 성명이 일치해야 합니다.",
+        "주주명부·주식발행사항·스톡옵션 부여 등 지분 변동 문서는 원시 정관 및 등기부등본과 대조해 주식 수와 액면가 오탈자가 없도록 확인하세요.",
+        "작성 완료 후 법인 내부 보관용 사본과 PDF 원본을 함께 보관하면 향후 세무조사·투자실사(DD)·변경등기 시 즉시 증빙할 수 있습니다.",
+      ],
+      faqs: [
+        {
+          q: `${title}는 등기나 공증 시 그대로 사용할 수 있나요?`,
+          a: "네. 상법 기본 요건을 반영한 표준 골격으로 구성되어 있으므로 회사 정관·등기부등본 내용에 맞춰 조문을 다듬은 뒤 A4 PDF 또는 한글(HWP)로 저장해 활용하실 수 있습니다.",
+        },
+        {
+          q: "자본금 10억 원 미만 소규모 법인도 주총 의사록을 꼭 작성해야 하나요?",
+          a: "네. 주주 전원의 서면동의로 총회 개최를 갈음할 수는 있으나, 결의 사실을 증명하는 서면결의서·의사록 작성 및 본점 비치 의무는 동일하게 적용됩니다.",
+        },
+        {
+          q: "거래처나 투자 대상 법인의 설립일·임원·재무 공시도 조회할 수 있나요?",
+          a: "마음데이타 기업 조회 검색창에 법인명이나 사업자번호를 입력하면 국세청 상태·DART 공시·특허·조달 실적을 한눈에 확인할 수 있습니다.",
+        },
+      ],
+      synergyTools: pickSynergyToolsByCategory("법인", id, title),
+    };
+  }
+
+  // 9. 개인 / 이력서 / 학업 / 생활
+  if (category === "개인" || id.startsWith("life_")) {
+    return {
+      badge: "개인 · 취업 · 생활 실무 팁",
+      heading: `${title} 깔끔하게 완성하는 작성 포인트`,
+      checkpoints: [
+        "지원서·이력서·체험학습·결석계 등은 제출 기관이 요구하는 기간, 연락처, 보호자·본인 성명이 빠지지 않았는지 마지막에 한 번 더 검토하세요.",
+        "이력서나 자기소개서는 에디터 좌측에서 증명사진을 첨부하고 우측 A4 미리보기 여백·글꼴 크기를 1페이지에 맞게 미세 조정할 수 있습니다.",
+        "개인 간 거래·모임 회칙·동의서 작성 시에는 당사자 인적사항과 일자, 자필 서명을 명확히 남겨 분쟁 소지를 줄이세요.",
+        "입력한 내용은 브라우저에 임시 저장되며 서버로 전송되지 않아 개인정보 노출 걱정 없이 바로 A4 PDF로 저장할 수 있습니다.",
+      ],
+      faqs: [
+        {
+          q: `${title}를 작성한 뒤 모바일에서도 바로 PDF로 저장할 수 있나요?`,
+          a: "네. 모바일 화면 상단의 [A4 미리보기] 탭으로 전환한 뒤 PDF 저장·인쇄 버튼을 누르면 깔끔하게 한 장으로 출력됩니다.",
+        },
+        {
+          q: "이력서 작성 전 지원 기업의 평균 연봉이나 재직자 규모를 미리 알아볼 수 있나요?",
+          a: "네. 마음데이타 기업 1:1 스펙 비교기와 기업 랭킹에서 지원 기업의 국민연금 추정 평균연봉과 임직원 수 변화를 무료로 조회할 수 있습니다.",
+        },
+      ],
+      synergyTools: pickSynergyToolsByCategory("개인", id, title),
+    };
+  }
+
+  // 10. 전문 / IT / IP / 무역 / 크리에이터
+  if (category === "전문" || id.startsWith("pro_")) {
+    return {
+      badge: "IT · 지재권 · 글로벌 거래 체크",
+      heading: `${title} 지식재산권·납품·책임 분쟁 예방 가이드`,
+      checkpoints: [
+        "소프트웨어·디자인·콘텐츠 프로젝트는 결과물 소유권(양도/라이선스 구분), 오픈소스 포함 여부, 검수 기준과 하자보수 기간을 구체적으로 특정하세요.",
+        "개인정보처리 위탁(DPA)이나 AI·데이터 활용 문서는 처리 목적, 위탁 범위, 보관 기간 및 파기 의무를 법령 기준에 맞게 기재해야 합니다.",
+        "영문·수출 무역 서식은 통화(USD/KRW), 인코텀즈(FOB/CIF 등), 준거법과 관할 법원을 빠짐없이 기입해 해외 거래처와의 해석 차이를 방지하세요.",
+        "작성 완료 후 [비대면 전자서명 요청] 링크를 발송하면 국내외 파트너와 간편하게 서명 완료 원본을 주고받을 수 있습니다.",
+      ],
+      faqs: [
+        {
+          q: `${title}에서 결과물 저작권 귀속 조항은 어떻게 확인하나요?`,
+          a: "대금 완납 시 저작재산권을 발주자에게 양도할지, 개발자(창작자)가 원천 모듈 권리를 유보하고 사용권(라이선스)만 부여할지 본문 조항을 프로젝트 성격에 맞게 수정해 사용하세요.",
+        },
+        {
+          q: "해외 거래처와 영문 서식을 작성해 서명까지 받을 수 있나요?",
+          a: "네. 영문 표준 양식 편집 후 PDF·Word로 저장하거나 비대면 서명 링크를 공유해 서명 이력을 보관할 수 있습니다.",
+        },
+      ],
+      synergyTools: pickSynergyToolsByCategory("전문", id, title),
+    };
+  }
+
+  // 11. 행정 / 정부 민원 / 기타 표준 서식
   return {
     badge: `${category} 실무 작성 가이드`,
     heading: `${title} 깔끔하게 작성·출력하는 실무 체크포인트`,
     checkpoints: [
       "문서 번호, 작성 일자, 수신·발신처(담당자 및 소속), 핵심 제목을 상단에 명확히 기재하면 결재와 사후 이력 추적이 훨씬 수월합니다.",
       "외부 기관이나 거래처에 제출하는 공식 문서라면 제출일 기준 최신 사업자등록번호·법인명·대표자 표기가 일치하는지 확인하세요.",
-      "에디터 상단의 [결재란 표시]와 [서명·도장] 기능을 활용하면 출력 후 다시 도장을 찍고 스캔하는 번거로움 없이 즉시 PDF 원본을 완성할 수 있습니다.",
+      "사내 결재가 필요한 서식은 우측 상단 디자인·조판 설정에서 결재란을 표시하고, 서명·도장 버튼으로 날인해 즉시 PDF 원본을 완성할 수 있습니다.",
       "작성한 문서는 A4 규격 PDF 인쇄뿐만 아니라 HWP(한글)·DOC(워드) 형식으로도 내려받아 사내 양식에 맞게 추가 편집할 수 있습니다.",
     ],
     faqs: [
@@ -2540,6 +2774,6 @@ export function resolveFormPracticalGuide(params: {
         a: "네. 마음데이타 상단 검색창이나 거래처 일괄 검증기에서 상대 기업명 또는 사업자번호를 입력하면 국세청 납세상태와 기업 정보를 바로 검증할 수 있습니다.",
       },
     ],
-    synergyTools: [INTERNAL_DIRECTORY, INTERNAL_BULK_CHECK, MAUMCALC_VAT, MAUMCALC_INCOME_TAX],
+    synergyTools: pickSynergyToolsByCategory(category, id, title),
   };
 }

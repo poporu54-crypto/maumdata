@@ -13,7 +13,7 @@ export const metadata: Metadata = buildPageMetadata({
   description:
     "웹서핑 중 사업자등록번호나 법인명을 드래그·우클릭하면 국세청 실시간 휴·폐업 상태, 과세유형, 최근 매출, 국민연금 인원을 레이어 팝업으로 바로 확인하는 마음데이타 크롬 확장프로그램(v1.1.0) 안내 페이지입니다.",
   path: "/extension",
-  ogTitle: "마음데이타 크롬 확장프로그램 — 사업자번호 원클릭 조회·휴폐업 확인 | 마음데이타",
+  ogTitle: "크롬 확장프로그램 — 사업자번호 원클릭 조회·휴폐업 확인 | 마음데이타",
   ogDescription:
     "웹페이지 사업자번호 자동 스캔, 우클릭 레이어 팝업 국세청 휴폐업 조회, 부가세·한글금액 계산기, 무료 서식 퀵 런처를 브라우저에서 바로 활용하세요.",
   keywords: [
@@ -27,30 +27,72 @@ export const metadata: Metadata = buildPageMetadata({
 
 const EXTENSION_FEATURES = [
   {
-    icon: "⚡",
+    iconKey: "bolt",
     tag: "인페이지 레이어 팝업",
     title: "드래그·우클릭 즉시 기업 스캔",
     desc: "쇼핑몰 하단, 뉴스, 공고문, 이메일에서 사업자번호(123-45-67890)나 법인명을 드래그하면 플로팅 버튼과 우클릭 메뉴가 표시됩니다. 현재 탭을 벗어나지 않고 국세청 계속·휴업·폐업 상태, 대표자, 최근 매출, 국민연금 인원을 바로 확인합니다.",
   },
   {
-    icon: "🔎",
+    iconKey: "scan",
     tag: "페이지 자동 감지",
     title: "현재 웹페이지 사업자번호 원클릭 스캔",
     desc: "툴바 팝업에서 '현재 보고 있는 웹페이지에서 사업자번호 스캔하기' 버튼을 누르면 페이지 본문과 푸터에 적힌 사업자등록번호를 최대 15건까지 자동 감지해 곧바로 조회할 수 있습니다.",
   },
   {
-    icon: "🧮",
+    iconKey: "calc",
     tag: "경리·세무 퀵 계산기",
     title: "부가세·3.3% 원천징수·한글금액 변환",
     desc: "'1350만', '2억 5천만'처럼 입력만 하면 합계금액 기준 부가세 분리, 공급가액 +10% 가산, 프리랜서 3.3% 원천징수 실지급액, 계약서·차용증용 한글 금액 표기를 클릭 한 번에 복사할 수 있습니다.",
   },
   {
-    icon: "✍️",
+    iconKey: "contract",
     tag: "서식 · 전자계약 연동",
     title: "체크섬 판독 & 무료 서식 퀵 런처",
     desc: "10자리 사업자번호의 국세청 가중치 유효성과 개인·영리법인·공공기관 구분을 즉시 판독하고, 비대면 전자계약·표준근로계약서·비밀유지계약서(NDA)·300+종 무료 서식 센터로 바로 연결됩니다.",
   },
 ] as const;
+
+type ExtensionFeatureIconKey = (typeof EXTENSION_FEATURES)[number]["iconKey"];
+
+function renderFeatureIcon(iconKey: ExtensionFeatureIconKey) {
+  switch (iconKey) {
+    case "bolt":
+      return (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+        </svg>
+      );
+    case "scan":
+      return (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+        </svg>
+      );
+    case "calc":
+      return (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect width="16" height="20" x="4" y="2" rx="2" />
+          <line x1="8" x2="16" y1="6" y2="6" />
+          <line x1="16" x2="16" y1="14" y2="18" />
+          <path d="M16 10h.01" />
+          <path d="M12 10h.01" />
+          <path d="M8 10h.01" />
+          <path d="M12 14h.01" />
+          <path d="M8 14h.01" />
+          <path d="M12 18h.01" />
+          <path d="M8 18h.01" />
+        </svg>
+      );
+    case "contract":
+      return (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 20h9" />
+          <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+        </svg>
+      );
+  }
+}
 
 const INSTALL_STEPS = [
   {
@@ -161,9 +203,9 @@ function buildExtensionJsonLd() {
 
 export default function ExtensionPage() {
   return (
-    <div className="animate-fade-in" style={{ padding: "36px 0 84px 0" }}>
+    <div className="animate-fade-in" style={{ padding: "32px 0 80px 0" }}>
       <JsonLd data={buildExtensionJsonLd()} />
-      <div className="container" style={{ maxWidth: "1240px" }}>
+      <div className="container">
         {/* 히어로 섹션 */}
         <section
           className="card"
@@ -171,6 +213,7 @@ export default function ExtensionPage() {
             padding: "34px 28px",
             border: "1px solid var(--color-border)",
             marginBottom: "22px",
+            wordBreak: "keep-all",
           }}
         >
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", marginBottom: "14px" }}>
@@ -187,7 +230,10 @@ export default function ExtensionPage() {
                 borderRadius: "999px",
               }}
             >
-              🧩 Chrome Extension v1.1.0 · 무료
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z" />
+              </svg>
+              Chrome Extension v1.1.0 · 무료
             </span>
             <span
               style={{
@@ -244,12 +290,17 @@ export default function ExtensionPage() {
                 gap: "6px",
                 padding: "12px 20px",
                 borderRadius: "12px",
+                border: "1px solid transparent",
                 fontSize: "0.9rem",
                 fontWeight: 800,
                 textDecoration: "none",
+                wordBreak: "keep-all",
               }}
             >
-              ⚡ 설치 없이 웹에서 100건 일괄조회 바로 시작
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+              </svg>
+              설치 없이 웹에서 100건 일괄조회 바로 시작
             </Link>
             <a
               href="#install-guide"
@@ -265,9 +316,15 @@ export default function ExtensionPage() {
                 fontSize: "0.88rem",
                 fontWeight: 700,
                 textDecoration: "none",
+                wordBreak: "keep-all",
               }}
             >
-              📥 수동 설치 · 사용 가이드 보기
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" x2="12" y1="15" y2="3" />
+              </svg>
+              수동 설치 · 사용 가이드 보기
             </a>
             <Link
               href="/partners?type=data_partnership"
@@ -279,15 +336,20 @@ export default function ExtensionPage() {
                 gap: "6px",
                 padding: "12px 18px",
                 borderRadius: "12px",
-                border: "1px solid rgba(49, 130, 246, 0.3)",
+                border: "1px solid transparent",
                 backgroundColor: "var(--color-primary-light)",
                 color: "var(--color-primary)",
                 fontSize: "0.88rem",
                 fontWeight: 800,
                 textDecoration: "none",
+                wordBreak: "keep-all",
               }}
             >
-              🔔 웹스토어 출시 알림 · 사내 배포 문의
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+              </svg>
+              웹스토어 출시 알림 · 사내 배포 문의
             </Link>
           </div>
 
@@ -332,6 +394,9 @@ export default function ExtensionPage() {
         <section aria-label="크롬 확장프로그램 핵심 기능" style={{ marginBottom: "24px" }}>
           <h2
             style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "12px",
               fontSize: "1.2rem",
               fontWeight: 850,
               color: "var(--color-text-main)",
@@ -339,7 +404,25 @@ export default function ExtensionPage() {
               wordBreak: "keep-all",
             }}
           >
-            ⚙️ 브라우저 안에서 바로 해결하는 4가지 실무 기능
+            <span
+              style={{
+                width: "40px",
+                height: "40px",
+                borderRadius: "12px",
+                backgroundColor: "var(--color-primary-light)",
+                color: "var(--color-primary)",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+            </span>
+            <span>브라우저 안에서 바로 해결하는 4가지 실무 기능</span>
           </h2>
           <div
             style={{
@@ -358,10 +441,25 @@ export default function ExtensionPage() {
                   display: "flex",
                   flexDirection: "column",
                   gap: "10px",
+                  wordBreak: "keep-all",
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
-                  <span style={{ fontSize: "1.55rem" }}>{feat.icon}</span>
+                  <div
+                    style={{
+                      width: "40px",
+                      height: "40px",
+                      borderRadius: "12px",
+                      backgroundColor: "var(--color-primary-light)",
+                      color: "var(--color-primary)",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0,
+                    }}
+                  >
+                    {renderFeatureIcon(feat.iconKey)}
+                  </div>
                   <span
                     style={{
                       fontSize: "0.72rem",
@@ -411,18 +509,41 @@ export default function ExtensionPage() {
             padding: "26px",
             border: "1px solid var(--color-border)",
             marginBottom: "24px",
+            wordBreak: "keep-all",
           }}
         >
           <h2
             style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "12px",
               fontSize: "1.18rem",
               fontWeight: 850,
               color: "var(--color-text-main)",
-              margin: "0 0 6px 0",
+              margin: "0 0 10px 0",
               wordBreak: "keep-all",
             }}
           >
-            🪜 설치 및 실무 활용 3단계 가이드
+            <span
+              style={{
+                width: "40px",
+                height: "40px",
+                borderRadius: "12px",
+                backgroundColor: "var(--color-primary-light)",
+                color: "var(--color-primary)",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" />
+                <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" />
+                <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" />
+              </svg>
+            </span>
+            <span>설치 및 실무 활용 3단계 가이드</span>
           </h2>
           <p
             style={{
@@ -514,13 +635,21 @@ export default function ExtensionPage() {
               prefetch={false}
               rel="nofollow"
               style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
                 color: "var(--color-primary)",
                 fontWeight: 800,
                 textDecoration: "none",
                 whiteSpace: "nowrap",
+                wordBreak: "keep-all",
               }}
             >
-              🔔 출시 알림 · B2B 배포 문의하기 ➔
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+              </svg>
+              출시 알림 · B2B 배포 문의하기 ➔
             </Link>
           </div>
         </section>
@@ -533,12 +662,15 @@ export default function ExtensionPage() {
             padding: "26px",
             border: "1px solid var(--color-border)",
             marginBottom: "24px",
+            wordBreak: "keep-all",
           }}
         >
           <div style={{ marginBottom: "16px" }}>
             <span
               style={{
-                display: "inline-block",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
                 fontSize: "0.74rem",
                 fontWeight: 800,
                 color: "var(--color-success-text)",
@@ -549,7 +681,10 @@ export default function ExtensionPage() {
                 marginBottom: "8px",
               }}
             >
-              🛡️ PRIVACY FIRST · 최소 권한 원칙
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+              PRIVACY FIRST · 최소 권한 원칙
             </span>
             <h2
               style={{
@@ -634,17 +769,41 @@ export default function ExtensionPage() {
             padding: "26px",
             border: "1px solid var(--color-border)",
             marginBottom: "24px",
+            wordBreak: "keep-all",
           }}
         >
           <h2
             style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "12px",
               fontSize: "1.15rem",
               fontWeight: 850,
               color: "var(--color-text-main)",
               margin: "0 0 14px 0",
+              wordBreak: "keep-all",
             }}
           >
-            ❓ 자주 묻는 질문 (FAQ)
+            <span
+              style={{
+                width: "40px",
+                height: "40px",
+                borderRadius: "12px",
+                backgroundColor: "var(--color-primary-light)",
+                color: "var(--color-primary)",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+                <path d="M12 17h.01" />
+              </svg>
+            </span>
+            <span>자주 묻는 질문 (FAQ)</span>
           </h2>
           <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
             {EXTENSION_FAQS.map((faq) => (
@@ -691,17 +850,42 @@ export default function ExtensionPage() {
           style={{
             padding: "24px",
             border: "1px solid var(--color-border)",
+            wordBreak: "keep-all",
           }}
         >
           <h2
             style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "12px",
               fontSize: "1.05rem",
               fontWeight: 800,
               color: "var(--color-text-main)",
               margin: "0 0 14px 0",
+              wordBreak: "keep-all",
             }}
           >
-            🚀 설치 없이 웹에서 바로 쓰는 마음데이타 핵심 도구
+            <span
+              style={{
+                width: "40px",
+                height: "40px",
+                borderRadius: "12px",
+                backgroundColor: "var(--color-primary-light)",
+                color: "var(--color-primary)",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z" />
+                <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" />
+                <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0" />
+                <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" />
+              </svg>
+            </span>
+            <span>설치 없이 웹에서 바로 쓰는 마음데이타 핵심 도구</span>
           </h2>
           <div
             style={{
@@ -724,12 +908,16 @@ export default function ExtensionPage() {
                 backgroundColor: "var(--bg-color-main)",
                 textDecoration: "none",
                 color: "inherit",
+                wordBreak: "keep-all",
               }}
             >
-              <strong style={{ fontSize: "0.9rem", color: "var(--color-primary)" }}>
-                ⚡ 거래처 100건 일괄조회 ➔
+              <strong style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.9rem", color: "var(--color-primary)", wordBreak: "keep-all" }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                </svg>
+                거래처 100건 일괄조회 ➔
               </strong>
-              <span style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", lineHeight: 1.45 }}>
+              <span style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", lineHeight: 1.45, wordBreak: "keep-all" }}>
                 CSV 업로드·엑셀 복붙으로 휴폐업·간이과세 동시 검증
               </span>
             </Link>
@@ -748,12 +936,17 @@ export default function ExtensionPage() {
                 backgroundColor: "var(--bg-color-main)",
                 textDecoration: "none",
                 color: "inherit",
+                wordBreak: "keep-all",
               }}
             >
-              <strong style={{ fontSize: "0.9rem", color: "var(--color-text-main)" }}>
-                🔍 상호·대표자 통합 검색 ➔
+              <strong style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.9rem", color: "var(--color-text-main)", wordBreak: "keep-all" }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+                상호·대표자 통합 검색 ➔
               </strong>
-              <span style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", lineHeight: 1.45 }}>
+              <span style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", lineHeight: 1.45, wordBreak: "keep-all" }}>
                 사업자번호·법인명·업종별 상세 기업 리포트 조회
               </span>
             </Link>
@@ -771,12 +964,17 @@ export default function ExtensionPage() {
                 backgroundColor: "var(--bg-color-main)",
                 textDecoration: "none",
                 color: "inherit",
+                wordBreak: "keep-all",
               }}
             >
-              <strong style={{ fontSize: "0.9rem", color: "var(--color-text-main)" }}>
-                🎁 무료 표준 서식 센터 ➔
+              <strong style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.9rem", color: "var(--color-text-main)", wordBreak: "keep-all" }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
+                  <polyline points="14 2 14 8 20 8" />
+                </svg>
+                무료 표준 서식 센터 ➔
               </strong>
-              <span style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", lineHeight: 1.45 }}>
+              <span style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", lineHeight: 1.45, wordBreak: "keep-all" }}>
                 견적서·내용증명·근로계약서 등 300+종 웹 작성
               </span>
             </Link>
@@ -794,12 +992,21 @@ export default function ExtensionPage() {
                 backgroundColor: "var(--bg-color-main)",
                 textDecoration: "none",
                 color: "inherit",
+                wordBreak: "keep-all",
               }}
             >
-              <strong style={{ fontSize: "0.9rem", color: "var(--color-text-main)" }}>
-                🏆 알짜 기업 랭킹 디렉토리 ➔
+              <strong style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.9rem", color: "var(--color-text-main)", wordBreak: "keep-all" }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+                  <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+                  <path d="M4 22h16" />
+                  <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+                  <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+                  <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+                </svg>
+                알짜 기업 랭킹 디렉토리 ➔
               </strong>
-              <span style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", lineHeight: 1.45 }}>
+              <span style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", lineHeight: 1.45, wordBreak: "keep-all" }}>
                 지역·업종별 추정 연봉·매출·고용 상위 기업 순위
               </span>
             </Link>

@@ -1911,7 +1911,21 @@ export async function getIndustryAnalysis(
 export async function getTemplateByIdFromDB(id: string) {
   try {
     const res = await query(
-      "SELECT id, title, category, description as desc, popular, tags, fields, initial_values as \"initialValues\" FROM document_templates WHERE id = $1 LIMIT 1",
+      `SELECT
+         id,
+         title,
+         category,
+         description AS desc,
+         popular,
+         tags,
+         fields,
+         initial_values AS "initialValues",
+         layout,
+         doc_type AS "docType",
+         guide_json AS "guideJson"
+       FROM document_templates
+       WHERE id = $1
+       LIMIT 1`,
       [id]
     );
     if (res.rows.length === 0) return null;

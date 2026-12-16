@@ -42,6 +42,12 @@ const QUICK_ROUTES = [
     title: "무료 표준 서식 센터",
     desc: "300+종 계약서·문서 웹 작성 및 인쇄",
   },
+  {
+    href: "/contracts",
+    icon: "📁",
+    title: "계약 보관함",
+    desc: "체결된 전자계약 영구 열람",
+  },
 ] as const;
 
 export default function NotFound() {
@@ -172,10 +178,10 @@ export default function NotFound() {
                   gap: "4px",
                 }}
               >
-                <strong style={{ fontSize: "0.88rem", fontWeight: 800, color: "var(--color-text-main)" }}>
+                <strong style={{ fontSize: "0.88rem", fontWeight: 800, color: "var(--color-text-main)", wordBreak: "keep-all" }}>
                   {item.icon} {item.title}
                 </strong>
-                <span style={{ fontSize: "0.77rem", color: "var(--color-text-sub)", lineHeight: 1.4 }}>
+                <span style={{ fontSize: "0.77rem", color: "var(--color-text-sub)", lineHeight: 1.4, wordBreak: "keep-all" }}>
                   {item.desc}
                 </span>
               </Link>

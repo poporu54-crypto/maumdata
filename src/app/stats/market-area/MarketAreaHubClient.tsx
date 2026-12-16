@@ -40,35 +40,35 @@ const HOT_AREAS = [
     name: "역삼1동",
     gu: "서울 강남구",
     tag: "금융/오피스 핵심",
-    bgGrad: "linear-gradient(135deg, #3182f6 0%, #1c52b5 100%)",
+    bgGrad: "linear-gradient(135deg, #1d4ed8 0%, #1e3a8a 100%)",
   },
   {
     cd: "2635051000",
     name: "우1동 (우동)",
     gu: "부산 해운대구",
     tag: "해양관광/센텀 핵심",
-    bgGrad: "linear-gradient(135deg, #10b981 0%, #065f46 100%)",
+    bgGrad: "linear-gradient(135deg, #047857 0%, #064e3b 100%)",
   },
   {
     cd: "4113565500",
     name: "삼평동 (판교)",
     gu: "경기 성남시 분당구",
     tag: "IT테크밸리 핵심",
-    bgGrad: "linear-gradient(135deg, #a855f7 0%, #581c87 100%)",
+    bgGrad: "linear-gradient(135deg, #4338ca 0%, #312e81 100%)",
   },
   {
     cd: "2726051000",
     name: "범어1동",
     gu: "대구 수성구",
     tag: "명문교육/금융 핵심",
-    bgGrad: "linear-gradient(135deg, #fbbf24 0%, #b45309 100%)",
+    bgGrad: "linear-gradient(135deg, #0f172a 0%, #334155 100%)",
   },
   {
     cd: "5011066000",
     name: "노형동",
     gu: "제주특별자치도",
     tag: "제주 랜드마크 핵심",
-    bgGrad: "linear-gradient(135deg, #ec4899 0%, #9d174d 100%)",
+    bgGrad: "linear-gradient(135deg, #0369a1 0%, #0c4a6e 100%)",
   },
 ] as const;
 
@@ -153,13 +153,13 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
   return (
     <>
       {/* 상권 전용 스마트 검색창 */}
-      <div style={{ maxWidth: "680px", margin: "0 auto 48px auto" }}>
+      <div style={{ maxWidth: "680px", margin: "0 0 36px 0" }}>
         <form onSubmit={handleSearchSubmit}>
           <div
             className="card"
             style={{
-              padding: "8px 8px 8px 24px",
-              borderRadius: "24px",
+              padding: "8px 8px 8px 20px",
+              borderRadius: "20px",
               display: "flex",
               alignItems: "center",
               boxShadow: "var(--shadow-md)",
@@ -168,7 +168,21 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
               transition: "var(--transition-smooth)",
             }}
           >
-            <div style={{ fontSize: "1.5rem", marginRight: "16px" }}>📍</div>
+            <div
+              aria-hidden="true"
+              style={{
+                color: "var(--color-primary)",
+                marginRight: "12px",
+                display: "inline-flex",
+                alignItems: "center",
+                flexShrink: 0,
+              }}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+                <circle cx="12" cy="10" r="3" />
+              </svg>
+            </div>
             <input
               type="text"
               placeholder="동 이름 입력 (예: 역삼동, 삼평동)"
@@ -192,10 +206,12 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
               type="submit"
               className="btn-primary"
               style={{
-                borderRadius: "16px",
-                padding: "14px 18px",
-                fontSize: "0.95rem",
+                borderRadius: "14px",
+                height: "44px",
+                padding: "0 18px",
+                fontSize: "0.92rem",
                 whiteSpace: "nowrap",
+                flexShrink: 0,
               }}
             >
               상권 분석하기
@@ -221,9 +237,9 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
           style={{
             display: "flex",
             alignItems: "center",
-            justifyContent: "center",
+            justifyContent: "flex-start",
             gap: "10px",
-            marginTop: "16px",
+            marginTop: "14px",
             flexWrap: "wrap",
           }}
         >
@@ -268,237 +284,237 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
       <AdBanner />
 
       {/* 지도 및 정보 그리드 레이아웃 */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1fr",
-          gap: "32px",
-          marginBottom: "56px",
-        }}
-      >
+      <div className="market-hub-grid">
+        {/* 1. 좌측 대한민국 인터랙티브 지도 카드 */}
         <div
+          className="card"
           style={{
+            width: "100%",
+            minWidth: 0,
+            padding: "24px",
             display: "flex",
-            flexDirection: "row",
-            flexWrap: "wrap",
-            gap: "32px",
-            justifyContent: "center",
+            flexDirection: "column",
+            backgroundColor: "var(--bg-color-card)",
+            border: "1px solid var(--color-border)",
           }}
         >
-          {/* 1. 좌측 대한민국 인터랙티브 지도 카드 */}
-          <div
-            className="card"
+          <h2
             style={{
-              flex: "1 1 350px",
-              maxWidth: "420px",
-              padding: "24px",
-              display: "flex",
-              flexDirection: "column",
-              backgroundColor: "var(--bg-color-card)",
-              border: "1px solid var(--color-border)",
-              height: "550px",
+              fontSize: "1.05rem",
+              fontWeight: 800,
+              color: "var(--color-text-main)",
+              marginBottom: "16px",
+              alignSelf: "flex-start",
             }}
           >
-            <h2
-              style={{
-                fontSize: "1.05rem",
-                fontWeight: 800,
-                color: "var(--color-text-main)",
-                marginBottom: "16px",
-                alignSelf: "flex-start",
-              }}
-            >
-              🗺️ 대한민국 주요 상권 맵
-            </h2>
+            🗺️ 대한민국 주요 상권 맵
+          </h2>
 
-            <div style={{ flex: 1, width: "100%", position: "relative", marginBottom: "16px" }}>
-              <InteractiveMap
-                markers={mapMarkers}
-                centerLat={mapCenter.lat}
-                centerLng={mapCenter.lng}
-                zoom={mapCenter.zoom}
-              />
-            </div>
-
-            <div style={{ alignSelf: "flex-start" }}>
-              <span style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", display: "block" }}>
-                * 지도의 마커를 클릭하면 해당 대표 행정동 상권 리포트로 바로 이동합니다.
-              </span>
-            </div>
+          <div
+            style={{
+              width: "100%",
+              height: "360px",
+              minHeight: "360px",
+              flexShrink: 0,
+              position: "relative",
+              marginBottom: "16px",
+            }}
+          >
+            <InteractiveMap
+              markers={mapMarkers}
+              centerLat={mapCenter.lat}
+              centerLng={mapCenter.lng}
+              zoom={mapCenter.zoom}
+            />
           </div>
 
-          {/* 2. 우측 선택 권역별 상세 행정동 리스트 카드 */}
+          <div style={{ alignSelf: "flex-start" }}>
+            <span style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", display: "block" }}>
+              * 지도의 마커를 클릭하면 해당 대표 행정동 상권 리포트로 바로 이동합니다.
+            </span>
+          </div>
+        </div>
+
+        {/* 2. 우측 선택 권역별 상세 행정동 리스트 카드 */}
+        <div
+          className="card"
+          style={{
+            width: "100%",
+            minWidth: 0,
+            padding: "28px 32px",
+            backgroundColor: "var(--bg-color-card)",
+            border: "1px solid var(--color-border)",
+            display: "flex",
+            flexDirection: "column",
+            minHeight: "340px",
+          }}
+        >
+          {/* 권역 선택 가로 탭 */}
           <div
-            className="card"
             style={{
-              flex: "1 1 450px",
-              padding: "32px",
-              backgroundColor: "var(--bg-color-card)",
-              border: "1px solid var(--color-border)",
               display: "flex",
-              flexDirection: "column",
-              height: "550px",
+              gap: "6px",
+              width: "100%",
+              maxWidth: "100%",
+              overflowX: "auto",
+              paddingBottom: "12px",
+              borderBottom: "1px solid var(--color-border)",
+              marginBottom: "20px",
+              scrollbarWidth: "none",
             }}
           >
-            {/* 권역 선택 가로 탭 */}
-            <div
-              style={{
-                display: "flex",
-                gap: "6px",
-                overflowX: "auto",
-                paddingBottom: "12px",
-                borderBottom: "1px solid var(--color-border)",
-                marginBottom: "20px",
-                scrollbarWidth: "none",
-              }}
-            >
-              {regions.map((region) => (
-                <button
-                  key={region.id}
-                  type="button"
-                  onClick={() => handleRegionClick(region.id)}
-                  style={{
-                    padding: "6px 12px",
-                    borderRadius: "20px",
-                    fontSize: "0.85rem",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                    whiteSpace: "nowrap",
-                    border: "1px solid var(--color-border)",
-                    backgroundColor:
-                      selectedRegion === region.id ? "var(--color-primary-light)" : "transparent",
-                    color:
-                      selectedRegion === region.id ? "var(--color-primary)" : "var(--color-text-sub)",
-                    transition: "var(--transition-smooth)",
-                  }}
-                >
-                  {region.name}
-                </button>
-              ))}
-            </div>
-
-            {/* 지역명 타이틀 */}
-            <div
-              style={{
-                borderBottom: "1px solid var(--color-border)",
-                paddingBottom: "16px",
-                marginBottom: "20px",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
-              <div>
-                <h2
-                  style={{
-                    fontSize: "1.4rem",
-                    fontWeight: 800,
-                    color: "var(--color-text-main)",
-                    margin: 0,
-                  }}
-                >
-                  {activeRegion.fullName}
-                </h2>
-                <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", margin: "4px 0 0 0" }}>
-                  소상공인시장진흥공단 실시간 API 연동 대표 상권
-                </p>
-              </div>
-              <span
-                style={{
-                  backgroundColor: "var(--color-primary-light)",
-                  color: "var(--color-primary)",
-                  fontSize: "0.78rem",
-                  fontWeight: 700,
-                  padding: "4px 10px",
-                  borderRadius: "12px",
-                }}
-              >
-                {activeRegion.dongs.length}개 대표동
-              </span>
-            </div>
-
-            {/* 리스트 목록 (구글봇이 전국 모든 대표 행정동의 표준 <a href>를 크롤링할 수 있도록 전 권역 렌더링 후 display 전환) */}
             {regions.map((region) => (
-              <div
+              <button
                 key={region.id}
+                type="button"
+                onClick={() => handleRegionClick(region.id)}
                 style={{
-                  display: region.id === activeRegion.id ? "flex" : "none",
-                  flexDirection: "column",
-                  gap: "12px",
-                  flex: 1,
-                  overflowY: "auto",
-                  paddingRight: "4px",
+                  padding: "6px 12px",
+                  borderRadius: "20px",
+                  fontSize: "0.85rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                  flexShrink: 0,
+                  border: "1px solid var(--color-border)",
+                  backgroundColor:
+                    selectedRegion === region.id ? "var(--color-primary-light)" : "transparent",
+                  color:
+                    selectedRegion === region.id ? "var(--color-primary)" : "var(--color-text-sub)",
+                  transition: "var(--transition-smooth)",
                 }}
               >
-                {region.dongs.map((dong) => (
-                  <Link
-                    key={dong.cd}
-                    href={`/stats/market-area/${dong.cd}`}
-                    prefetch={false}
-                    style={{
-                      border: "1px solid var(--color-border)",
-                      borderRadius: "14px",
-                      padding: "16px 20px",
-                      cursor: "pointer",
-                      backgroundColor: "var(--bg-color-main)",
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "6px",
-                      textDecoration: "none",
-                      transition: "var(--transition-smooth)",
-                    }}
-                    onMouseOver={(e) => {
-                      e.currentTarget.style.borderColor = "var(--color-primary)";
-                      e.currentTarget.style.transform = "translateY(-1px)";
-                      e.currentTarget.style.boxShadow = "var(--shadow-sm)";
-                    }}
-                    onMouseOut={(e) => {
-                      e.currentTarget.style.borderColor = "var(--color-border)";
-                      e.currentTarget.style.transform = "translateY(0)";
-                      e.currentTarget.style.boxShadow = "none";
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: "8px",
-                      }}
-                    >
-                      <span style={{ fontSize: "1.05rem", fontWeight: 750, color: "var(--color-text-main)" }}>
-                        {region.name} {dong.gu}{" "}
-                        <span style={{ color: "var(--color-primary)" }}>{dong.name}</span>
-                      </span>
-                      <span
-                        style={{
-                          fontSize: "0.75rem",
-                          color: "var(--color-primary)",
-                          backgroundColor: "var(--color-primary-light)",
-                          padding: "3px 8px",
-                          borderRadius: "999px",
-                          fontWeight: 700,
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        실시간 소진공 연동
-                      </span>
-                    </div>
-                    <p
-                      style={{
-                        fontSize: "0.85rem",
-                        color: "var(--color-text-sub)",
-                        lineHeight: 1.4,
-                        margin: 0,
-                      }}
-                    >
-                      {dong.desc}
-                    </p>
-                  </Link>
-                ))}
-              </div>
+                {region.name}
+              </button>
             ))}
           </div>
+
+          {/* 지역명 타이틀 */}
+          <div
+            style={{
+              borderBottom: "1px solid var(--color-border)",
+              paddingBottom: "16px",
+              marginBottom: "20px",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "8px",
+            }}
+          >
+            <div>
+              <h2
+                style={{
+                  fontSize: "1.4rem",
+                  fontWeight: 800,
+                  color: "var(--color-text-main)",
+                  margin: 0,
+                }}
+              >
+                {activeRegion.fullName}
+              </h2>
+              <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", margin: "4px 0 0 0" }}>
+                소상공인시장진흥공단 실시간 API 연동 대표 상권
+              </p>
+            </div>
+            <span
+              style={{
+                backgroundColor: "var(--color-primary-light)",
+                color: "var(--color-primary)",
+                fontSize: "0.78rem",
+                fontWeight: 700,
+                padding: "4px 10px",
+                borderRadius: "12px",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {activeRegion.dongs.length}개 대표동
+            </span>
+          </div>
+
+          {/* 리스트 목록 (구글봇이 전국 모든 대표 행정동의 표준 <a href>를 크롤링할 수 있도록 전 권역 렌더링 후 display 전환) */}
+          {regions.map((region) => (
+            <div
+              key={region.id}
+              style={{
+                display: region.id === activeRegion.id ? "flex" : "none",
+                flexDirection: "column",
+                gap: "12px",
+                flex: 1,
+                minWidth: 0,
+                overflowY: "auto",
+                paddingRight: "4px",
+              }}
+            >
+              {region.dongs.map((dong) => (
+                <Link
+                  key={dong.cd}
+                  href={`/stats/market-area/${dong.cd}`}
+                  prefetch={false}
+                  style={{
+                    border: "1px solid var(--color-border)",
+                    borderRadius: "14px",
+                    padding: "16px 20px",
+                    cursor: "pointer",
+                    backgroundColor: "var(--bg-color-main)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "6px",
+                    textDecoration: "none",
+                    transition: "var(--transition-smooth)",
+                  }}
+                  onMouseOver={(e) => {
+                    e.currentTarget.style.borderColor = "var(--color-primary)";
+                    e.currentTarget.style.transform = "translateY(-1px)";
+                    e.currentTarget.style.boxShadow = "var(--shadow-sm)";
+                  }}
+                  onMouseOut={(e) => {
+                    e.currentTarget.style.borderColor = "var(--color-border)";
+                    e.currentTarget.style.transform = "translateY(0)";
+                    e.currentTarget.style.boxShadow = "none";
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: "8px",
+                    }}
+                  >
+                    <span style={{ fontSize: "1.05rem", fontWeight: 750, color: "var(--color-text-main)" }}>
+                      {region.name} {dong.gu}{" "}
+                      <span style={{ color: "var(--color-primary)" }}>{dong.name}</span>
+                    </span>
+                    <span
+                      style={{
+                        fontSize: "0.75rem",
+                        color: "var(--color-primary)",
+                        backgroundColor: "var(--color-primary-light)",
+                        padding: "3px 8px",
+                        borderRadius: "999px",
+                        fontWeight: 700,
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      실시간 소진공 연동
+                    </span>
+                  </div>
+                  <p
+                    style={{
+                      fontSize: "0.85rem",
+                      color: "var(--color-text-sub)",
+                      lineHeight: 1.4,
+                      margin: 0,
+                    }}
+                  >
+                    {dong.desc}
+                  </p>
+                </Link>
+              ))}
+            </div>
+          ))}
         </div>
       </div>
 
@@ -514,13 +530,7 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
         >
           🔥 전국 주요 핵심 인기 상권 TOP 5
         </h2>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))",
-            gap: "20px",
-          }}
-        >
+        <div className="market-hot-grid">
           {HOT_AREAS.map((hot) => (
             <Link
               key={hot.cd}

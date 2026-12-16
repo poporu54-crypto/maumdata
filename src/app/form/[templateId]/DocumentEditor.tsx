@@ -1,11 +1,29 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
-import type { LayoutElement } from "../templatesData";
+import type { LayoutElement, FormField } from "../templatesData";
 import type { BizAutofillResponse } from "@/app/api/biz/[b_no]/autofill/route";
+import {
+  normalizeDynamicTemplate,
+  resolveTemplateLayout,
+  getTemplateCapabilities,
+  groupFormFields,
+  computeLineItemsSummary,
+  parseNumericAmount,
+  numberToKoreanCurrency,
+  normalizeEditableCurrencyText,
+  replaceBracketPlaceholders,
+  getTodayKoreanDate,
+  getTodayIsoDate,
+} from "@/lib/formLayoutEngine";
+import { resolveFormEditorCalcHint } from "@/lib/sisterSynergy";
+
+const NUMERIC_ARRAY_FIELD_RE =
+  /^(qty|unitPrice|amount|price|supply|vat|total|bookVal|basePay|insDeduct|taxDeduct|netPay|prevBal|inAmt|outAmt|currBal|principal|interest|sumAmt|budget)$/i;
+const NUMERIC_SCALAR_FIELD_RE =
+  /^(salaryAmt|salaryBaseAmt|salaryAllowance|amount|supplyTotal|vatTotal|totalAmount|totalPrice|premium|deposit|monthlyRent|compensation|advancePaid|prevBalance|finalBalance|totalBalance)$/i;
 import AdSpace from "@/components/AdSpace";
 import {
   shareTextOrUrl,
@@ -633,6 +651,7 @@ function applyAutofillResultToFormData(
 
 interface DynamicDocumentRendererProps {
   layout: LayoutElement[];
+  fields?: FormField[];
   data: any;
   handleFieldInputDirect: (key: string, value: string) => void;
   handleFieldChange: (key: string, value: string) => void;
@@ -646,6 +665,8 @@ interface DynamicDocumentRendererProps {
   };
   allowSealStamp?: boolean;
   allowFallbackSeal?: boolean;
+  photoImage?: string | null;
+  supportsPhoto?: boolean;
 }
 
 const THEME_TOKENS: Record<string, {
@@ -837,6 +858,7 @@ const parsePaddingToPx = (paddingStr: string): number => {
 
 const DynamicDocumentRenderer: React.FC<DynamicDocumentRendererProps> = ({
   layout,
+  fields,
   data,
   handleFieldInputDirect,
   handleFieldChange,
@@ -845,6 +867,8 @@ const DynamicDocumentRenderer: React.FC<DynamicDocumentRendererProps> = ({
   spacing,
   allowSealStamp = true,
   allowFallbackSeal = true,
+  photoImage = null,
+  supportsPhoto = false,
 }) => {
   if (!layout) return null;
   const tokens = THEME_TOKENS[theme] || THEME_TOKENS.classic;
@@ -877,11 +901,18 @@ const DynamicDocumentRenderer: React.FC<DynamicDocumentRendererProps> = ({
 
   const bindData = (text?: string) => {
     if (!text) return "";
-    const interpolated = text.replace(/\{(\w+)\}/g, (_match, key) => {
+    const normalized = replaceBracketPlaceholders(text, fields);
+    const pass1 = normalized.replace(/\{(\w+)\}/g, (_match, key) => {
       const val = data?.[key];
       return val !== undefined && val !== null ? String(val) : "";
     });
-    return interpolated
+    const pass2 = pass1.includes("{")
+      ? pass1.replace(/\{(\w+)\}/g, (_match, key) => {
+          const val = data?.[key];
+          return val !== undefined && val !== null ? String(val) : "";
+        })
+      : pass1;
+    return pass2
       .replace(/([가-힣a-zA-Z0-9])(\)?)(은\(는\)|이\(가\)|을\(를\)|와\(과\)|과\(와\))/g, (_m, ch, closeParen, pattern) => {
         return `${ch}${closeParen}${pickKoreanJosa(ch, pattern)}`;
       })
@@ -1058,8 +1089,11 @@ const DynamicDocumentRenderer: React.FC<DynamicDocumentRendererProps> = ({
                           
                           const bindItemData = (text?: string) => {
                             if (!text) return "";
-                            return text.replace(/\{(\w+)\}/g, (match, key) => {
-                              return item[key] !== undefined ? item[key] : "";
+                            return text.replace(/\{(\w+)\}/g, (_match, key) => {
+                              if (key === "_idx" || key === "idx") return String(itemIdx + 1);
+                              if (item[key] !== undefined) return String(item[key]);
+                              if (data?.[key] !== undefined) return String(data[key]);
+                              return "";
                             });
                           };
 
@@ -1098,7 +1132,14 @@ const DynamicDocumentRenderer: React.FC<DynamicDocumentRendererProps> = ({
                                 contentEditable={true}
                                 suppressContentEditableWarning={true}
                                 onBlur={(e) => {
-                                  handleArrayFieldChange(row.repeatKey, itemIdx, cell.key, e.currentTarget.innerText);
+                                  const rawText = e.currentTarget.innerText;
+                                  const nextVal = NUMERIC_ARRAY_FIELD_RE.test(String(cell.key))
+                                    ? normalizeEditableCurrencyText(rawText)
+                                    : rawText;
+                                  if (e.currentTarget.innerText !== nextVal) {
+                                    e.currentTarget.innerText = nextVal;
+                                  }
+                                  handleArrayFieldChange(row.repeatKey, itemIdx, cell.key, nextVal);
                                 }}
                               >
                                 {item[cell.key] || ""}
@@ -1154,6 +1195,8 @@ const DynamicDocumentRenderer: React.FC<DynamicDocumentRendererProps> = ({
                         };
 
                         if (isEditable) {
+                          const rawCellVal = data[cell.key] !== undefined && data[cell.key] !== null ? String(data[cell.key]) : "";
+                          const renderedCellVal = rawCellVal.includes("{") ? bindData(rawCellVal) : rawCellVal;
                           return (
                             <td
                               key={cIdx}
@@ -1163,9 +1206,21 @@ const DynamicDocumentRenderer: React.FC<DynamicDocumentRendererProps> = ({
                               contentEditable={true}
                               suppressContentEditableWarning={true}
                               onInput={(e) => handleFieldInputDirect(cell.key, e.currentTarget.innerText)}
-                              onBlur={(e) => handleFieldChange(cell.key, e.currentTarget.innerText)}
+                              onBlur={(e) => {
+                                const rawText = e.currentTarget.innerText;
+                                const nextText = NUMERIC_SCALAR_FIELD_RE.test(String(cell.key))
+                                  ? normalizeEditableCurrencyText(rawText)
+                                  : rawText;
+                                if (e.currentTarget.innerText !== nextText) {
+                                  e.currentTarget.innerText = nextText;
+                                  handleFieldInputDirect(cell.key, nextText);
+                                }
+                                if (nextText !== renderedCellVal) {
+                                  handleFieldChange(cell.key, nextText);
+                                }
+                              }}
                             >
-                              {data[cell.key] || ""}
+                              {renderedCellVal}
                             </td>
                           );
                         }
@@ -1222,7 +1277,28 @@ const DynamicDocumentRenderer: React.FC<DynamicDocumentRendererProps> = ({
   });
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, outline: "none", fontFamily: tokens.fontFamily, color: tokens.textColor }}>
+    <div style={{ position: "relative", display: "flex", flexDirection: "column", flexGrow: 1, outline: "none", fontFamily: tokens.fontFamily, color: tokens.textColor }}>
+      {supportsPhoto && photoImage && (
+        <div
+          style={{
+            position: "absolute",
+            top: "0px",
+            right: "0px",
+            width: "88px",
+            height: "112px",
+            border: "1px solid #cbd5e1",
+            backgroundColor: "#ffffff",
+            overflow: "hidden",
+            zIndex: 3,
+          }}
+        >
+          <img
+            src={photoImage}
+            alt="증명사진"
+            style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+          />
+        </div>
+      )}
       {renderedElements}
       {allowSealStamp && allowFallbackSeal && sigSrc && !hasStampedSeal && (
         <div
@@ -1259,8 +1335,25 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
   const params = useParams();
   const router = useRouter();
   
-  const [template, setTemplate] = useState<any>(initialTemplate);
-  const [data, setData] = useState<any>(() => buildInitialFormData(initialTemplate));
+  const [template, setTemplate] = useState<any>(() => normalizeDynamicTemplate(initialTemplate));
+  const normalizedTemplate = useMemo(
+    () => normalizeDynamicTemplate(template),
+    [template]
+  );
+  const resolvedLayout = useMemo(
+    () => resolveTemplateLayout(normalizedTemplate),
+    [normalizedTemplate]
+  );
+  const capabilities = useMemo(
+    () => getTemplateCapabilities(normalizedTemplate),
+    [normalizedTemplate]
+  );
+  const fieldGroups = useMemo(
+    () => groupFormFields(normalizedTemplate?.fields || []),
+    [normalizedTemplate]
+  );
+
+  const [data, setData] = useState<any>(() => buildInitialFormData(normalizeDynamicTemplate(initialTemplate)));
   const [loading, setLoading] = useState(!initialTemplate);
 
   // 프리미엄 디자인 테마 상태 추가
@@ -1272,6 +1365,20 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
   const [userLineHeight, setUserLineHeight] = useState<number>(1.5);
   const [userPadding, setUserPadding] = useState<number>(8);
   const [userSpacerHeight, setUserSpacerHeight] = useState<number>(12);
+
+  // 에디터 UX 개선 상태 (스튜디오 팝오버, 모바일 탭, A4 자동 스케일, 증명사진, 임시저장)
+  const [studioPopover, setStudioPopover] = useState<"none" | "design" | "more">("none");
+  const studioBarRef = useRef<HTMLDivElement>(null);
+  const [mobileTab, setMobileTab] = useState<"edit" | "preview">("edit");
+  const previewScaleContainerRef = useRef<HTMLDivElement>(null);
+  const printAreaRef = useRef<HTMLDivElement>(null);
+  const [a4Scale, setA4Scale] = useState<number>(1);
+  const [a4RawHeight, setA4RawHeight] = useState<number>(1123);
+  const [photoImage, setPhotoImage] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const [showLetterhead, setShowLetterhead] = useState<boolean>(false);
+  const [draftBannerAvailable, setDraftBannerAvailable] = useState<boolean>(false);
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
 
   // AI 추천 값을 수동 조판 상태에 동기화 (isManualSpacing이 false일 때만)
   useEffect(() => {
@@ -1296,7 +1403,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
 
   // 로고 및 회사 정보 상태 관리 (실시간 편집 및 업로드 지원)
   const [logoImage, setLogoImage] = useState<string | null>(null);
-  const [logoText, setLogoText] = useState<string>("[YOUR LOGO]");
+  const [logoText, setLogoText] = useState<string>("회사 상호");
   const [companyInfoText, setCompanyInfoText] = useState<string>("마음데이타 | www.maumdata.com");
   
   // 모바일/앱 특화: 전자서명 & 기업검색 & 공유 상태
@@ -1309,7 +1416,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
   const initialLoadedSnapshotRef = useRef<string>("");
 
   // 사업자번호 실시간 자동 채우기 상태
-  const [autofillOpen, setAutofillOpen] = useState(true);
+  const [autofillOpen, setAutofillOpen] = useState<boolean>(() => capabilities.defaultShowBizAutofill);
   const [autofillBNoInput, setAutofillBNoInput] = useState("");
   const [autofillTargetRole, setAutofillTargetRole] = useState<AutofillTargetRole>("auto");
   const [autofillLoading, setAutofillLoading] = useState(false);
@@ -1417,6 +1524,90 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
 
   const hasUnsavedEditsRef = useRef(hasUnsavedEdits);
   hasUnsavedEditsRef.current = hasUnsavedEdits;
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (studioBarRef.current && !studioBarRef.current.contains(e.target as Node)) {
+        setStudioPopover("none");
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    const container = previewScaleContainerRef.current;
+    if (!container || typeof ResizeObserver === "undefined") return;
+    const updateScale = () => {
+      const w = container.clientWidth;
+      if (w > 0) {
+        const nextScale = w < 804 ? Math.max(0.38, Math.min(1, (w - 8) / 794)) : 1;
+        setA4Scale(nextScale);
+      }
+      if (printAreaRef.current) {
+        const h = printAreaRef.current.scrollHeight;
+        if (h > 0) setA4RawHeight(h);
+      }
+    };
+    updateScale();
+    const ro = new ResizeObserver(updateScale);
+    ro.observe(container);
+    if (printAreaRef.current) ro.observe(printAreaRef.current);
+    return () => ro.disconnect();
+  }, [loading, mobileTab, data, theme, currentSpacing]);
+
+  // 텍스트 전용 임시저장 (이미지는 localStorage 저장 절대 금지, 30KB 상한)
+  const draftStorageKey = `maumdata_form_draft_v1:${templateId}`;
+  const sanitizeDraftPayload = (rawObj: Record<string, any>) => {
+    const clean: Record<string, any> = {};
+    for (const [k, v] of Object.entries(rawObj || {})) {
+      if (["signatureImage", "stampImage", "logoImage", "photoImage"].includes(k)) continue;
+      clean[k] = v;
+    }
+    return clean;
+  };
+
+  useEffect(() => {
+    if (!data || loading || typeof window === "undefined") return;
+    if (!initialLoadedSnapshotRef.current) return;
+    const timer = window.setTimeout(() => {
+      try {
+        const currentStr = JSON.stringify(data);
+        if (currentStr === initialBlankSnapshotRef.current) return;
+        const clean = sanitizeDraftPayload(data);
+        const serialized = JSON.stringify(clean);
+        if (serialized.length <= 30000) {
+          window.localStorage.setItem(draftStorageKey, serialized);
+        }
+      } catch {}
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [data, loading, draftStorageKey]);
+
+  const handleRestoreDraft = () => {
+    try {
+      const raw = window.localStorage.getItem(draftStorageKey);
+      if (!raw || raw.length > 30000) {
+        setDraftBannerAvailable(false);
+        return;
+      }
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        setData((prev: any) => ({ ...prev, ...sanitizeDraftPayload(parsed) }));
+        setDraftBannerAvailable(false);
+        showAppToast("임시 저장된 작성 내용을 불러왔습니다.");
+      }
+    } catch {
+      setDraftBannerAvailable(false);
+    }
+  };
+
+  const handleDismissDraft = () => {
+    try {
+      window.localStorage.removeItem(draftStorageKey);
+    } catch {}
+    setDraftBannerAvailable(false);
+  };
 
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -1551,9 +1742,10 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
     
     async function loadTemplate() {
       if (initialTemplate) {
+        const norm = normalizeDynamicTemplate(initialTemplate);
         if (active) {
-          setTemplate(initialTemplate);
-          initializeData(initialTemplate);
+          setTemplate(norm);
+          initializeData(norm);
           setLoading(false);
         }
         return;
@@ -1568,8 +1760,9 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
         }
         const json = await res.json();
         if (json.success && json.data && active) {
-          setTemplate(json.data);
-          initializeData(json.data);
+          const norm = normalizeDynamicTemplate(json.data);
+          setTemplate(norm);
+          initializeData(norm);
         } else if (active) {
           router.push("/form");
         }
@@ -1587,8 +1780,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
 
     function initializeData(tpl: any) {
       if (!tpl) return;
-      const today = new Date();
-      const formattedDate = `${today.getFullYear()}년 ${String(today.getMonth() + 1).padStart(2, "0")}월 ${String(today.getDate()).padStart(2, "0")}일`;
+      const formattedDate = getTodayKoreanDate();
       
       let initData: Record<string, any> = buildInitialFormData(tpl) || {};
       // 날짜 키가 있는 경우 오늘 날짜 주입
@@ -1605,6 +1797,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
       initialBlankSnapshotRef.current = JSON.stringify(initData);
 
       // 기업 상세 또는 스캐너에서 전달된 기업 데이터 자동 주입 (클린 URL sessionStorage 및 쿼리 파라미터 모두 지원)
+      let hadPrefill = false;
       if (typeof window !== "undefined") {
         let sessionPrefill: Record<string, string> | null = null;
         try {
@@ -1625,6 +1818,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
         const partyBAddress = urlParams.get("partyB_address") || sessionPrefill?.partyB_address || "";
 
         if (partyBName || partyBBno || partyBOwner || partyBAddress) {
+          hadPrefill = true;
           const cleanPrefillBno = partyBBno ? partyBBno.replace(/[^0-9]/g, "") : "";
           const formattedPrefillBno =
             cleanPrefillBno.length === 10
@@ -1641,7 +1835,19 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
             bno: formattedPrefillBno || "",
           });
         }
+
+        if (!hadPrefill) {
+          try {
+            const rawDraft = window.localStorage.getItem(`maumdata_form_draft_v1:${templateId}`);
+            if (rawDraft && rawDraft.length > 2 && rawDraft.length <= 30000) {
+              setDraftBannerAvailable(true);
+            }
+          } catch {}
+        }
       }
+
+      const caps = getTemplateCapabilities(tpl);
+      setAutofillOpen(caps.defaultShowBizAutofill);
 
       initialLoadedSnapshotRef.current = JSON.stringify(initData);
       setData(initData);
@@ -1662,12 +1868,45 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
     );
   }
 
+  const parseTaxModeKey = (rawMode?: string): "separate" | "included" | "exempt" => {
+    const s = String(rawMode || "");
+    if (/별도/.test(s)) return "separate";
+    if (/포함/.test(s)) return "included";
+    if (/면세|영세|VAT\s*0%/.test(s)) return "exempt";
+    return "separate";
+  };
+
+  const applyQuoteCalculations = (candidate: Record<string, any>): Record<string, any> => {
+    if (!capabilities.supportsLineItemsCalc || !Array.isArray(candidate?.items)) {
+      return candidate;
+    }
+    const mode = parseTaxModeKey(candidate.taxMode);
+    const summary = computeLineItemsSummary(candidate.items, mode);
+    const hasSupply = Object.prototype.hasOwnProperty.call(candidate, "supplyTotal");
+    const hasVat = Object.prototype.hasOwnProperty.call(candidate, "vatTotal");
+    const hasTotal = Object.prototype.hasOwnProperty.call(candidate, "totalPrice");
+    return {
+      ...candidate,
+      ...(hasSupply ? { supplyTotal: summary.supplyFormatted } : {}),
+      ...(hasVat ? { vatTotal: summary.vatFormatted } : {}),
+      ...(hasTotal
+        ? { totalPrice: summary.grandTotalKorean || summary.grandTotalFormatted }
+        : {}),
+    };
+  };
+
   // 폼 필드 입력 변경 핸들러
   const handleFieldChange = (key: string, value: any) => {
-    setData((prev: any) => ({
-      ...prev,
-      [key]: value
-    }));
+    setData((prev: any) => {
+      const next = {
+        ...prev,
+        [key]: value,
+      };
+      if (key === "taxMode") {
+        return applyQuoteCalculations(next);
+      }
+      return next;
+    });
   };
 
   // 실시간 타이핑 시 왼쪽 폼에 즉각 반영하는 direct DOM 조작 헬퍼 (React 리렌더링에 의한 IME 깨짐 방지)
@@ -1678,36 +1917,53 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
     }
   };
 
-  // 동적 리스트(표 행) 항목 변경 핸들러
+  // 동적 리스트(표 행) 항목 변경 핸들러 (수량*단가/부가세 자동 계산 및 콤마 보정 포함)
   const handleArrayFieldChange = (arrayKey: string, index: number, field: string, value: string) => {
+    const normalizedVal = NUMERIC_ARRAY_FIELD_RE.test(field)
+      ? normalizeEditableCurrencyText(value)
+      : value;
+
     setData((prev: any) => {
       if (!prev || !Array.isArray(prev[arrayKey])) return prev;
       const updatedArray = [...prev[arrayKey]];
       if (index < 0 || index >= updatedArray.length) return prev;
-      updatedArray[index] = {
-        ...(updatedArray[index] || {}),
-        [field]: value
+      const prevRow = { ...(updatedArray[index] || {}) };
+      const nextRow: Record<string, any> = {
+        ...prevRow,
+        [field]: normalizedVal,
       };
-      return {
+
+      if (arrayKey === "items" && (field === "qty" || field === "unitPrice")) {
+        const q = parseNumericAmount(field === "qty" ? normalizedVal : nextRow.qty);
+        const u = parseNumericAmount(field === "unitPrice" ? normalizedVal : nextRow.unitPrice);
+        if (q !== null && u !== null && q >= 0 && u >= 0) {
+          nextRow.amount = Math.round(q * u).toLocaleString("ko-KR");
+        }
+      }
+
+      updatedArray[index] = nextRow;
+      const nextState = {
         ...prev,
-        [arrayKey]: updatedArray
+        [arrayKey]: updatedArray,
       };
+      return arrayKey === "items" ? applyQuoteCalculations(nextState) : nextState;
     });
   };
 
   // 리스트 행 추가
   const addArrayRow = (arrayKey: string, schemaFields: any[]) => {
     const emptyObj: Record<string, string> = {};
-    schemaFields.forEach(f => {
+    schemaFields.forEach((f) => {
       emptyObj[f.key] = "";
     });
-    
+
     setData((prev: any) => {
       const existing = prev && Array.isArray(prev[arrayKey]) ? prev[arrayKey] : [];
-      return {
+      const nextState = {
         ...(prev || {}),
-        [arrayKey]: [...existing, emptyObj]
+        [arrayKey]: [...existing, emptyObj],
       };
+      return arrayKey === "items" ? applyQuoteCalculations(nextState) : nextState;
     });
   };
 
@@ -1716,11 +1972,108 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
     setData((prev: any) => {
       if (!prev || !Array.isArray(prev[arrayKey]) || prev[arrayKey].length <= 1) return prev; // 최소 1행 유지
       const updatedArray = prev[arrayKey].filter((_: any, idx: number) => idx !== index);
-      return {
+      const nextState = {
         ...prev,
-        [arrayKey]: updatedArray
+        [arrayKey]: updatedArray,
       };
+      return arrayKey === "items" ? applyQuoteCalculations(nextState) : nextState;
     });
+  };
+
+  // 빠른 작업: 빈 양식 / 예시 채우기 / 오늘 날짜 일괄 입력 / 증명사진 업로드
+  const handleClearFormFields = () => {
+    vibrateDevice(15);
+    const cleared: Record<string, any> = { ...data };
+    for (const f of normalizedTemplate?.fields || []) {
+      if (!f?.key) continue;
+      if (f.type === "list" && Array.isArray(f.listFields)) {
+        const blankRow: Record<string, string> = {};
+        f.listFields.forEach((sf: any) => {
+          blankRow[sf.key] = "";
+        });
+        cleared[f.key] = [blankRow];
+      } else if (f.type === "select" && Array.isArray(f.options) && f.options.length > 0) {
+        cleared[f.key] = f.options[0];
+      } else {
+        cleared[f.key] = "";
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(cleared, "supplyTotal")) cleared.supplyTotal = "₩0";
+    if (Object.prototype.hasOwnProperty.call(cleared, "vatTotal")) cleared.vatTotal = "₩0";
+    if (Object.prototype.hasOwnProperty.call(cleared, "totalPrice")) cleared.totalPrice = "";
+    setData(cleared);
+    showAppToast("입력 칸을 깔끔한 빈 양식으로 비웠습니다.");
+  };
+
+  const handleRestoreSampleValues = () => {
+    vibrateDevice(15);
+    const sample = buildInitialFormData(normalizedTemplate) || {};
+    const todayKo = getTodayKoreanDate();
+    if (Object.prototype.hasOwnProperty.call(sample, "date") && !sample.date) sample.date = todayKo;
+    if (Object.prototype.hasOwnProperty.call(sample, "orderDate") && !sample.orderDate) sample.orderDate = todayKo;
+    if (Object.prototype.hasOwnProperty.call(sample, "estDate") && !sample.estDate) sample.estDate = todayKo;
+    setData((prev: any) => ({
+      ...sample,
+      signatureImage: prev?.signatureImage ?? null,
+      stampImage: prev?.stampImage ?? null,
+    }));
+    showAppToast("예시 샘플 데이터를 다시 채웠습니다.");
+  };
+
+  const handleFillTodayDates = () => {
+    vibrateDevice(15);
+    const todayKo = getTodayKoreanDate();
+    const next = { ...data };
+    let count = 0;
+    for (const f of normalizedTemplate?.fields || []) {
+      if (!f?.key || f.type === "textarea" || f.type === "list") continue;
+      if (/^(date|estDate|orderDate)$/i.test(f.key) || /작성일|계약일|체결일|발행일|발급일|신청일|제출일|동의일/.test(f.label)) {
+        next[f.key] = todayKo;
+        count++;
+      }
+    }
+    if (count === 0 && Object.prototype.hasOwnProperty.call(next, "date")) {
+      next.date = todayKo;
+    }
+    setData(next);
+    showAppToast(`오늘 날짜(${todayKo})를 입력했습니다.`);
+  };
+
+  const handlePhotoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const mime = (file.type || "").toLowerCase();
+    if (!ALLOWED_LOGO_MIME_TYPES.has(mime)) {
+      alert("증명사진은 PNG, JPG(JPEG), WebP 파일만 업로드할 수 있습니다.");
+      return;
+    }
+    if (file.size > MAX_LOGO_FILE_BYTES) {
+      alert("증명사진 파일 크기는 2MB 이하만 지원합니다.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const maxW = 260;
+        const maxH = 340;
+        const ratio = Math.min(maxW / img.width, maxH / img.height, 1);
+        canvas.width = Math.max(1, Math.round(img.width * ratio));
+        canvas.height = Math.max(1, Math.round(img.height * ratio));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressed = canvas.toDataURL("image/jpeg", 0.88);
+        setPhotoImage(compressed);
+        showAppToast("이력서 증명사진을 문서 우측 상단에 첨부했습니다.");
+      };
+      if (typeof reader.result === "string") img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
   };
 
   // PDF 저장 및 인쇄 (안드로이드 네이티브 PrintManager 어댑터 연동)
@@ -1936,8 +2289,9 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
     );
   };
 
-  // 공통 브랜드 헤더 렌더러 (실시간 로고 업로드 및 텍스트 편집 지원)
+  // 공통 브랜드 헤더 렌더러 (사용자가 로고·헤더 표시를 켰거나 로고를 업로드한 경우에만 출력)
   const renderCommonHeader = () => {
+    if (!showLetterhead && !logoImage) return null;
     const tokens = THEME_TOKENS[theme] || THEME_TOKENS.classic;
     const hasHeaderBorder = tokens.commonHeaderBorderBottom !== "none";
     return (
@@ -1999,134 +2353,24 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
     );
   };
 
-  // 12종 서식별 A4 내부 레이아웃 분기 렌더러
+  // 서식별 A4 내부 레이아웃 렌더러 (전 서식 100% 구조화된 A4 렌더링)
   const renderA4Content = () => {
-    // 만약 동적 레이아웃(layout)이 정의되어 있다면, 동적 렌더러를 통해 조판을 렌더링
-    if (template.layout) {
+    if (resolvedLayout && resolvedLayout.length > 0) {
       return (
         <DynamicDocumentRenderer
-          layout={template.layout}
+          layout={resolvedLayout}
+          fields={normalizedTemplate?.fields || []}
           data={data}
           handleFieldInputDirect={handleFieldInputDirect}
           handleFieldChange={handleFieldChange}
           handleArrayFieldChange={handleArrayFieldChange}
           theme={theme}
           spacing={currentSpacing}
+          photoImage={photoImage}
+          supportsPhoto={capabilities.supportsPhoto}
         />
       );
     }
-
-    // 범용/하부 민원·법률 및 행정 서식 동적 공통 렌더러
-    if (templateId.startsWith("generic_") || templateId === "generic" || templateId.startsWith("gov_") || templateId.startsWith("generic_comwel_")) {
-      return (
-        <div className="generic-compact" contentEditable={true} suppressContentEditableWarning={true} style={{ display: "flex", flexDirection: "column", justifyContent: "flex-start", flexGrow: 1, fontSize: "10.5pt" }}>
-          <div>
-            <div
-              role="heading"
-              aria-level={2}
-              className="a4-doc-title"
-              onInput={(e) => handleFieldInputDirect("title", e.currentTarget.innerText)} onBlur={(e) => handleFieldChange("title", e.currentTarget.innerText)}
-              style={{ textAlign: "center", fontSize: "24pt", fontWeight: 800, margin: "10px 0 25px 0", letterSpacing: "8px", outline: "none" }}
-            >
-              {data.title || template.title}
-            </div>
-            <table style={{ width: "100%", borderCollapse: "collapse", border: "2px solid #000000", fontSize: "10.5pt", marginBottom: "20px" }}>
-              <tbody>
-                <tr>
-                  <td style={{ border: "1px solid #000000", width: "20%", padding: "10px 12px", textAlign: "center", backgroundColor: "#f9fafb", fontWeight: "bold", whiteSpace: "nowrap" }}>소속 / 부서</td>
-                  <td 
-                    onInput={(e) => handleFieldInputDirect("dept", e.currentTarget.innerText)} onBlur={(e) => handleFieldChange("dept", e.currentTarget.innerText)}
-                    style={{ border: "1px solid #000000", padding: "10px 12px", width: "30%", outline: "none" }}
-                  >
-                    {data.dept}
-                  </td>
-                  <td style={{ border: "1px solid #000000", width: "20%", padding: "10px 12px", textAlign: "center", backgroundColor: "#f9fafb", fontWeight: "bold", whiteSpace: "nowrap" }}>성명 / 작성자</td>
-                  <td 
-                    onInput={(e) => handleFieldInputDirect("name", e.currentTarget.innerText)} onBlur={(e) => handleFieldChange("name", e.currentTarget.innerText)}
-                    style={{ border: "1px solid #000000", padding: "10px 12px", width: "30%", outline: "none" }}
-                  >
-                    {data.name}
-                  </td>
-                </tr>
-                <tr>
-                  <td style={{ border: "1px solid #000000", padding: "10px 12px", textAlign: "center", backgroundColor: "#f9fafb", fontWeight: "bold", whiteSpace: "nowrap" }}>작성 일자</td>
-                  <td 
-                    colSpan={3} 
-                    onInput={(e) => handleFieldInputDirect("date", e.currentTarget.innerText)} onBlur={(e) => handleFieldChange("date", e.currentTarget.innerText)}
-                    style={{ border: "1px solid #000000", padding: "10px 12px", outline: "none" }}
-                  >
-                    {data.date}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="detail-header" style={{ border: "1px solid #000000", padding: "12px 10px", textAlign: "center", backgroundColor: "#f9fafb", fontWeight: "bold", whiteSpace: "nowrap" }}>상세 내용</td>
-                  <td 
-                    colSpan={3} 
-                    onInput={(e) => handleFieldInputDirect("content", e.currentTarget.innerText)} onBlur={(e) => handleFieldChange("content", e.currentTarget.innerText)}
-                    style={{ border: "1px solid #000000", padding: "12px 10px", verticalAlign: "top", whiteSpace: "pre-wrap", wordBreak: "keep-all", overflowWrap: "break-word", outline: "none" }}
-                  >
-                    {data.content}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <div className="generic-footer-block" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", gap: "12px", marginTop: "20px" }}>
-            <div 
-              onInput={(e) => handleFieldInputDirect("date", e.currentTarget.innerText)} onBlur={(e) => handleFieldChange("date", e.currentTarget.innerText)}
-              style={{ fontSize: "11.5pt", fontWeight: "bold", outline: "none" }}
-            >
-              {data.date}
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", maxWidth: "320px", fontSize: "11pt" }}>
-              <span>작 성 인 :</span>
-              <span style={{ position: "relative", display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                <span
-                  onInput={(e) => handleFieldInputDirect("name", e.currentTarget.innerText)}
-                  onBlur={(e) => handleFieldChange("name", e.currentTarget.innerText)}
-                  style={{ fontWeight: "bold", outline: "none" }}
-                >
-                  {data.name}
-                </span>
-                <span style={{ position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: "bold" }}>
-                  <span>(서명 / 인)</span>
-                  {(data.signatureImage || data.stampImage) && (
-                    <img
-                      src={data.signatureImage || data.stampImage}
-                      alt="전자서명/인감"
-                      width={56}
-                      height={56}
-                      style={{
-                        position: "absolute",
-                        top: "50%",
-                        left: "50%",
-                        transform: "translate(-50%, -50%)",
-                        width: "56px",
-                        height: "56px",
-                        objectFit: "contain",
-                        pointerEvents: "none",
-                        opacity: 0.92,
-                        mixBlendMode: "multiply",
-                        zIndex: 2,
-                      }}
-                    />
-                  )}
-                </span>
-              </span>
-            </div>
-            {data.company && (
-              <h2 
-                onInput={(e) => handleFieldInputDirect("company", e.currentTarget.innerText)} onBlur={(e) => handleFieldChange("company", e.currentTarget.innerText)}
-                style={{ fontSize: "16pt", fontWeight: 800, marginTop: "15px", letterSpacing: "2px", outline: "none" }}
-              >
-                {data.company.endsWith("귀하") ? data.company : `${data.company} 귀하`}
-              </h2>
-            )}
-          </div>
-        </div>
-      );
-    }
-
 
     return (
       <LegacyTemplateRenderer
@@ -2137,28 +2381,383 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
         handleArrayFieldChange={handleArrayFieldChange}
       />
     );
+  };
 
+  const allFields = normalizedTemplate?.fields || [];
+  const completedFieldCount = allFields.filter((f: any) => {
+    const val = data?.[f.key];
+    if (Array.isArray(val)) {
+      return val.some((row) =>
+        row && Object.values(row).some((cell) => typeof cell === "string" && cell.trim().length > 0)
+      );
+    }
+    return typeof val === "string" && val.trim().length > 0;
+  }).length;
+  const totalFieldCount = allFields.length;
+  const completionPercent = totalFieldCount > 0 ? Math.round((completedFieldCount / totalFieldCount) * 100) : 0;
+
+  const quoteSummary = capabilities.supportsLineItemsCalc && Array.isArray(data?.items)
+    ? computeLineItemsSummary(data.items, parseTaxModeKey(data.taxMode))
+    : null;
+  const editorCalcHint = useMemo(
+    () => resolveFormEditorCalcHint(normalizedTemplate || {}),
+    [normalizedTemplate]
+  );
+
+  const renderFieldControl = (field: any) => {
+    if (field.type === "text") {
+      const isDateField =
+        field.type === "text" &&
+        (/^(date|estDate|orderDate|birth|agentBirth|contractStart|contractEnd|deliveryDate)$/i.test(field.key) ||
+          /(일자|날짜|계약일|작성일|발급일|신청일|제출일|체결일|납기|생년월일)/.test(field.label)) &&
+        !/기간|사유|장소|방법/.test(field.label);
+      const rawMoneyStr = String(data[field.key] || "");
+      const isMoneyField =
+        /(amount|price|salary|deposit|rent|premium|compensation|totalAmount|totalPrice|금액|임금|보증금|월세|권리금|위약금|단가|합계)/i.test(
+          `${field.key} ${field.label}`
+        ) &&
+        !/(총수|주식수|수량|인원|일수|기간|형태|방법|지급일|예금|자본금)/.test(field.label) &&
+        !/^\s*[\d,]+\s*(주|건|명|개|일)/.test(rawMoneyStr);
+      const parsedNum = isMoneyField ? parseNumericAmount(rawMoneyStr) : null;
+      const hangulPreview = parsedNum && parsedNum > 0 ? numberToKoreanCurrency(parsedNum) : "";
+
+      return (
+        <div key={field.key} className="form-group">
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
+            <label htmlFor={`form-input-${field.key}`}>{field.label}</label>
+            {isDateField && (
+              <div style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                <input
+                  type="date"
+                  aria-label={`${field.label} 달력 선택`}
+                  defaultValue={getTodayIsoDate()}
+                  onChange={(e) => {
+                    if (!e.target.value) return;
+                    const [yy, mm, dd] = e.target.value.split("-");
+                    if (yy && mm && dd) {
+                      handleFieldChange(field.key, `${yy}년 ${mm}월 ${dd}일`);
+                    }
+                  }}
+                  style={{
+                    padding: "2px 6px",
+                    fontSize: "0.72rem",
+                    borderRadius: "6px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-main)",
+                    color: "var(--color-text-sub)",
+                    cursor: "pointer",
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => handleFieldChange(field.key, getTodayKoreanDate())}
+                  style={{
+                    padding: "2px 7px",
+                    fontSize: "0.7rem",
+                    fontWeight: 700,
+                    borderRadius: "6px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-main)",
+                    color: "var(--color-primary)",
+                    cursor: "pointer",
+                  }}
+                >
+                  오늘
+                </button>
+              </div>
+            )}
+          </div>
+          <input
+            id={`form-input-${field.key}`}
+            type="text"
+            placeholder={field.placeholder}
+            value={data[field.key] || ""}
+            onChange={(e) => {
+              const rawVal = e.target.value;
+              if (NUMERIC_SCALAR_FIELD_RE.test(field.key) && !rawVal.includes("일금")) {
+                const inputEl = e.currentTarget;
+                const sel = inputEl.selectionStart ?? rawVal.length;
+                const digitsBefore = rawVal.slice(0, sel).replace(/[^0-9]/g, "").length;
+                const formatted = normalizeEditableCurrencyText(rawVal);
+                handleFieldChange(field.key, formatted);
+                if (formatted !== rawVal) {
+                  window.requestAnimationFrame(() => {
+                    let seen = 0;
+                    let targetPos = formatted.length;
+                    for (let idx = 0; idx < formatted.length; idx++) {
+                      if (/\d/.test(formatted[idx])) {
+                        seen++;
+                        if (seen >= digitsBefore) {
+                          targetPos = idx + 1;
+                          break;
+                        }
+                      }
+                    }
+                    if (digitsBefore === 0) targetPos = 0;
+                    try {
+                      inputEl.setSelectionRange(targetPos, targetPos);
+                    } catch {}
+                  });
+                }
+              } else {
+                handleFieldChange(field.key, rawVal);
+              }
+            }}
+            onBlur={(e) => {
+              if (NUMERIC_SCALAR_FIELD_RE.test(field.key) && !e.currentTarget.value.includes("일금")) {
+                const formatted = normalizeEditableCurrencyText(e.currentTarget.value);
+                if (formatted !== (data[field.key] || "")) {
+                  handleFieldChange(field.key, formatted);
+                }
+              }
+            }}
+          />
+          {hangulPreview && !String(data[field.key] || "").includes("일금") && (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px", fontSize: "0.72rem", color: "var(--color-text-desc)" }}>
+              <span>💡 {hangulPreview}</span>
+              <button
+                type="button"
+                onClick={() => handleFieldChange(field.key, hangulPreview)}
+                style={{
+                  border: "1px solid var(--color-border)",
+                  background: "var(--bg-color-main)",
+                  color: "var(--color-primary)",
+                  borderRadius: "5px",
+                  padding: "1px 6px",
+                  fontSize: "0.69rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                한글금액 적용
+              </button>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (field.type === "textarea") {
+      return (
+        <div key={field.key} className="form-group">
+          <label htmlFor={`form-input-${field.key}`}>{field.label}</label>
+          <textarea
+            id={`form-input-${field.key}`}
+            rows={field.key === "body" || field.key === "content" ? 7 : 4}
+            placeholder={field.placeholder}
+            value={data[field.key] || ""}
+            onChange={(e) => handleFieldChange(field.key, e.target.value)}
+          />
+        </div>
+      );
+    }
+
+    if (field.type === "select") {
+      return (
+        <div key={field.key} className="form-group">
+          <label htmlFor={`form-input-${field.key}`}>{field.label}</label>
+          <select
+            id={`form-input-${field.key}`}
+            value={data[field.key] || ""}
+            onChange={(e) => handleFieldChange(field.key, e.target.value)}
+          >
+            {field.options?.map((opt: any) => (
+              <option key={opt} value={opt}>{opt}</option>
+            ))}
+          </select>
+        </div>
+      );
+    }
+
+    if (field.type === "list" && field.listFields) {
+      const arrayKey = field.key;
+      const subFields = field.listFields;
+
+      return (
+        <div key={arrayKey} style={{ border: "1px solid var(--color-border)", borderRadius: "10px", padding: "12px", backgroundColor: "var(--bg-color-main)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+            <label style={{ fontWeight: 800, fontSize: "0.86rem", color: "var(--color-text-main)" }}>
+              {field.label}
+            </label>
+            <button
+              type="button"
+              onClick={() => addArrayRow(arrayKey, subFields)}
+              className="btn-secondary"
+              style={{ padding: "4px 10px", fontSize: "0.74rem", borderRadius: "6px" }}
+            >
+              + 행 추가
+            </button>
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+            {Array.isArray(data[arrayKey]) && data[arrayKey].map((item: any, i: number) => (
+              <div
+                key={i}
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: subFields.length >= 4 ? "repeat(auto-fit, minmax(92px, 1fr)) auto" : `repeat(${subFields.length}, minmax(0, 1fr)) auto`,
+                  gap: "6px",
+                  alignItems: "center",
+                  padding: "6px",
+                  borderRadius: "8px",
+                  backgroundColor: "var(--bg-color-card)",
+                  border: "1px solid var(--color-border)",
+                }}
+              >
+                {subFields.map((sf: any) => (
+                  <input
+                    key={sf.key}
+                    type="text"
+                    aria-label={`${sf.label} (${i + 1}행)`}
+                    placeholder={sf.label || sf.placeholder}
+                    value={item[sf.key] || ""}
+                    onChange={(e) => {
+                      const rawVal = e.target.value;
+                      if (NUMERIC_ARRAY_FIELD_RE.test(sf.key)) {
+                        const inputEl = e.currentTarget;
+                        const sel = inputEl.selectionStart ?? rawVal.length;
+                        const digitsBefore = rawVal.slice(0, sel).replace(/[^0-9]/g, "").length;
+                        const formatted = normalizeEditableCurrencyText(rawVal);
+                        handleArrayFieldChange(arrayKey, i, sf.key, formatted);
+                        if (formatted !== rawVal) {
+                          window.requestAnimationFrame(() => {
+                            let seen = 0;
+                            let targetPos = formatted.length;
+                            for (let idx = 0; idx < formatted.length; idx++) {
+                              if (/\d/.test(formatted[idx])) {
+                                seen++;
+                                if (seen >= digitsBefore) {
+                                  targetPos = idx + 1;
+                                  break;
+                                }
+                              }
+                            }
+                            if (digitsBefore === 0) targetPos = 0;
+                            try {
+                              inputEl.setSelectionRange(targetPos, targetPos);
+                            } catch {}
+                          });
+                        }
+                      } else {
+                        handleArrayFieldChange(arrayKey, i, sf.key, rawVal);
+                      }
+                    }}
+                    onBlur={(e) => {
+                      if (NUMERIC_ARRAY_FIELD_RE.test(sf.key)) {
+                        const formatted = normalizeEditableCurrencyText(e.currentTarget.value);
+                        if (formatted !== (item[sf.key] || "")) {
+                          handleArrayFieldChange(arrayKey, i, sf.key, formatted);
+                        }
+                      }
+                    }}
+                    style={{
+                      minWidth: 0,
+                      width: "100%",
+                      padding: "6px 8px",
+                      fontSize: "0.78rem",
+                      backgroundColor: "var(--bg-color-main)",
+                      color: "var(--color-text-main)",
+                      border: "1px solid var(--color-border)",
+                      borderRadius: "6px",
+                    }}
+                  />
+                ))}
+                <button
+                  type="button"
+                  aria-label="행 삭제"
+                  onClick={() => removeArrayRow(arrayKey, i)}
+                  style={{ color: "var(--color-danger)", background: "none", border: "none", cursor: "pointer", fontSize: "1.1rem", padding: "0 4px" }}
+                >
+                  &times;
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {arrayKey === "items" && quoteSummary && (
+            <div className="form-calc-summary">
+              <span>공급가액 <strong>{quoteSummary.supplyFormatted}</strong></span>
+              <span>부가세 <strong>{quoteSummary.vatFormatted}</strong></span>
+              <span style={{ color: "var(--color-primary)", fontWeight: 800 }}>
+                합계 {quoteSummary.grandTotalFormatted}
+              </span>
+              {editorCalcHint?.mode === "inline-calc" && (
+                <span style={{ display: "inline-flex", alignItems: "center", gap: "8px", marginLeft: "auto", fontSize: "0.74rem" }}>
+                  <a
+                    href={editorCalcHint.primary.href}
+                    target="_blank"
+                    rel="noopener"
+                    style={{ color: "var(--color-primary)", fontWeight: 700, textDecoration: "none" }}
+                  >
+                    🧮 {editorCalcHint.primary.label}
+                  </a>
+                  {editorCalcHint.secondary && (
+                    <a
+                      href={editorCalcHint.secondary.href}
+                      target="_blank"
+                      rel="noopener"
+                      style={{ color: "var(--color-text-sub)", fontWeight: 700, textDecoration: "none" }}
+                    >
+                      {editorCalcHint.secondary.label}
+                    </a>
+                  )}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    return null;
   };
 
   return (
-    <div className="container" style={{ padding: "32px 24px", maxWidth: "1400px" }}>
-      <Link
-        href="/form"
-        prefetch={false}
-        className="back-link"
-        onClick={(e) => {
-          if (
-            hasUnsavedEdits() &&
-            !window.confirm("작성 중인 문서 내용이 저장되지 않았습니다. 목록으로 이동하시겠습니까?")
-          ) {
-            e.preventDefault();
-          }
-        }}
-      >
-        ← 무료 서식 센터 홈으로
-      </Link>
+    <div className="container" style={{ padding: "24px 20px", maxWidth: "1400px" }}>
+      {/* 모바일(<=1024px) 전환 탭 바 */}
+      <div className="mobile-editor-tabs no-print" role="tablist" aria-label="모바일 작성 화면 전환">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileTab === "edit"}
+          onClick={() => setMobileTab("edit")}
+          style={{
+            flex: 1,
+            padding: "9px 12px",
+            borderRadius: "8px",
+            border: "none",
+            fontWeight: 800,
+            fontSize: "0.86rem",
+            cursor: "pointer",
+            backgroundColor: mobileTab === "edit" ? "var(--color-primary)" : "transparent",
+            color: mobileTab === "edit" ? "#ffffff" : "var(--color-text-sub)",
+          }}
+        >
+          ✏️ 내용 입력 ({completedFieldCount}/{totalFieldCount})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileTab === "preview"}
+          onClick={() => setMobileTab("preview")}
+          style={{
+            flex: 1,
+            padding: "9px 12px",
+            borderRadius: "8px",
+            border: "none",
+            fontWeight: 800,
+            fontSize: "0.86rem",
+            cursor: "pointer",
+            backgroundColor: mobileTab === "preview" ? "var(--color-primary)" : "transparent",
+            color: mobileTab === "preview" ? "#ffffff" : "var(--color-text-sub)",
+          }}
+        >
+          📄 A4 미리보기 · 인쇄
+        </button>
+      </div>
 
-      <div className="editor-layout">
+      <div className={`editor-layout mobile-tab-${mobileTab}`}>
         
         {/* 1. 좌측 입력 폼 판넬 */}
         <div className="editor-form-panel">
@@ -2166,13 +2765,205 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
             <span style={{ fontSize: "0.8rem", color: "var(--color-primary)", fontWeight: 700 }}>
               마음데이타 FORM &middot; {template.category} 카테고리
             </span>
-            <h1 style={{ fontSize: "1.45rem", fontWeight: 700, margin: "4px 0" }}>
+            <h1 style={{ fontSize: "1.4rem", fontWeight: 800, margin: "4px 0" }}>
               {template.title}
             </h1>
-            <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.4 }}>
+            <p style={{ fontSize: "0.84rem", color: "var(--color-text-desc)", lineHeight: 1.45, margin: 0 }}>
               {template.desc}
             </p>
           </div>
+
+          {/* 빠른 액션 + 입력 진행률 바 */}
+          <div className="form-quick-bar no-print">
+            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={handleClearFormFields}
+                style={{
+                  padding: "5px 10px",
+                  borderRadius: "8px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--bg-color-card)",
+                  color: "var(--color-text-sub)",
+                  fontSize: "0.76rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                🧹 빈 양식
+              </button>
+              <button
+                type="button"
+                onClick={handleRestoreSampleValues}
+                style={{
+                  padding: "5px 10px",
+                  borderRadius: "8px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--bg-color-card)",
+                  color: "var(--color-text-sub)",
+                  fontSize: "0.76rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                ✨ 예시 채우기
+              </button>
+              <button
+                type="button"
+                onClick={handleFillTodayDates}
+                style={{
+                  padding: "5px 10px",
+                  borderRadius: "8px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--bg-color-card)",
+                  color: "var(--color-primary)",
+                  fontSize: "0.76rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                📅 오늘 날짜
+              </button>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: "120px" }}>
+              <div style={{ width: "68px", height: "6px", borderRadius: "999px", backgroundColor: "var(--color-border)", overflow: "hidden" }}>
+                <div style={{ width: `${completionPercent}%`, height: "100%", backgroundColor: "var(--color-primary)", transition: "width 0.2s ease" }} />
+              </div>
+              <span style={{ fontSize: "0.74rem", fontWeight: 700, color: "var(--color-text-desc)" }}>
+                {completedFieldCount}/{totalFieldCount}
+              </span>
+            </div>
+          </div>
+
+          {draftBannerAvailable && (
+            <div
+              className="no-print"
+              style={{
+                padding: "10px 12px",
+                borderRadius: "10px",
+                backgroundColor: "rgba(37, 99, 235, 0.08)",
+                border: "1px solid rgba(37, 99, 235, 0.25)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "8px",
+                flexWrap: "wrap",
+              }}
+            >
+              <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--color-primary)" }}>
+                💾 이전에 작성하던 임시 저장 내역이 있습니다.
+              </span>
+              <div style={{ display: "flex", gap: "6px" }}>
+                <button
+                  type="button"
+                  onClick={handleRestoreDraft}
+                  style={{
+                    padding: "4px 10px",
+                    borderRadius: "6px",
+                    border: "none",
+                    backgroundColor: "var(--color-primary)",
+                    color: "#ffffff",
+                    fontSize: "0.75rem",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  불러오기
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDismissDraft}
+                  style={{
+                    padding: "4px 8px",
+                    borderRadius: "6px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-card)",
+                    color: "var(--color-text-desc)",
+                    fontSize: "0.75rem",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  삭제
+                </button>
+              </div>
+            </div>
+          )}
+
+          {capabilities.supportsPhoto && (
+            <div
+              className="no-print"
+              style={{
+                padding: "10px 12px",
+                borderRadius: "10px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--bg-color-main)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "10px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                {photoImage && (
+                  <img
+                    src={photoImage}
+                    alt="첨부 증명사진"
+                    style={{ width: "36px", height: "46px", objectFit: "cover", borderRadius: "4px", border: "1px solid var(--color-border)" }}
+                  />
+                )}
+                <div style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--color-text-main)" }}>
+                  📷 이력서 증명사진
+                  <div style={{ fontSize: "0.72rem", fontWeight: 500, color: "var(--color-text-desc)" }}>
+                    브라우저 내에서만 리사이즈되어 A4 우측 상단에 배치됩니다.
+                  </div>
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: "6px" }}>
+                <button
+                  type="button"
+                  onClick={() => photoInputRef.current?.click()}
+                  style={{
+                    padding: "6px 10px",
+                    borderRadius: "8px",
+                    border: "1px solid var(--color-primary)",
+                    backgroundColor: "var(--bg-color-card)",
+                    color: "var(--color-primary)",
+                    fontSize: "0.76rem",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  {photoImage ? "사진 변경" : "사진 첨부"}
+                </button>
+                {photoImage && (
+                  <button
+                    type="button"
+                    onClick={() => setPhotoImage(null)}
+                    style={{
+                      padding: "6px 8px",
+                      borderRadius: "8px",
+                      border: "1px solid var(--color-border)",
+                      backgroundColor: "var(--bg-color-card)",
+                      color: "var(--color-danger)",
+                      fontSize: "0.76rem",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    제거
+                  </button>
+                )}
+              </div>
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handlePhotoFileChange}
+                style={{ display: "none" }}
+              />
+            </div>
+          )}
 
           {prefilledBanner && (
             <div
@@ -2216,8 +3007,8 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
 
           <hr style={{ border: "none", borderTop: "1px solid var(--color-border)" }} />
 
-          {/* 사업자번호 실시간 회사·거래처 자동 채우기 바 (사업자·당사자 필드가 있는 서식에만 노출) */}
-          {autofillFieldMeta.hasBusinessFields && (
+          {/* 사업자번호 실시간 회사·거래처 자동 채우기 바 (B2B·계약 서식에만 노출) */}
+          {autofillFieldMeta.hasBusinessFields && capabilities.supportsBizAutofill && (
             <div
               className="no-print"
               style={{
@@ -2420,116 +3211,95 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
             </div>
           )}
 
-          {/* 결재란 유무 토글 */}
-          {Boolean(template.initialValues && Object.prototype.hasOwnProperty.call(template.initialValues, "useApproval")) && (
+          {/* 결재란 유무 토글 (내부 품의/결재 지원 서식만) */}
+          {capabilities.supportsApproval && (
             <div className="form-group" style={{ flexDirection: "row", alignItems: "center", gap: "10px" }}>
               <input 
                 type="checkbox" 
                 id="useApproval" 
-                checked={data.useApproval} 
+                checked={Boolean(data.useApproval)} 
                 onChange={(e) => handleFieldChange("useApproval", e.target.checked)} 
-                style={{ width: "18px", height: "18px", cursor: "pointer" }}
+                style={{ width: "17px", height: "17px", cursor: "pointer" }}
               />
-              <label htmlFor="useApproval" style={{ cursor: "pointer", fontSize: "0.9rem", fontWeight: 600 }}>
-                문서 상단에 결재란(담당/검토/승인) 표시하기
+              <label htmlFor="useApproval" style={{ cursor: "pointer", fontSize: "0.86rem", fontWeight: 700 }}>
+                문서 우측 상단 결재란(담당/검토/승인) 표시
               </label>
             </div>
           )}
 
-          {/* 동적 폼 필드 렌더러 */}
-          {(template.fields || []).map((field: any) => {
-            
-            // 1. 일반 텍스트 입력창
-            if (field.type === "text") {
-              return (
-                <div key={field.key} className="form-group">
-                  <label>{field.label}</label>
-                  <input id={`form-input-${field.key}`} type="text" placeholder={field.placeholder} value={data[field.key] || ""} onChange={(e) => handleFieldChange(field.key, e.target.value)} />
-                </div>
-              );
-            }
-
-            // 2. 장문 텍스트 입력창
-            if (field.type === "textarea") {
-              return (
-                <div key={field.key} className="form-group">
-                  <label>{field.label}</label>
-                  <textarea id={`form-input-${field.key}`} rows={4} placeholder={field.placeholder} value={data[field.key] || ""} onChange={(e) => handleFieldChange(field.key, e.target.value)} />
-                </div>
-              );
-            }
-
-            // 3. 셀렉트(Select) 선택창
-            if (field.type === "select") {
-              return (
-                <div key={field.key} className="form-group">
-                  <label>{field.label}</label>
-                  <select 
-                    value={data[field.key] || ""} 
-                    onChange={(e) => handleFieldChange(field.key, e.target.value)}
-                  >
-                    {field.options?.map((opt: any) => (
-                      <option key={opt} value={opt}>{opt}</option>
-                    ))}
-                  </select>
-                </div>
-              );
-            }
-
-            // 4. 리스트(List) 행 추가/삭제 테이블 입력창 (이력서 등)
-            if (field.type === "list" && field.listFields) {
-              const arrayKey = field.key;
-              const subFields = field.listFields;
-
-              return (
-                <div key={arrayKey} style={{ border: "1px solid var(--color-border)", borderRadius: "8px", padding: "16px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-                    <label style={{ fontWeight: 700, fontSize: "0.9rem", color: "var(--color-text-sub)" }}>
-                      {field.label}
-                    </label>
-                    <button 
-                      onClick={() => addArrayRow(arrayKey, subFields)}
-                      className="btn-secondary" 
-                      style={{ padding: "4px 10px", fontSize: "0.75rem", borderRadius: "6px" }}
+          {/* 동적 폼 필드 렌더러 (섹션 그룹핑 적용) */}
+          {fieldGroups.length <= 1 ? (
+            allFields.map((field: any) => renderFieldControl(field))
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+              {fieldGroups.map((grp) => {
+                const isCollapsed = Boolean(collapsedSections[grp.id]);
+                return (
+                  <div key={grp.id} className="form-section-card">
+                    <button
+                      type="button"
+                      className="form-section-header"
+                      aria-expanded={!isCollapsed}
+                      onClick={() =>
+                        setCollapsedSections((prev) => ({
+                          ...prev,
+                          [grp.id]: !isCollapsed,
+                        }))
+                      }
                     >
-                      + 행 추가
+                      <span>{grp.title} ({grp.fields.length})</span>
+                      <span style={{ fontSize: "0.75rem", color: "var(--color-text-desc)" }}>
+                        {isCollapsed ? "펼치기 ▼" : "접기 ▲"}
+                      </span>
                     </button>
+                    {!isCollapsed && (
+                      <div className="form-section-body">
+                        {grp.fields.map((field: any) => renderFieldControl(field))}
+                      </div>
+                    )}
                   </div>
-                  
-                  {Array.isArray(data[arrayKey]) && data[arrayKey].map((item: any, i: number) => (
-                    <div key={i} style={{ display: "flex", gap: "8px", marginBottom: "8px", alignItems: "center" }}>
-                      {subFields.map((sf: any) => (
-                        <input 
-                          key={sf.key}
-                          type="text" 
-                          placeholder={sf.placeholder} 
-                          value={item[sf.key] || ""} 
-                          onChange={(e) => handleArrayFieldChange(arrayKey, i, sf.key, e.target.value)} 
-                          style={{ 
-                            flex: 1, 
-                            padding: "6px 10px", 
-                            fontSize: "0.8rem",
-                            backgroundColor: "var(--bg-color-main)",
-                            color: "var(--color-text-main)",
-                            border: "1px solid var(--color-border)",
-                            borderRadius: "6px"
-                          }}
-                        />
-                      ))}
-                      <button 
-                        onClick={() => removeArrayRow(arrayKey, i)} 
-                        style={{ color: "var(--color-danger)", background: "none", border: "none", cursor: "pointer", fontSize: "1.1rem" }}
-                      >
-                        &times;
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              );
-            }
+                );
+              })}
+            </div>
+          )}
 
-            return null;
-          })}
+          {/* 마음계산기 문맥형 1줄 보조 링크 (근로계약·차용증·부동산 등) */}
+          {editorCalcHint && editorCalcHint.mode === "panel-bar" && (
+            <div
+              className="no-print"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                flexWrap: "wrap",
+                gap: "8px",
+                padding: "10px 12px",
+                borderRadius: "10px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--bg-color-main)",
+                fontSize: "0.78rem",
+              }}
+            >
+              <a
+                href={editorCalcHint.primary.href}
+                target="_blank"
+                rel="noopener"
+                style={{ fontWeight: 800, color: "var(--color-primary)", textDecoration: "none" }}
+              >
+                🧮 {editorCalcHint.primary.label} ↗
+              </a>
+              {editorCalcHint.secondary && (
+                <a
+                  href={editorCalcHint.secondary.href}
+                  target="_blank"
+                  rel="noopener"
+                  style={{ fontWeight: 700, color: "var(--color-text-sub)", textDecoration: "none" }}
+                >
+                  {editorCalcHint.secondary.label} ↗
+                </a>
+              )}
+            </div>
+          )}
 
           {/* 좌측 하단 애드센스 광고 삽입 시뮬레이션 */}
           <AdSpace format="rectangle" style={{ width: "100%", marginTop: "12px" }} />
@@ -2582,452 +3352,512 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
             }
           `}} />
           <div className="a4-container">
-            
-            {/* 디자인 테마 선택기 */}
-            <div className="theme-selector-card no-print" style={{ 
-              width: "100%", 
-              maxWidth: "700px", 
-              backgroundColor: "var(--bg-color-card)", 
-              border: "1px solid var(--color-border)", 
-              borderRadius: "8px", 
-              padding: "12px", 
-              marginBottom: "16px",
-              boxShadow: "0 1px 3px rgba(0,0,0,0.05)"
-            }}>
-              <div style={{ fontSize: "0.85rem", fontWeight: "bold", color: "var(--color-text-main)", marginBottom: "8px", display: "flex", alignItems: "center", gap: "4px" }}>
-                🎨 문서 디자인 테마 선택
-              </div>
-              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-                {[
-                  { id: "classic", label: "🏛️ Classic", desc: "정통 흑백" },
-                  { id: "modern", label: "⚡ Modern", desc: "현대적 미니멀" },
-                  { id: "navy", label: "💼 Business Navy", desc: "신뢰감있는 네이비" },
-                  { id: "serif", label: "✒️ Premium Serif", desc: "격식있는 명조" }
-                ].map((t) => {
-                  const isActive = theme === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      onClick={() => setTheme(t.id as any)}
-                      style={{
-                        flex: 1,
-                        minWidth: "120px",
-                        padding: "8px 10px",
-                        borderRadius: "6px",
-                        border: isActive ? "2px solid #3b82f6" : "1px solid var(--color-border)",
-                        backgroundColor: isActive ? "rgba(59, 130, 246, 0.08)" : "var(--bg-color-app)",
-                        color: isActive ? "var(--color-text-main)" : "var(--color-text-sub)",
-                        fontWeight: isActive ? "bold" : "normal",
-                        cursor: "pointer",
-                        transition: "all 0.2s ease",
-                        textAlign: "center",
-                        fontSize: "0.8rem"
-                      }}
-                    >
-                      <div style={{ fontWeight: "bold" }}>{t.label}</div>
-                      <div style={{ fontSize: "0.7rem", opacity: 0.8, marginTop: "2px" }}>{t.desc}</div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
 
-            {/* 레이아웃 미세 조정기 (Micro-Adjuster) */}
-            <div className="layout-adjuster-card no-print" style={{ 
-              width: "100%", 
-              maxWidth: "700px", 
-              backgroundColor: "var(--bg-color-card)", 
-              border: "1px solid var(--color-border)", 
-              borderRadius: "8px", 
-              padding: "16px", 
-              marginBottom: "16px",
-              boxShadow: "0 1px 3px rgba(0,0,0,0.05)"
-            }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-                <div style={{ fontSize: "0.85rem", fontWeight: "bold", color: "var(--color-text-main)", display: "flex", alignItems: "center", gap: "6px" }}>
-                  🎛️ 레이아웃 미세 조정 (1페이지 조판 튜닝)
-                  {isManualSpacing ? (
-                    <span style={{ fontSize: "0.7rem", backgroundColor: "#f3f4f6", color: "#374151", padding: "2px 6px", borderRadius: "4px", fontWeight: "normal" }}>
-                      수동 조정 모드
-                    </span>
-                  ) : (
-                    <span style={{ fontSize: "0.7rem", backgroundColor: "rgba(59, 130, 246, 0.1)", color: "#2563eb", padding: "2px 6px", borderRadius: "4px", fontWeight: "normal" }}>
-                      🤖 AI 자동 조판 중
-                    </span>
-                  )}
-                </div>
+            {/* 컴팩트 1행 스튜디오 바 (~52px, A4 미리보기 상단 공간 극대화) */}
+            <div ref={studioBarRef} className="editor-studio-bar no-print">
+              <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                 <button
-                  onClick={() => setIsManualSpacing(false)}
-                  disabled={!isManualSpacing}
+                  type="button"
+                  onClick={() => setStudioPopover((prev) => (prev === "design" ? "none" : "design"))}
                   style={{
-                    fontSize: "0.75rem",
-                    padding: "4px 8px",
-                    borderRadius: "4px",
-                    border: "1px solid var(--color-border)",
-                    backgroundColor: isManualSpacing ? "#f8fafc" : "#f1f5f9",
-                    color: isManualSpacing ? "#0f172a" : "#94a3b8",
-                    cursor: isManualSpacing ? "pointer" : "not-allowed",
-                    fontWeight: "bold",
-                    transition: "all 0.2s ease"
+                    height: "36px",
+                    padding: "0 11px",
+                    borderRadius: "9px",
+                    border: studioPopover === "design" ? "1.5px solid var(--color-primary)" : "1px solid var(--color-border)",
+                    backgroundColor: studioPopover === "design" ? "var(--color-primary-light)" : "var(--bg-color-main)",
+                    color: studioPopover === "design" ? "var(--color-primary)" : "var(--color-text-main)",
+                    fontSize: "0.8rem",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "5px",
+                    whiteSpace: "nowrap",
                   }}
-                  title="문서 내용 길이에 알맞게 AI가 최적 간격을 다시 계산합니다."
                 >
-                  🔄 AI 자동 조판 리셋
+                  <span>🎨 디자인·조판</span>
+                  <span style={{ fontSize: "0.7rem", opacity: 0.75 }}>({theme})</span>
+                </button>
+
+                {capabilities.supportsApproval && (
+                  <button
+                    type="button"
+                    onClick={() => handleFieldChange("useApproval", !data.useApproval)}
+                    style={{
+                      height: "36px",
+                      padding: "0 10px",
+                      borderRadius: "9px",
+                      border: data.useApproval ? "1.5px solid var(--color-primary)" : "1px solid var(--color-border)",
+                      backgroundColor: data.useApproval ? "var(--color-primary-light)" : "var(--bg-color-main)",
+                      color: data.useApproval ? "var(--color-primary)" : "var(--color-text-sub)",
+                      fontSize: "0.78rem",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    결재란 {data.useApproval ? "ON" : "OFF"}
+                  </button>
+                )}
+              </div>
+
+              <div ref={actionsBarRef} style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    vibrateDevice(20);
+                    setIsSignatureModalOpen(true);
+                  }}
+                  style={{
+                    height: "36px",
+                    padding: "0 11px",
+                    borderRadius: "9px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-card)",
+                    color: "var(--color-text-main)",
+                    fontWeight: 700,
+                    fontSize: "0.8rem",
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  ✍️ 도장·서명
+                </button>
+
+                {capabilities.supportsESign && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      vibrateDevice(30);
+                      setIsRequestSigModalOpen(true);
+                    }}
+                    style={{
+                      height: "36px",
+                      padding: "0 12px",
+                      borderRadius: "9px",
+                      border: "none",
+                      background: "linear-gradient(135deg, #2563eb, #1d4ed8)",
+                      color: "#ffffff",
+                      fontWeight: 800,
+                      fontSize: "0.8rem",
+                      cursor: "pointer",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    🤝 비대면 서명
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handlePrint}
+                  style={{
+                    height: "36px",
+                    padding: "0 13px",
+                    borderRadius: "9px",
+                    border: "none",
+                    backgroundColor: "#0f172a",
+                    color: "#ffffff",
+                    fontWeight: 800,
+                    fontSize: "0.8rem",
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  🖨️ PDF · 인쇄
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setStudioPopover((prev) => (prev === "more" ? "none" : "more"))}
+                  style={{
+                    height: "36px",
+                    padding: "0 10px",
+                    borderRadius: "9px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-main)",
+                    color: "var(--color-text-sub)",
+                    fontWeight: 700,
+                    fontSize: "0.8rem",
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  ⋯ 더보기
                 </button>
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                {/* 1. 글꼴 크기 */}
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
-                  <span style={{ fontSize: "0.8rem", color: "var(--color-text-sub)", width: "110px", display: "flex", alignItems: "center", gap: "4px" }}>
-                    🔤 글꼴 크기
-                  </span>
-                  <input
-                    type="range"
-                    aria-label="글꼴 크기 조절"
-                    min="-3"
-                    max="3"
-                    step="0.5"
-                    value={userFontDelta}
-                    onChange={(e) => {
-                      setUserFontDelta(parseFloat(e.target.value));
-                      setIsManualSpacing(true);
-                    }}
-                    style={{ flex: 1, cursor: "pointer", height: "4px", borderRadius: "2px" }}
-                  />
-                  <span style={{ fontSize: "0.8rem", fontWeight: "bold", width: "90px", textAlign: "right", color: "var(--color-text-main)" }}>
-                    {10 + currentSpacing.fontDelta}pt ({userFontDelta > 0 ? `+${userFontDelta}` : userFontDelta}pt)
-                  </span>
-                </div>
+              {/* 디자인 · 조판 설정 팝오버 */}
+              {studioPopover === "design" && (
+                <div className="studio-popover">
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+                    <strong style={{ fontSize: "0.86rem", color: "var(--color-text-main)" }}>🎨 문서 디자인 테마 & 1페이지 조판</strong>
+                    <button
+                      type="button"
+                      onClick={() => setStudioPopover("none")}
+                      style={{ background: "none", border: "none", cursor: "pointer", fontSize: "0.95rem", color: "var(--color-text-desc)" }}
+                    >
+                      ✕
+                    </button>
+                  </div>
 
-                {/* 2. 줄간격 */}
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
-                  <span style={{ fontSize: "0.8rem", color: "var(--color-text-sub)", width: "110px", display: "flex", alignItems: "center", gap: "4px" }}>
-                    ↔️ 줄간격
-                  </span>
-                  <input
-                    type="range"
-                    aria-label="줄간격 조절"
-                    min="1.1"
-                    max="2.2"
-                    step="0.05"
-                    value={userLineHeight}
-                    onChange={(e) => {
-                      setUserLineHeight(parseFloat(e.target.value));
-                      setIsManualSpacing(true);
-                    }}
-                    style={{ flex: 1, cursor: "pointer", height: "4px", borderRadius: "2px" }}
-                  />
-                  <span style={{ fontSize: "0.8rem", fontWeight: "bold", width: "90px", textAlign: "right", color: "var(--color-text-main)" }}>
-                    {currentSpacing.lineHeight.toFixed(2)}배
-                  </span>
-                </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "6px", marginBottom: "12px" }}>
+                    {[
+                      { id: "classic", label: "🏛️ Classic", desc: "정통 흑백" },
+                      { id: "modern", label: "⚡ Modern", desc: "현대적 미니멀" },
+                      { id: "navy", label: "💼 Business Navy", desc: "네이비 기업형" },
+                      { id: "serif", label: "✒️ Premium Serif", desc: "격식 명조체" },
+                    ].map((t) => {
+                      const isActive = theme === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setTheme(t.id as any)}
+                          style={{
+                            padding: "8px 10px",
+                            borderRadius: "8px",
+                            border: isActive ? "2px solid var(--color-primary)" : "1px solid var(--color-border)",
+                            backgroundColor: isActive ? "var(--color-primary-light)" : "var(--bg-color-main)",
+                            color: "var(--color-text-main)",
+                            textAlign: "left",
+                            cursor: "pointer",
+                            fontSize: "0.78rem",
+                          }}
+                        >
+                          <div style={{ fontWeight: 800 }}>{t.label}</div>
+                          <div style={{ fontSize: "0.7rem", color: "var(--color-text-desc)" }}>{t.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                {/* 3. 표 셀 여백 (패딩) */}
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
-                  <span style={{ fontSize: "0.8rem", color: "var(--color-text-sub)", width: "110px", display: "flex", alignItems: "center", gap: "4px" }}>
-                    ↕️ 표 셀 여백
-                  </span>
-                  <input
-                    type="range"
-                    aria-label="표 셀 여백 조절"
-                    min="2"
-                    max="30"
-                    step="1"
-                    value={userPadding}
-                    onChange={(e) => {
-                      setUserPadding(parseInt(e.target.value, 10));
-                      setIsManualSpacing(true);
-                    }}
-                    style={{ flex: 1, cursor: "pointer", height: "4px", borderRadius: "2px" }}
-                  />
-                  <span style={{ fontSize: "0.8rem", fontWeight: "bold", width: "90px", textAlign: "right", color: "var(--color-text-main)" }}>
-                    {userPadding}px
-                  </span>
-                </div>
-              </div>
-            </div>
+                  <div style={{ borderTop: "1px solid var(--color-border)", paddingTop: "10px", display: "flex", flexDirection: "column", gap: "8px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <span style={{ fontSize: "0.78rem", fontWeight: 700, color: "var(--color-text-sub)" }}>
+                        조판 간격 ({isManualSpacing ? "수동" : "🤖 AI 자동"})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setIsManualSpacing(false)}
+                        disabled={!isManualSpacing}
+                        style={{
+                          fontSize: "0.72rem",
+                          padding: "3px 8px",
+                          borderRadius: "6px",
+                          border: "1px solid var(--color-border)",
+                          backgroundColor: "var(--bg-color-main)",
+                          color: isManualSpacing ? "var(--color-primary)" : "var(--color-text-desc)",
+                          cursor: isManualSpacing ? "pointer" : "default",
+                          fontWeight: 700,
+                        }}
+                      >
+                        자동 조판 리셋
+                      </button>
+                    </div>
 
-            {/* 상단 액션 컨트롤러 (1280px 이상에서도 모든 버튼이 잘리지 않고 줄바꿈 배치) */}
-            <div
-              ref={actionsBarRef}
-              className="a4-actions-bar"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "8px",
-                width: "100%",
-                maxWidth: "700px",
-                marginBottom: "16px",
-                flexWrap: "wrap",
-                padding: "2px 0 4px 0",
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  vibrateDevice(30);
-                  setIsRequestSigModalOpen(true);
-                }}
-                style={{
-                  flexShrink: 0,
-                  whiteSpace: "nowrap",
-                  height: "38px",
-                  padding: "0 14px",
-                  borderRadius: "10px",
-                  border: "none",
-                  background: "linear-gradient(135deg, #2563eb, #1d4ed8)",
-                  color: "#ffffff",
-                  fontWeight: 800,
-                  fontSize: "0.84rem",
-                  cursor: "pointer",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: "6px",
-                  boxShadow: "0 4px 10px rgba(37, 99, 235, 0.25)",
-                }}
-              >
-                <span>🤝 비대면 서명 요청 (무료)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  vibrateDevice(20);
-                  setIsSignatureModalOpen(true);
-                }}
-                style={{
-                  flexShrink: 0,
-                  whiteSpace: "nowrap",
-                  height: "38px",
-                  padding: "0 13px",
-                  borderRadius: "10px",
-                  border: "1px solid var(--color-border)",
-                  backgroundColor: "var(--bg-color-card)",
-                  color: "var(--color-text-main)",
-                  fontWeight: 700,
-                  fontSize: "0.83rem",
-                  cursor: "pointer",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: "6px",
-                }}
-              >
-                <span>✍️ 전자서명 · 도장</span>
-              </button>
-              <button
-                type="button"
-                onClick={handlePrint}
-                style={{
-                  flexShrink: 0,
-                  whiteSpace: "nowrap",
-                  height: "38px",
-                  padding: "0 14px",
-                  borderRadius: "10px",
-                  border: "none",
-                  backgroundColor: "#3182f6",
-                  color: "#ffffff",
-                  fontWeight: 800,
-                  fontSize: "0.83rem",
-                  cursor: "pointer",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: "6px",
-                }}
-              >
-                <span>🖨️ PDF 저장 및 인쇄</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleShareDoc}
-                style={{
-                  flexShrink: 0,
-                  whiteSpace: "nowrap",
-                  height: "38px",
-                  padding: "0 13px",
-                  borderRadius: "10px",
-                  border: "none",
-                  backgroundColor: "#fee500",
-                  color: "#191919",
-                  fontWeight: 800,
-                  fontSize: "0.83rem",
-                  cursor: "pointer",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: "6px",
-                }}
-              >
-                <span>💬 카카오톡 공유</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  vibrateDevice(20);
-                  setIsCompanySearchModalOpen(true);
-                }}
-                style={{
-                  flexShrink: 0,
-                  whiteSpace: "nowrap",
-                  height: "38px",
-                  padding: "0 13px",
-                  borderRadius: "10px",
-                  border: "1px solid #3b82f6",
-                  backgroundColor: "rgba(59, 130, 246, 0.08)",
-                  color: "#2563eb",
-                  fontWeight: 700,
-                  fontSize: "0.83rem",
-                  cursor: "pointer",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: "6px",
-                }}
-              >
-                <span>🔍 상대방 기업 DB</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDownloadDoc("hwp")}
-                style={{
-                  flexShrink: 0,
-                  whiteSpace: "nowrap",
-                  height: "38px",
-                  padding: "0 13px",
-                  borderRadius: "10px",
-                  border: "1px solid var(--color-border)",
-                  backgroundColor: "var(--bg-color-card)",
-                  color: "var(--color-text-sub)",
-                  fontWeight: 700,
-                  fontSize: "0.82rem",
-                  cursor: "pointer",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: "5px",
-                }}
-              >
-                <span>📄 한글(HWP)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDownloadDoc("docx")}
-                style={{
-                  flexShrink: 0,
-                  whiteSpace: "nowrap",
-                  height: "38px",
-                  padding: "0 13px",
-                  borderRadius: "10px",
-                  border: "1px solid var(--color-border)",
-                  backgroundColor: "var(--bg-color-card)",
-                  color: "var(--color-text-sub)",
-                  fontWeight: 700,
-                  fontSize: "0.82rem",
-                  cursor: "pointer",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: "5px",
-                }}
-              >
-                <span>📝 워드(DOC)</span>
-              </button>
-            </div>
+                    <label style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "0.76rem" }}>
+                      <span style={{ width: "76px", color: "var(--color-text-sub)" }}>글꼴 크기</span>
+                      <input
+                        type="range"
+                        min="-3"
+                        max="3"
+                        step="0.5"
+                        value={userFontDelta}
+                        onChange={(e) => {
+                          setUserFontDelta(parseFloat(e.target.value));
+                          setIsManualSpacing(true);
+                        }}
+                        style={{ flex: 1 }}
+                      />
+                      <span style={{ width: "44px", textAlign: "right", fontWeight: 700 }}>{10 + currentSpacing.fontDelta}pt</span>
+                    </label>
 
-            {/* 인쇄 및 캡처 전용 A4 도화지 (다중 페이지 지원) */}
-            <div id="a4-print-area" style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", alignItems: "center" }}>
-              {(() => {
-                const hasPageBreak = template.layout?.some((el: any) => el.type === "page-break");
-                
-                const splitLayoutIntoPages = (elements: any[]) => {
-                  const pages: any[][] = [];
-                  let currentPage: any[] = [];
-                  for (const el of elements) {
-                    if (el.type === "page-break") {
-                      if (currentPage.length > 0) {
-                        pages.push(currentPage);
-                        currentPage = [];
-                      }
-                    } else {
-                      currentPage.push(el);
-                    }
-                  }
-                  if (currentPage.length > 0) {
-                    pages.push(currentPage);
-                  }
-                  return pages.length > 0 ? pages : [[]];
-                };
+                    <label style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "0.76rem" }}>
+                      <span style={{ width: "76px", color: "var(--color-text-sub)" }}>줄간격</span>
+                      <input
+                        type="range"
+                        min="1.1"
+                        max="2.2"
+                        step="0.05"
+                        value={userLineHeight}
+                        onChange={(e) => {
+                          setUserLineHeight(parseFloat(e.target.value));
+                          setIsManualSpacing(true);
+                        }}
+                        style={{ flex: 1 }}
+                      />
+                      <span style={{ width: "44px", textAlign: "right", fontWeight: 700 }}>{currentSpacing.lineHeight.toFixed(2)}</span>
+                    </label>
 
-                if (hasPageBreak && template.layout) {
-                  const pages = splitLayoutIntoPages(template.layout);
-                  const bindPageText = (txt?: string) =>
-                    txt ? txt.replace(/\{(\w+)\}/g, (_m, k) => (data?.[k] !== undefined ? String(data[k]) : "")) : "";
-                  const pageHasSealSlot = (pageElements: any[]) =>
-                    pageElements.some((el: any) => {
-                      if (el.type === "sign-block") return true;
-                      if (el.type === "paragraph" && SEAL_REGEX.test(bindPageText(el.value))) return true;
-                      if (el.type === "table" && Array.isArray(el.rows)) {
-                        return el.rows.some(
-                          (r: any) =>
-                            !r.repeatKey &&
-                            Array.isArray(r.cells) &&
-                            r.cells.some((c: any) => !c.key && SEAL_REGEX.test(bindPageText(c.label)))
-                        );
-                      }
-                      return false;
-                    });
-                  let targetSealPageIdx = pages.length - 1;
-                  for (let i = pages.length - 1; i >= 0; i--) {
-                    if (pageHasSealSlot(pages[i])) {
-                      targetSealPageIdx = i;
-                      break;
-                    }
-                  }
-                  return pages.map((pageLayout, pageIdx) => (
-                    <div 
-                      className="a4-paper multipage-page" 
-                      key={pageIdx} 
-                      style={{ 
-                        position: "relative", 
-                        marginBottom: pageIdx === pages.length - 1 ? "0" : "20px" 
+                    <label style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "0.76rem" }}>
+                      <span style={{ width: "76px", color: "var(--color-text-sub)" }}>표 셀 여백</span>
+                      <input
+                        type="range"
+                        min="2"
+                        max="28"
+                        step="1"
+                        value={userPadding}
+                        onChange={(e) => {
+                          setUserPadding(parseInt(e.target.value, 10));
+                          setIsManualSpacing(true);
+                        }}
+                        style={{ flex: 1 }}
+                      />
+                      <span style={{ width: "44px", textAlign: "right", fontWeight: 700 }}>{userPadding}px</span>
+                    </label>
+                  </div>
+
+                  <div style={{ borderTop: "1px solid var(--color-border)", marginTop: "10px", paddingTop: "10px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.78rem", fontWeight: 700, cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        checked={showLetterhead || Boolean(logoImage)}
+                        onChange={(e) => {
+                          setShowLetterhead(e.target.checked);
+                          if (!e.target.checked) setLogoImage(null);
+                        }}
+                      />
+                      상단 회사 로고·레터헤드 표시
+                    </label>
+                    <button
+                      type="button"
+                      onClick={triggerLogoUpload}
+                      style={{
+                        padding: "4px 10px",
+                        borderRadius: "6px",
+                        border: "1px solid var(--color-border)",
+                        backgroundColor: "var(--bg-color-main)",
+                        color: "var(--color-text-main)",
+                        fontSize: "0.75rem",
+                        fontWeight: 700,
+                        cursor: "pointer",
                       }}
                     >
-                      {pageIdx === 0 && renderApprovalTable()}
-                      {pageIdx === 0 && renderCommonHeader()}
-                      
-                      <DynamicDocumentRenderer
-                        layout={pageLayout}
-                        data={data}
-                        handleFieldInputDirect={handleFieldInputDirect}
-                        handleFieldChange={handleFieldChange}
-                        handleArrayFieldChange={handleArrayFieldChange}
-                        theme={theme}
-                        spacing={currentSpacing}
-                        allowSealStamp={pageIdx === targetSealPageIdx}
-                        allowFallbackSeal={pageIdx === pages.length - 1}
-                      />
-                      
-                      <div className="common-page-footer" style={{ position: "absolute", bottom: "8px", left: "0", right: "0", textAlign: "center", fontSize: "7.5pt", color: "#8b95a1", fontFamily: "sans-serif", letterSpacing: "0.5px", pointerEvents: "none" }}>
-                        [Designed with MaumData - Page {pageIdx + 1}/{pages.length}]
-                      </div>
-                    </div>
-                  ));
-                } else {
-                  return (
-                    <div className="a4-paper singlepage-page" style={{ position: "relative" }}>
-                      {renderApprovalTable()}
-                      {renderCommonHeader()}
-                      {renderA4Content()}
-                      
-                      <div className="common-page-footer" style={{ position: "absolute", bottom: "8px", left: "0", right: "0", textAlign: "center", fontSize: "7.5pt", color: "#8b95a1", fontFamily: "sans-serif", letterSpacing: "0.5px", pointerEvents: "none" }}>
-                        [Designed with MaumData - Page 1/1]
-                      </div>
-                    </div>
-                  );
+                      📷 로고 이미지 업로드
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* 더보기 (내보내기 / 공유 / 기업 DB 불러오기) 팝오버 */}
+              {studioPopover === "more" && (
+                <div className="studio-popover" style={{ left: "auto", right: 0, width: "240px", padding: "8px" }}>
+                  {[
+                    {
+                      label: "📄 한글(HWP) 저장",
+                      onClick: () => {
+                        setStudioPopover("none");
+                        handleDownloadDoc("hwp");
+                      },
+                    },
+                    {
+                      label: "📝 워드(DOC) 저장",
+                      onClick: () => {
+                        setStudioPopover("none");
+                        handleDownloadDoc("docx");
+                      },
+                    },
+                    {
+                      label: "💬 공유 / 양식 링크 복사",
+                      onClick: () => {
+                        setStudioPopover("none");
+                        void handleShareDoc();
+                      },
+                    },
+                    ...(capabilities.supportsBizAutofill
+                      ? [
+                          {
+                            label: "🔍 기업 DB 검색 불러오기",
+                            onClick: () => {
+                              setStudioPopover("none");
+                              vibrateDevice(20);
+                              setIsCompanySearchModalOpen(true);
+                            },
+                          },
+                        ]
+                      : []),
+                  ].map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={item.onClick}
+                      style={{
+                        width: "100%",
+                        textAlign: "left",
+                        padding: "9px 12px",
+                        borderRadius: "8px",
+                        border: "none",
+                        backgroundColor: "transparent",
+                        color: "var(--color-text-main)",
+                        fontSize: "0.82rem",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 인쇄 및 캡처 전용 A4 도화지 (화면 너비에 맞춰 비례 자동 축소) */}
+            <div ref={previewScaleContainerRef} className="a4-scale-container">
+              <div
+                className="a4-scale-inner"
+                style={
+                  a4Scale < 0.995
+                    ? {
+                        width: `${Math.ceil(794 * a4Scale)}px`,
+                        height: `${Math.ceil(a4RawHeight * a4Scale)}px`,
+                        overflow: "hidden",
+                      }
+                    : { width: "794px" }
                 }
-              })()}
+              >
+                <div
+                  ref={printAreaRef}
+                  id="a4-print-area"
+                  data-nosnippet="true"
+                  className="notranslate"
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "20px",
+                    width: "794px",
+                    alignItems: "center",
+                    transform: a4Scale < 0.995 ? `scale(${a4Scale})` : undefined,
+                    transformOrigin: "top left",
+                  }}
+                >
+                  {(() => {
+                    const hasPageBreak = resolvedLayout?.some((el: any) => el.type === "page-break");
+
+                    const splitLayoutIntoPages = (elements: any[]) => {
+                      const pages: any[][] = [];
+                      let currentPage: any[] = [];
+                      for (const el of elements) {
+                        if (el.type === "page-break") {
+                          if (currentPage.length > 0) {
+                            pages.push(currentPage);
+                            currentPage = [];
+                          }
+                        } else {
+                          currentPage.push(el);
+                        }
+                      }
+                      if (currentPage.length > 0) {
+                        pages.push(currentPage);
+                      }
+                      return pages.length > 0 ? pages : [[]];
+                    };
+
+                    if (hasPageBreak && resolvedLayout) {
+                      const pages = splitLayoutIntoPages(resolvedLayout);
+                      const bindPageText = (txt?: string) =>
+                        txt ? txt.replace(/\{(\w+)\}/g, (_m, k) => (data?.[k] !== undefined ? String(data[k]) : "")) : "";
+                      const pageHasSealSlot = (pageElements: any[]) =>
+                        pageElements.some((el: any) => {
+                          if (el.type === "sign-block") return true;
+                          if (el.type === "paragraph" && SEAL_REGEX.test(bindPageText(el.value))) return true;
+                          if (el.type === "table" && Array.isArray(el.rows)) {
+                            return el.rows.some(
+                              (r: any) =>
+                                !r.repeatKey &&
+                                Array.isArray(r.cells) &&
+                                r.cells.some((c: any) => !c.key && SEAL_REGEX.test(bindPageText(c.label)))
+                            );
+                          }
+                          return false;
+                        });
+                      let targetSealPageIdx = pages.length - 1;
+                      for (let i = pages.length - 1; i >= 0; i--) {
+                        if (pageHasSealSlot(pages[i])) {
+                          targetSealPageIdx = i;
+                          break;
+                        }
+                      }
+                      return pages.map((pageLayout, pageIdx) => (
+                        <div
+                          className="a4-paper multipage-page"
+                          key={pageIdx}
+                          style={{
+                            position: "relative",
+                            marginBottom: pageIdx === pages.length - 1 ? "0" : "20px",
+                          }}
+                        >
+                          <div>
+                            {pageIdx === 0 && renderApprovalTable()}
+                            {pageIdx === 0 && renderCommonHeader()}
+
+                            <DynamicDocumentRenderer
+                              layout={pageLayout}
+                              fields={normalizedTemplate?.fields || []}
+                              data={data}
+                              handleFieldInputDirect={handleFieldInputDirect}
+                              handleFieldChange={handleFieldChange}
+                              handleArrayFieldChange={handleArrayFieldChange}
+                              theme={theme}
+                              spacing={currentSpacing}
+                              allowSealStamp={pageIdx === targetSealPageIdx}
+                              allowFallbackSeal={pageIdx === pages.length - 1}
+                              photoImage={photoImage}
+                              supportsPhoto={capabilities.supportsPhoto && pageIdx === 0}
+                            />
+                          </div>
+
+                          <div
+                            className="common-page-footer no-print"
+                            style={{
+                              position: "absolute",
+                              bottom: "8px",
+                              left: "0",
+                              right: "0",
+                              textAlign: "center",
+                              fontSize: "7.5pt",
+                              color: "#8b95a1",
+                              fontFamily: "sans-serif",
+                              letterSpacing: "0.5px",
+                              pointerEvents: "none",
+                            }}
+                          >
+                            마음데이타 FORM · Page {pageIdx + 1}/{pages.length}
+                          </div>
+                        </div>
+                      ));
+                    } else {
+                      return (
+                        <div className="a4-paper singlepage-page" style={{ position: "relative" }}>
+                          <div>
+                            {renderApprovalTable()}
+                            {renderCommonHeader()}
+                            {renderA4Content()}
+                          </div>
+
+                          <div
+                            className="common-page-footer no-print"
+                            style={{
+                              position: "absolute",
+                              bottom: "8px",
+                              left: "0",
+                              right: "0",
+                              textAlign: "center",
+                              fontSize: "7.5pt",
+                              color: "#8b95a1",
+                              fontFamily: "sans-serif",
+                              letterSpacing: "0.5px",
+                              pointerEvents: "none",
+                            }}
+                          >
+                            마음데이타 FORM · Page 1/1
+                          </div>
+                        </div>
+                      );
+                    }
+                  })()}
+                </div>
+              </div>
             </div>
 
             {/* 우측 미리보기 하단 광고 지면 */}

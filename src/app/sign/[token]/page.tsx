@@ -5,6 +5,10 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { vibrateDevice, showAppToast, printDocument } from "@/lib/appBridge";
 import {
+  resolveTemplateLayout,
+  replaceBracketPlaceholders,
+} from "@/lib/formLayoutEngine";
+import {
   saveContractToLocal,
   getLoggedInUser,
   setLoggedInUser,
@@ -510,11 +514,18 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
 
   const formData = contract.formData || {};
   const isLegacyTemplate = LEGACY_TEMPLATE_IDS.has(contract.templateId);
-  const layoutElements: any[] = Array.isArray(templateMeta?.layout) ? templateMeta.layout : [];
+  const layoutElements: any[] = useMemo(() => {
+    if (!templateMeta) return [];
+    return resolveTemplateLayout(templateMeta);
+  }, [templateMeta]);
+
+  const preferDynamicLayout =
+    layoutElements.length > 0 && (!isLegacyTemplate || Array.isArray(formData.items));
 
   const bindTemplateText = (rawText?: string) => {
     if (!rawText) return "";
-    return String(rawText).replace(/\{(\w+)\}/g, (_match, key) => {
+    const normalized = replaceBracketPlaceholders(String(rawText), templateMeta?.fields);
+    return normalized.replace(/\{(\w+)\}/g, (_match, key) => {
       const val = formData[key];
       if (val === undefined || val === null || val === "") return "________";
       return String(val);
@@ -706,7 +717,7 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
 
           {/* 계약 본문 조항 전문 렌더링 (표준 양식 렌더러 / 동적 조항 레이아웃 / 한글 항목 표) */}
           <div style={{ marginBottom: "32px" }}>
-            {isLegacyTemplate ? (
+            {isLegacyTemplate && !preferDynamicLayout ? (
               <div
                 style={{
                   pointerEvents: "none",
@@ -796,12 +807,15 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
                               return items.map((item: any, itemIdx: number) => (
                                 <tr key={`${rIdx}-${itemIdx}`}>
                                   {row.cells?.map((cell: any, cIdx: number) => {
+                                    const rawLabel = String(cell.label || "");
                                     const val = cell.key
                                       ? item?.[cell.key] ?? ""
-                                      : String(cell.label || "").replace(
-                                          /\{(\w+)\}/g,
-                                          (_m, k) => item?.[k] ?? ""
-                                        );
+                                      : rawLabel.replace(/\{(\w+)\}/g, (_m, k) => {
+                                          if (k === "_idx" || k === "idx") return String(itemIdx + 1);
+                                          if (item && item[k] !== undefined) return String(item[k]);
+                                          if (formData && formData[k] !== undefined) return String(formData[k]);
+                                          return "";
+                                        });
                                     return (
                                       <td
                                         key={cIdx}
@@ -1015,7 +1029,7 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
             }}
           >
             <div style={{ fontWeight: 800, color: "#1e293b", marginBottom: "4px" }}>
-              🛡️ 마음데이타 위변조 방지 전자계약 감사 증명 (Cloudflare R2 불변 보관)
+              🛡️ 마음데이타 위변조 방지 전자계약 감사 증명 (원본 불변 보관)
             </div>
             <div>• 계약서 고유 식별코드: {contract.id}</div>
             <div>• 체결 규정: 대한민국 전자서명법 제3조 및 전자문서 및 전자거래 기본법 제4조 준수</div>

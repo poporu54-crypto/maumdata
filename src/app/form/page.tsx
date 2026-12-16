@@ -2,6 +2,7 @@ import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getAllTemplateSummariesServer, TemplateSummary } from "@/lib/formSummaries";
+import { FORM_CATEGORIES_META } from "@/lib/formLayoutEngine";
 import FormCatalogClient from "./FormCatalogClient";
 import JsonLd from "@/components/JsonLd";
 import { buildFormCatalogJsonLd } from "@/lib/structuredData";
@@ -12,31 +13,22 @@ export const revalidate = 3600;
 export const metadata: Metadata = buildPageMetadata({
   title: "스마트 무료 서식 센터 (즉시 작성·A4 PDF 인쇄)",
   description:
-    "근로계약서, 사직서, 견적서, 차용증, 지출결의서 등 300여 종의 실무 비즈니스·법률·행정 무료 서식을 회원가입 없이 웹에서 작성하고 A4 PDF·한글·워드로 즉시 저장하세요.",
+    "근로계약서, 견적서, 해촉증명서, 전월세 계약서, 차용증, 반성문, 정관 등 480여 종의 실무 비즈니스·법률·부동산·행정 무료 서식을 회원가입 없이 웹에서 작성하고 A4 PDF·한글·워드로 즉시 저장하세요.",
   path: "/form",
   ogTitle: "스마트 무료 서식 센터 | 마음데이타 FORM",
   ogDescription:
-    "회원가입 없이 웹에서 바로 입력하고 A4 PDF·인쇄·비대면 전자서명까지 지원하는 무료 문서 서식 센터",
+    "회원가입 없이 웹에서 바로 입력하고 A4 PDF·인쇄·비대면 전자서명까지 지원하는 480여 종 무료 문서 서식 센터",
 });
 
 const INITIAL_CLIENT_SUMMARIES_COUNT = 36;
-
-const DIRECTORY_GROUPS: { key: string; label: string }[] = [
-  { key: "노무", label: "📋 인사 · 노무 표준 서식" },
-  { key: "행정", label: "📂 기획 · 총무 · 행정 서식" },
-  { key: "재무", label: "💰 세무 · 회계 · 경리 서식" },
-  { key: "계약", label: "🤝 계약 · 영업 · 구매 서식" },
-  { key: "법률", label: "⚖️ 법률 · 민사 · 채권 서식" },
-  { key: "정부", label: "🏛️ 정부 · 공공 민원 서식" },
-];
 
 export default async function DocsPage() {
   const summaries = await getAllTemplateSummariesServer();
 
   const grouped = new Map<string, TemplateSummary[]>();
   const categoryCounts: Record<string, number> = {};
-  for (const group of DIRECTORY_GROUPS) {
-    grouped.set(group.key, []);
+  for (const cat of FORM_CATEGORIES_META) {
+    grouped.set(cat.key, []);
   }
   for (const item of summaries) {
     categoryCounts[item.category] = (categoryCounts[item.category] || 0) + 1;
@@ -60,8 +52,14 @@ export default async function DocsPage() {
       <section
         id="all-forms-directory"
         aria-label="카테고리별 전체 무료 서식 디렉토리"
-        className="container no-print form-dir-section"
+        className="no-print"
+        style={{
+          paddingBottom: "64px",
+          contentVisibility: "auto",
+          containIntrinsicSize: "0 600px",
+        }}
       >
+        <div className="container">
         <div className="form-dir-card">
           <div style={{ marginBottom: "24px" }}>
             <h2
@@ -80,16 +78,19 @@ export default async function DocsPage() {
           </div>
 
           <div className="form-dir-groups">
-            {DIRECTORY_GROUPS.map((group) => {
-              const items = grouped.get(group.key) || [];
+            {FORM_CATEGORIES_META.map((cat, idx) => {
+              const items = grouped.get(cat.key) || [];
               if (items.length === 0) return null;
               return (
-                <div key={group.key} className="form-dir-group">
-                  <h3 className="form-dir-group-title">
-                    {group.label}{" "}
-                    <span className="form-dir-group-cnt">({items.length})</span>
-                  </h3>
-                  <div className="form-dir-links">
+                <details key={cat.key} open={idx < 3} className="form-dir-group">
+                  <summary
+                    className="form-dir-group-title"
+                    style={{ cursor: "pointer", listStylePosition: "inside" }}
+                  >
+                    {cat.title}{" "}
+                    <span className="form-dir-group-cnt">({items.length}종)</span>
+                  </summary>
+                  <div className="form-dir-links" style={{ marginTop: "10px" }}>
                     {items.map((tpl) => (
                       <Link
                         key={tpl.id}
@@ -101,10 +102,11 @@ export default async function DocsPage() {
                       </Link>
                     ))}
                   </div>
-                </div>
+                </details>
               );
             })}
           </div>
+        </div>
         </div>
       </section>
     </>

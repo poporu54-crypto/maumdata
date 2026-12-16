@@ -5,17 +5,88 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 interface NavSection {
   id: string;
   label: string;
-  icon: string;
 }
 
 const ALL_SECTIONS: NavSection[] = [
-  { id: "section-overview", label: "기본개요", icon: "📋" },
-  { id: "section-employment", label: "고용건강도", icon: "👥" },
-  { id: "section-finance", label: "재무실적", icon: "💰" },
-  { id: "section-bids", label: "정부입찰", icon: "🏛️" },
-  { id: "section-ip", label: "특허·IP", icon: "💡" },
-  { id: "dart-disclosures-section", label: "DART공시", icon: "📑" },
+  { id: "section-overview", label: "기본개요" },
+  { id: "section-employment", label: "고용건강도" },
+  { id: "section-finance", label: "재무실적" },
+  { id: "section-bids", label: "정부입찰" },
+  { id: "section-ip", label: "특허·IP" },
+  { id: "dart-disclosures-section", label: "DART공시" },
 ];
+
+function SectionNavIcon({ id }: { id: string }) {
+  const common = {
+    width: 14,
+    height: 14,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 2,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true as const,
+    style: { flexShrink: 0 },
+  };
+
+  switch (id) {
+    case "section-overview":
+      return (
+        <svg {...common}>
+          <rect x="8" y="2" width="8" height="4" rx="1" />
+          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+          <path d="M9 12h6" />
+          <path d="M9 16h6" />
+        </svg>
+      );
+    case "section-employment":
+      return (
+        <svg {...common}>
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+      );
+    case "section-finance":
+      return (
+        <svg {...common}>
+          <path d="M3 3v18h18" />
+          <path d="m7 14 4-4 4 3 5-6" />
+        </svg>
+      );
+    case "section-bids":
+      return (
+        <svg {...common}>
+          <path d="M3 21h18" />
+          <path d="M4 10h16" />
+          <path d="M6 10v8" />
+          <path d="M10 10v8" />
+          <path d="M14 10v8" />
+          <path d="M18 10v8" />
+          <path d="M12 3 3 8v2h18V8l-9-5Z" />
+        </svg>
+      );
+    case "section-ip":
+      return (
+        <svg {...common}>
+          <path d="M9 18h6" />
+          <path d="M10 22h4" />
+          <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
+        </svg>
+      );
+    default:
+      return (
+        <svg {...common}>
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <path d="M14 2v6h6" />
+          <path d="M8 13h8" />
+          <path d="M8 17h5" />
+        </svg>
+      );
+  }
+}
 
 export default function BizStickyNav() {
   const navRef = useRef<HTMLElement | null>(null);
@@ -178,7 +249,7 @@ export default function BizStickyNav() {
               aria-current={isActive ? "location" : undefined}
               type="button"
             >
-              <span>{s.icon}</span>
+              <SectionNavIcon id={s.id} />
               <span>{s.label}</span>
             </button>
           );

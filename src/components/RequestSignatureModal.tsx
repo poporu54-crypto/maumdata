@@ -654,7 +654,7 @@ ${createdResult.signUrl}${pinLine}`;
                   lineHeight: 1.45,
                 }}
               >
-                ☁️ <strong>Cloudflare R2 영구 보관 완료</strong><br />
+                ☁️ <strong>보안 클라우드 영구 보관 완료</strong><br />
                 상대방이 서명을 마치면 파일을 다시 돌려받을 필요 없이 <strong>내 계약 보관함(/contracts)</strong>에서 최종 체결본을 언제든 열람·인쇄할 수 있습니다.
               </div>
 

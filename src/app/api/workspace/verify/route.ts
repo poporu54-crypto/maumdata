@@ -33,6 +33,7 @@ const ALLOWED_PROOF_MIME_EXT: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/jpg": "jpg",
   "image/webp": "webp",
+  "image/avif": "avif",
   "application/pdf": "pdf",
 };
 
@@ -58,6 +59,12 @@ function matchesProofMagicBytes(buf: Buffer, mime: string): boolean {
       buf.length >= 12 &&
       buf.subarray(0, 4).toString("ascii") === "RIFF" &&
       buf.subarray(8, 12).toString("ascii") === "WEBP"
+    );
+  }
+  if (mime === "image/avif") {
+    return (
+      buf.length >= 12 &&
+      buf.subarray(4, 8).toString("ascii") === "ftyp"
     );
   }
   if (mime === "application/pdf") {
@@ -170,16 +177,19 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!submittedCeoName) {
+    if (cleanStartDt.length > 0 && cleanStartDt.length !== 8) {
       return NextResponse.json(
-        { error: "대표자 성명을 입력해 주세요." },
+        { error: "개업일자를 입력하실 경우 8자리 숫자(예: 20200101)로 정확히 입력해 주세요." },
         { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
-    if (cleanStartDt.length !== 8) {
+    if ((submittedCeoName && !cleanStartDt) || (!submittedCeoName && cleanStartDt)) {
       return NextResponse.json(
-        { error: "개업일자 8자리(예: 20200101)를 정확히 입력해 주세요." },
+        {
+          error:
+            "국세청 3중 진위검증을 사용하려면 대표자 성명과 개업일자(8자리)를 함께 입력해 주세요. 둘 다 비워두고 증빙 서류만 첨부하셔도 신청 가능합니다.",
+        },
         { status: 400, headers: NO_STORE_HEADERS }
       );
     }
@@ -211,7 +221,7 @@ export async function POST(request: NextRequest) {
       const ext = ALLOWED_PROOF_MIME_EXT[normalizedMime];
       if (!ext) {
         return NextResponse.json(
-          { error: "증빙 서류는 PNG, JPEG, WEBP 이미지 또는 PDF 파일만 업로드 가능합니다." },
+          { error: "증빙 서류는 PNG, JPEG, WEBP, AVIF 이미지 또는 PDF 파일만 업로드 가능합니다." },
           { status: 400, headers: NO_STORE_HEADERS }
         );
       }
@@ -311,12 +321,15 @@ export async function POST(request: NextRequest) {
     // 사내 공식 이메일 도메인 매칭 검사
     const emailMatched = checkEmailDomainMatch(user.email, biz?.homepage);
 
-    // 국세청 3중 실명·사업자 진위 확인 (사업자번호 + 개업일자 + 대표자 성명)
-    const ntsRes = await validateNtsBusinessAuthenticity({
-      bNo: cleanBNo,
-      startDt: cleanStartDt,
-      pNm: submittedCeoName,
-    });
+    // 국세청 3중 실명·사업자 진위 확인 (대표자 성명 + 개업일자 8자리가 모두 입력된 경우 실행)
+    const shouldRunNts = Boolean(submittedCeoName && cleanStartDt.length === 8);
+    const ntsRes = shouldRunNts
+      ? await validateNtsBusinessAuthenticity({
+          bNo: cleanBNo,
+          startDt: cleanStartDt,
+          pNm: submittedCeoName,
+        })
+      : null;
 
     if (ntsRes?.status) {
       const ntsInactive = isInactiveOrBankruptBusiness(
@@ -336,6 +349,17 @@ export async function POST(request: NextRequest) {
       ? ntsRes.code || (ntsRes.valid ? "01" : "02")
       : null;
 
+    // 국세청 3중 검증을 입력하지 않은 상태에서 증빙 서류도 사내 도메인 일치도 없는 경우 서류 첨부 안내
+    if (!ntsRes && !validatedProof && !emailMatched) {
+      return NextResponse.json(
+        {
+          error:
+            "대표자 성명·개업일자를 입력하시거나 사업자등록증·재직증명서 증빙 서류를 첨부해 주세요.",
+        },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+
     // 국세청 3중 검증이 명확히 불일치("02")이고 증빙서류도, 사내 이메일 도메인 일치도 모두 없는 경우 스팸/도용 방지를 위해 보완 안내 반환
     if (ntsRes && !ntsRes.valid && !validatedProof && !emailMatched) {
       return NextResponse.json(
@@ -349,18 +373,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 증빙서류 R2 업로드
+    // 증빙서류 R2 업로드 (사업자번호 기준 버전 네이밍: 1378651839.webp / _v1 / _v2)
     let proofR2Key: string | null = null;
     let proofFilename: string | null = null;
     if (validatedProof) {
-      proofFilename = validatedProof.filename;
-      proofR2Key = await uploadVerificationProofToR2(
+      const uploaded = await uploadVerificationProofToR2(
         cleanBNo,
-        `${user.id}_${Date.now()}`,
         validatedProof.buffer,
         validatedProof.mime,
         validatedProof.ext
       );
+      proofR2Key = uploaded?.key ?? null;
+      proofFilename = uploaded?.filename ?? `${cleanBNo}.${validatedProof.ext}`;
     }
 
     const created = await createVerificationRequest({

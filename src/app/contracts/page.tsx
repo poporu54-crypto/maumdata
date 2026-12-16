@@ -127,7 +127,7 @@ export default function ContractsDashboardPage() {
             authError === "naver_not_configured"
           ) {
             alert(
-              "소셜 로그인 키가 아직 설정되지 않았습니다.\n아래 '이메일 1초 간편 시작'으로 바로 이용하실 수 있습니다."
+              "선택하신 소셜 로그인은 현재 준비 중입니다.\n다른 소셜 로그인 수단으로 이용해 주세요."
             );
             setIsAuthModalOpen(true);
           } else {
@@ -253,17 +253,53 @@ export default function ContractsDashboardPage() {
   });
 
   return (
-    <div style={{ backgroundColor: "var(--bg-color-main)", minHeight: "100vh", padding: "32px 0 100px 0" }}>
+    <div style={{ backgroundColor: "var(--bg-color-main)", minHeight: "100vh", padding: "32px 0 80px 0" }}>
       <div className="container">
         {/* 상단 헤더 */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "24px", flexWrap: "wrap", gap: "12px" }}>
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-              <h1 style={{ margin: 0, fontSize: "1.6rem", fontWeight: 800, color: "var(--color-text-main)" }}>
-                📁 내 계약서 영구 보관함
+              <h1
+                style={{
+                  margin: 0,
+                  fontSize: "2rem",
+                  fontWeight: 850,
+                  letterSpacing: "-0.03em",
+                  color: "var(--color-text-main)",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "10px",
+                  wordBreak: "keep-all",
+                }}
+              >
+                <svg
+                  width="28"
+                  height="28"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="var(--color-primary)"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  style={{ flexShrink: 0 }}
+                >
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
+                내 계약서 영구 보관함
               </h1>
-              <span style={{ fontSize: "0.78rem", fontWeight: 700, backgroundColor: "#2563eb", color: "#fff", padding: "3px 10px", borderRadius: "6px" }}>
-                Cloudflare R2 영구 보관소
+              <span
+                style={{
+                  fontSize: "0.78rem",
+                  fontWeight: 700,
+                  backgroundColor: "var(--color-primary)",
+                  color: "#fff",
+                  padding: "4px 10px",
+                  borderRadius: "999px",
+                }}
+              >
+                보안 클라우드 보관소
               </span>
             </div>
             <p style={{ margin: "6px 0 0 0", fontSize: "0.85rem", color: "var(--color-text-sub)" }}>
@@ -421,7 +457,7 @@ export default function ContractsDashboardPage() {
                   padding: "11px 20px",
                   borderRadius: "12px",
                   border: "none",
-                  backgroundColor: "#2563eb",
+                  backgroundColor: "var(--color-primary)",
                   color: "#ffffff",
                   fontWeight: 800,
                   fontSize: "0.9rem",
@@ -459,8 +495,8 @@ export default function ContractsDashboardPage() {
                   style={{
                     padding: "8px 14px",
                     borderRadius: "10px",
-                    border: active ? "none" : "1px solid var(--color-border)",
-                    backgroundColor: active ? "#2563eb" : "var(--color-card)",
+                    border: active ? "1px solid var(--color-primary)" : "1px solid var(--color-border)",
+                    backgroundColor: active ? "var(--color-primary)" : "var(--color-card)",
                     color: active ? "#ffffff" : "var(--color-text-sub)",
                     fontWeight: 700,
                     fontSize: "0.84rem",
@@ -580,7 +616,7 @@ export default function ContractsDashboardPage() {
                             border: "1px solid var(--color-info-border)",
                           }}
                         >
-                          ☁️ R2 영구보관
+                          ☁️ 영구보관
                         </span>
                         {!isCompleted && item.accessPin && (
                           <span
@@ -612,7 +648,7 @@ export default function ContractsDashboardPage() {
                   <div
                     style={{
                       display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
                       gap: "10px",
                       backgroundColor: "var(--bg-color-main)",
                       padding: "12px 16px",
@@ -668,7 +704,8 @@ export default function ContractsDashboardPage() {
                           type="button"
                           onClick={(e) => handleCopyInviteLink(item, e)}
                           style={{
-                            padding: "7px 12px",
+                            height: "34px",
+                            padding: "0 12px",
                             borderRadius: "8px",
                             border: "1px solid var(--color-info-border)",
                             backgroundColor: "var(--color-info-bg)",
@@ -676,6 +713,10 @@ export default function ContractsDashboardPage() {
                             fontWeight: 700,
                             fontSize: "0.8rem",
                             cursor: "pointer",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: "4px",
                           }}
                         >
                           📋 주소+임시비번 복사
@@ -687,15 +728,17 @@ export default function ContractsDashboardPage() {
                         prefetch={false}
                         rel="nofollow"
                         style={{
-                          padding: "7px 14px",
+                          height: "34px",
+                          padding: "0 14px",
                           borderRadius: "8px",
-                          backgroundColor: isCompleted ? "#059669" : "#2563eb",
+                          backgroundColor: isCompleted ? "#047857" : "var(--color-primary)",
                           color: "#ffffff",
                           fontWeight: 700,
                           fontSize: "0.82rem",
                           textDecoration: "none",
                           display: "inline-flex",
                           alignItems: "center",
+                          justifyContent: "center",
                           gap: "4px",
                         }}
                       >
@@ -707,7 +750,8 @@ export default function ContractsDashboardPage() {
                         type="button"
                         onClick={() => handleDeleteContract(item.id, item.title)}
                         style={{
-                          padding: "7px 10px",
+                          height: "34px",
+                          padding: "0 10px",
                           borderRadius: "8px",
                           border: "1px solid var(--color-border)",
                           backgroundColor: "transparent",
@@ -715,6 +759,10 @@ export default function ContractsDashboardPage() {
                           fontWeight: 700,
                           fontSize: "0.78rem",
                           cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: "4px",
                         }}
                         title="내 보관함에서 영구 삭제"
                       >

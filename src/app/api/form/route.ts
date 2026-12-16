@@ -9,7 +9,7 @@ const CACHE_HEADERS = {
 
 const MAX_PARAM_LEN = 80;
 const MAX_LIMIT = 100;
-const MAX_OFFSET = 1000;
+const MAX_OFFSET = 1500;
 
 // 서식 카탈로그 경량 검색·필터·페이지네이션 API (10분 서버 메모리 캐시 + CDN 캐시)
 export async function GET(request: NextRequest) {
@@ -26,6 +26,7 @@ export async function GET(request: NextRequest) {
     const q = (searchParams.get("q") || "").trim().slice(0, MAX_PARAM_LEN);
     const rawTag = (searchParams.get("tag") || "").trim().slice(0, MAX_PARAM_LEN);
     const rawCategory = (searchParams.get("category") || "").trim().slice(0, MAX_PARAM_LEN);
+    const sortParam = searchParams.get("sort") === "alpha" ? "alpha" : "popular";
     const tag = rawTag || null;
     const category = rawCategory || null;
     const rawOffset = searchParams.get("offset");
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
     const hasPagination = rawOffset !== null || rawPage !== null;
 
     // 파라미터 미지정 시 전체 테이블 JSON 풀덤프 원천 차단
-    if (!q && !tag && !category && !hasPagination) {
+    if (!q && !tag && !category && !hasPagination && sortParam === "popular") {
       return NextResponse.json(
         {
           success: true,
@@ -78,14 +79,19 @@ export async function GET(request: NextRequest) {
       return true;
     });
 
-    const data = filtered.slice(offset, offset + limit);
-    const hasMore = offset + data.length < filtered.length;
+    const sorted =
+      sortParam === "alpha"
+        ? [...filtered].sort((a, b) => a.title.localeCompare(b.title, "ko"))
+        : filtered;
+
+    const data = sorted.slice(offset, offset + limit);
+    const hasMore = offset + data.length < sorted.length;
 
     return NextResponse.json(
       {
         success: true,
         data,
-        total: filtered.length,
+        total: sorted.length,
         offset,
         limit,
         hasMore,

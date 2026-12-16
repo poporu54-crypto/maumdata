@@ -246,20 +246,21 @@ export default function MarketAreaHubPage() {
   );
 
   return (
-    <div className="animate-fade-in" style={{ padding: "40px 0 80px 0" }}>
+    <div className="animate-fade-in" style={{ padding: "36px 0 80px 0" }}>
       <JsonLd data={marketHubJsonLd} />
-      <div className="container" style={{ maxWidth: "1360px" }}>
-        {/* 타이틀 및 소개글 */}
-        <div style={{ textAlign: "center", marginBottom: "40px" }}>
+      <div className="container">
+        {/* 타이틀 및 소개글 (Executive Hero) */}
+        <div style={{ marginBottom: "28px" }}>
           <span
             style={{
               backgroundColor: "var(--color-primary-light)",
               color: "var(--color-primary)",
-              fontSize: "0.85rem",
+              fontSize: "0.8rem",
               fontWeight: 800,
-              padding: "6px 14px",
-              borderRadius: "20px",
-              display: "inline-block",
+              padding: "5px 13px",
+              borderRadius: "999px",
+              display: "inline-flex",
+              alignItems: "center",
               marginBottom: "12px",
             }}
           >
@@ -267,22 +268,24 @@ export default function MarketAreaHubPage() {
           </span>
           <h1
             style={{
-              fontSize: "2.4rem",
+              fontSize: "2.1rem",
               fontWeight: 850,
               color: "var(--color-text-main)",
               letterSpacing: "-0.03em",
-              marginBottom: "16px",
+              margin: "0 0 10px 0",
+              wordBreak: "keep-all",
             }}
           >
             전국 상권 분석 메인 허브
           </h1>
           <p
             style={{
-              fontSize: "1.05rem",
+              fontSize: "1rem",
               color: "var(--color-text-sub)",
-              maxWidth: "640px",
-              margin: "0 auto",
+              maxWidth: "740px",
+              margin: 0,
               lineHeight: 1.6,
+              wordBreak: "keep-all",
             }}
           >
             소상공인시장진흥공단의 빅데이터와 국세청 실시간 계속/휴폐업 가동률 지표를 결합하여, 전국 시도별 주요 행정동의 상권 과밀도와 업종 구성을 진단합니다.

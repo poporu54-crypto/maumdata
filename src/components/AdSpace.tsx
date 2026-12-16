@@ -16,7 +16,7 @@ interface AdSpaceProps {
   adType?: "display" | "infeed";
   format?: "auto" | "fluid" | "rectangle" | "horizontal";
   responsive?: string;
-  /** true(기본값)면 unfilled 시에도 예약 공간을 유지해 CLS를 방지합니다. */
+  /** false(기본값)면 unfilled/차단 시 슬롯을 접어 빈 공간을 제거합니다. */
   reserveSpace?: boolean;
   /** 슬롯 포맷별 기본 예약 높이(px) 오버라이드 */
   minHeight?: number;
@@ -40,7 +40,7 @@ export default function AdSpace({
   adType = "display",
   format = "auto",
   responsive = "true",
-  reserveSpace = true,
+  reserveSpace = false,
   minHeight,
   style = {},
 }: AdSpaceProps) {
@@ -99,7 +99,7 @@ export default function AdSpace({
       } else if (currentStatus === "filled" || hasIframe) {
         setStatus("filled");
       }
-    }, 8000);
+    }, 3500);
 
     return () => {
       window.clearTimeout(fallbackTimer);
@@ -189,7 +189,10 @@ export default function AdSpace({
             maxWidth: "100%",
             minWidth: 0,
             minHeight: shouldCollapse ? 0 : reservedPx,
+            maxHeight: shouldCollapse ? "0px" : "none",
+            overflow: shouldCollapse ? "hidden" : "visible",
             backgroundColor: "transparent",
+            colorScheme: "light",
             boxSizing: "border-box",
           }}
           data-ad-format="fluid"
@@ -207,7 +210,10 @@ export default function AdSpace({
             maxWidth: "100%",
             minWidth: 0,
             minHeight: shouldCollapse ? 0 : reservedPx,
+            maxHeight: shouldCollapse ? "0px" : "none",
+            overflow: shouldCollapse ? "hidden" : "visible",
             backgroundColor: "transparent",
+            colorScheme: "light",
             boxSizing: "border-box",
           }}
           data-ad-client={targetClient}

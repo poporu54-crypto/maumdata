@@ -354,7 +354,7 @@ export default function InteractiveMap({
   }, [leafletLoaded, centerLat, centerLng, zoom]);
 
   return (
-    <div style={{ position: "relative", width: "100%", height: "100%" }}>
+    <div style={{ position: "relative", width: "100%", height: "100%", minHeight: "340px" }}>
       {!leafletLoaded && (
         <div style={{
           position: "absolute",
@@ -409,6 +409,7 @@ export default function InteractiveMap({
         style={{
           width: "100%",
           height: "100%",
+          minHeight: "340px",
           borderRadius: "14px",
           overflow: "hidden",
           border: "1px solid var(--color-border)",

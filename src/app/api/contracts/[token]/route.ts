@@ -273,7 +273,9 @@ export async function GET(
           id: rawTemplate.id,
           title: rawTemplate.title,
           category: rawTemplate.category,
+          docType: (rawTemplate as any).docType || null,
           fields: Array.isArray(rawTemplate.fields) ? rawTemplate.fields : [],
+          initialValues: rawTemplate.initialValues || {},
           layout: (rawTemplate as any).layout || null,
         }
       : null;

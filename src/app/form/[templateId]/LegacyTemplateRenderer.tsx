@@ -622,6 +622,9 @@ export default function LegacyTemplateRenderer({
                   </div>
                   <div style={{ width: "48%", lineHeight: 1.7 }}>
                     <strong>(근로자)</strong> 주소: {data.employeeAddr}<br />
+                    {data.employeeRegNo ? (
+                      <>주민등록번호: {data.employeeRegNo}<br /></>
+                    ) : null}
                     연락처: {data.employeePhone}<br />
                     성명: {renderUnderline(data.employeeName, "90px", "employeeName")} {renderSeal("(서명 또는 인)", partyBSigSrc)}
                   </div>

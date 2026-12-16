@@ -72,7 +72,7 @@ export default async function MainPage() {
   return (
     <div className="animate-fade-in" style={{ padding: "16px 0 80px 0" }}>
       <JsonLd data={homeJsonLd} />
-      <div className="container" style={{ maxWidth: "1360px" }}>
+      <div className="container">
 
         {/* Section 1 — Executive 2-Column Split Hero */}
         <section className="exec-hero-section" aria-label="마음데이타 기업 검증 및 B2B 검색">
@@ -226,11 +226,22 @@ export default async function MainPage() {
           </div>
           <div className="exec-spotlight-actions">
             <Link href="/workspace" prefetch={false} className="exec-spotlight-btn-primary">
-              <span>🏢</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" />
+                <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
+                <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" />
+                <path d="M10 6h4" />
+                <path d="M10 10h4" />
+                <path d="M10 14h4" />
+                <path d="M10 18h4" />
+              </svg>
               <span>우리 기업 공식 인증 시작</span>
             </Link>
             <Link href="/login" prefetch={false} className="exec-spotlight-btn-secondary">
-              <span>🔐</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
               <span>기업 관리자 로그인</span>
             </Link>
           </div>
@@ -252,7 +263,7 @@ export default async function MainPage() {
                   letterSpacing: "0.05em",
                   margin: 0,
                 }}>
-                  🔥 실시간 많이 찾는 기업
+                  실시간 많이 찾는 기업
                 </h2>
                 <span style={{ fontSize: "0.75rem", color: "var(--color-primary)", fontWeight: 600 }}>실시간 자동 집계</span>
               </div>
@@ -289,7 +300,12 @@ export default async function MainPage() {
                       whiteSpace: "nowrap",
                     }}
                   >
-                    <span style={{ fontSize: "1.1rem" }}>🏢</span>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--color-text-desc)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+                      <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" />
+                      <path d="M10 6h4" />
+                      <path d="M10 10h4" />
+                      <path d="M10 14h4" />
+                    </svg>
                     <span>{link.name}</span>
                     <span style={{ fontSize: "0.75rem", color: "var(--color-text-desc)", fontWeight: 500 }}>
                       ({link.no.slice(0, 3)}-{link.no.slice(3, 5)})
@@ -325,7 +341,7 @@ export default async function MainPage() {
           >
             <div>
               <h2 style={{ fontSize: "1.1rem", fontWeight: 850, color: "var(--color-text-main)", margin: "0 0 4px 0" }}>
-                🏆 알짜 기업 랭킹 &amp; 업무지구 디렉토리
+                알짜 기업 랭킹 &amp; 업무지구 디렉토리
               </h2>
               <p style={{ fontSize: "0.82rem", color: "var(--color-text-desc)", margin: 0 }}>
                 국민연금 추정 평균연봉·신규채용 상위 기업과 강남·판교·여의도 등 핵심 권역별 기업을 바로 탐색하세요.
@@ -414,7 +430,7 @@ export default async function MainPage() {
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fill, minmax(195px, 1fr))",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))",
                   gap: "10px",
                 }}
               >
@@ -577,7 +593,7 @@ export default async function MainPage() {
             marginBottom: "8px",
             paddingLeft: "4px"
           }}>
-            💼 프리미엄 B2B 빅데이터 분석 서비스
+            프리미엄 B2B 빅데이터 분석 서비스
           </h2>
           <p style={{
             fontSize: "0.9rem",
@@ -602,7 +618,26 @@ export default async function MainPage() {
               flexDirection: "column",
               gap: "16px"
             }}>
-              <div style={{ fontSize: "2rem" }}>📍</div>
+              <div
+                aria-hidden="true"
+                style={{
+                  width: "42px",
+                  height: "42px",
+                  borderRadius: "12px",
+                  backgroundColor: "var(--bg-color-main)",
+                  border: "1px solid var(--color-border)",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                  color: "var(--color-primary)",
+                }}
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10Z" />
+                  <circle cx="12" cy="11" r="2.2" />
+                </svg>
+              </div>
               <div>
                 <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
                   실시간 지역 상권 분석
@@ -639,7 +674,31 @@ export default async function MainPage() {
               justifyContent: "space-between"
             }}>
               <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                <div style={{ fontSize: "2rem" }}>🏛️</div>
+                <div
+                  aria-hidden="true"
+                  style={{
+                    width: "42px",
+                    height: "42px",
+                    borderRadius: "12px",
+                    backgroundColor: "var(--bg-color-main)",
+                    border: "1px solid var(--color-border)",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                    color: "var(--color-primary)",
+                  }}
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 21h18" />
+                    <path d="M4 10h16" />
+                    <path d="M6 10v8" />
+                    <path d="M10 10v8" />
+                    <path d="M14 10v8" />
+                    <path d="M18 10v8" />
+                    <path d="M12 3 3 8v2h18V8l-9-5Z" />
+                  </svg>
+                </div>
                 <div>
                   <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
                     공공 조달 및 입찰 매칭
@@ -665,7 +724,27 @@ export default async function MainPage() {
               justifyContent: "space-between"
             }}>
               <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                <div style={{ fontSize: "2rem" }}>💡</div>
+                <div
+                  aria-hidden="true"
+                  style={{
+                    width: "42px",
+                    height: "42px",
+                    borderRadius: "12px",
+                    backgroundColor: "var(--bg-color-main)",
+                    border: "1px solid var(--color-border)",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                    color: "var(--color-primary)",
+                  }}
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M9 18h6" />
+                    <path d="M10 22h4" />
+                    <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
+                  </svg>
+                </div>
                 <div>
                   <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
                     지식재산권(IP) 포트폴리오
@@ -691,7 +770,28 @@ export default async function MainPage() {
               justifyContent: "space-between"
             }}>
               <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                <div style={{ fontSize: "2rem" }}>👥</div>
+                <div
+                  aria-hidden="true"
+                  style={{
+                    width: "42px",
+                    height: "42px",
+                    borderRadius: "12px",
+                    backgroundColor: "var(--bg-color-main)",
+                    border: "1px solid var(--color-border)",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                    color: "var(--color-primary)",
+                  }}
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                  </svg>
+                </div>
                 <div>
                   <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
                     실시간 고용 트렌드 분석

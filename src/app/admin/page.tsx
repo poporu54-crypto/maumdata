@@ -295,38 +295,84 @@ export default function AdminPage() {
 
   if (checkingSession) {
     return (
-      <div style={{ minHeight: "70vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div style={{ color: "var(--color-text-desc)", fontSize: "0.95rem", fontWeight: 600 }}>
-          관리자 세션을 확인하고 있습니다...
-        </div>
+      <div
+        style={{
+          minHeight: "100vh",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: "#070b13",
+          color: "#94a3b8",
+          fontSize: "0.95rem",
+          fontWeight: 600,
+        }}
+      >
+        관리자 세션을 확인하고 있습니다...
       </div>
     );
   }
 
-  // 1. 로그인 전 화면
+  // 1. 로그인 전 화면 (독립 전체화면 관리자 로그인)
   if (!isAuthenticated) {
     return (
-      <div style={{ minHeight: "80vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px" }}>
+      <div
+        style={{
+          minHeight: "100vh",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: "#070b13",
+          padding: "24px",
+        }}
+      >
         <div
-          className="card"
           style={{
-            maxWidth: "400px",
+            maxWidth: "410px",
             width: "100%",
             padding: "40px 32px",
             textAlign: "center",
-            boxShadow: "var(--shadow-md)",
-            border: "1px solid var(--color-border)",
+            borderRadius: "24px",
+            backgroundColor: "rgba(15, 23, 42, 0.92)",
+            border: "1px solid rgba(148, 163, 184, 0.16)",
+            boxShadow: "0 24px 60px rgba(0, 0, 0, 0.55)",
+            color: "#f8fafc",
           }}
         >
-          <div style={{ fontSize: "3rem", marginBottom: "16px" }}>🔐</div>
-          <h2 style={{ fontSize: "1.4rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
-            마음데이타 관리자 센터
-          </h2>
-          <p style={{ fontSize: "0.88rem", color: "var(--color-text-desc)", marginBottom: "24px" }}>
-            관리자 인증 비밀번호를 입력해주세요.
+          <div
+            style={{
+              width: "56px",
+              height: "56px",
+              borderRadius: "16px",
+              backgroundColor: "rgba(59, 130, 246, 0.14)",
+              border: "1px solid rgba(96, 165, 250, 0.3)",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontSize: "1.7rem",
+              marginBottom: "16px",
+            }}
+          >
+            🛡️
+          </div>
+          <div
+            style={{
+              fontSize: "0.72rem",
+              fontWeight: 800,
+              letterSpacing: "0.1em",
+              color: "#60a5fa",
+              marginBottom: "6px",
+            }}
+          >
+            MAUMDATA ADMIN CONSOLE
+          </div>
+          <h1 style={{ fontSize: "1.45rem", fontWeight: 800, color: "#ffffff", margin: "0 0 8px 0" }}>
+            관리자 콘솔 로그인
+          </h1>
+          <p style={{ fontSize: "0.86rem", color: "#94a3b8", marginBottom: "24px", lineHeight: 1.5 }}>
+            관리자 전용 독립 운영 포털입니다. 보안 비밀번호를 입력해 주세요.
           </p>
 
-          <form onSubmit={handleLogin} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+          <form onSubmit={handleLogin} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
             <input
               type="password"
               placeholder="관리자 인증키 입력"
@@ -338,17 +384,17 @@ export default function AdminPage() {
               style={{
                 padding: "14px",
                 borderRadius: "12px",
-                border: "1px solid var(--color-border)",
-                backgroundColor: "var(--bg-color-main)",
-                color: "var(--color-text-main)",
-                fontSize: "1rem",
+                border: "1px solid rgba(148, 163, 184, 0.24)",
+                backgroundColor: "rgba(15, 23, 42, 0.9)",
+                color: "#ffffff",
+                fontSize: "0.98rem",
                 outline: "none",
                 textAlign: "center",
               }}
             />
 
             {error && (
-              <div style={{ color: "var(--color-danger)", fontSize: "0.85rem", fontWeight: 600 }}>
+              <div style={{ color: "#f87171", fontSize: "0.85rem", fontWeight: 600 }}>
                 ⚠️ {error}
               </div>
             )}
@@ -360,18 +406,25 @@ export default function AdminPage() {
               style={{
                 padding: "14px",
                 borderRadius: "12px",
-                fontWeight: 700,
-                fontSize: "1rem",
+                border: "none",
+                backgroundColor: "var(--color-primary)",
+                color: "#ffffff",
+                fontWeight: 800,
+                fontSize: "0.96rem",
                 cursor: loading ? "wait" : "pointer",
               }}
             >
-              {loading ? "인증 중..." : "로그인"}
+              {loading ? "인증 중..." : "관리자 콘솔 입장"}
             </button>
           </form>
 
-          <div style={{ marginTop: "24px" }}>
-            <Link href="/" prefetch={false} style={{ color: "var(--color-text-desc)", fontSize: "0.85rem", textDecoration: "underline" }}>
-              ← 홈으로 돌아가기
+          <div style={{ marginTop: "22px" }}>
+            <Link
+              href="/"
+              prefetch={false}
+              style={{ color: "#94a3b8", fontSize: "0.84rem", textDecoration: "underline" }}
+            >
+              ← 공개 서비스 홈으로 이동
             </Link>
           </div>
         </div>
@@ -379,164 +432,230 @@ export default function AdminPage() {
     );
   }
 
-  // 2. 관리자 통합 대시보드 화면
+  const activeSectionTitle =
+    adminMode === "verifications"
+      ? "기업 공식 인증 심사"
+      : adminMode === "company"
+        ? "기업 수정 제안 · 누락 상호 관리"
+        : "고객 피드백 · 버그 제보 관리";
+
+  const activeSectionDesc =
+    adminMode === "verifications"
+      ? "국세청 3중 검증, 사내 도메인 일치, Cloudflare R2 증빙서류를 확인해 공식 기업 관리자 권한을 승인합니다."
+      : adminMode === "company"
+        ? "이용자의 기업정보 수정 요청과 상호 누락 DB를 검수하고 반영합니다."
+        : "서비스 이용 중 접수된 버그 제보·기업정보 수정 요청·제휴 문의를 처리합니다.";
+
+  // 2. 독립 SaaS 관리자 콘솔 (공개 사이트 헤더/풋터 분리)
   return (
-    <div className="animate-fade-in" style={{ padding: "32px 0 80px 0" }}>
-      <div className="container" style={{ maxWidth: "1440px" }}>
-        {/* 상단 헤더 바 */}
+    <div className="admin-console-layout animate-fade-in">
+      <aside className="admin-console-sidebar">
+        <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+          <div style={{ padding: "4px 6px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+              <span style={{ fontSize: "1.3rem" }}>🛡️</span>
+              <strong style={{ fontSize: "1.05rem", fontWeight: 800, color: "#ffffff" }}>
+                마음데이타
+              </strong>
+              <span
+                style={{
+                  fontSize: "0.66rem",
+                  fontWeight: 800,
+                  padding: "2px 7px",
+                  borderRadius: "6px",
+                  backgroundColor: "rgba(59, 130, 246, 0.22)",
+                  color: "#93c5fd",
+                }}
+              >
+                ADMIN
+              </span>
+            </div>
+            <div style={{ fontSize: "0.76rem", color: "#94a3b8" }}>
+              독립 운영·심사 관리 콘솔
+            </div>
+          </div>
+
+          <nav style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+            {[
+              {
+                id: "verifications" as const,
+                icon: "🛡️",
+                label: "기업 공식 인증 심사",
+                badge: pendingVerificationsCount,
+              },
+              {
+                id: "feedback" as const,
+                icon: "💬",
+                label: "고객 피드백 관리",
+                badge: pendingCount,
+              },
+              {
+                id: "company" as const,
+                icon: "🏢",
+                label: "기업 수정 · 누락 DB",
+                badge: editRequests.length,
+              },
+            ].map((item) => {
+              const active = adminMode === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setAdminMode(item.id)}
+                  style={{
+                    width: "100%",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "8px",
+                    padding: "11px 12px",
+                    borderRadius: "11px",
+                    border: active
+                      ? "1px solid rgba(59, 130, 246, 0.45)"
+                      : "1px solid transparent",
+                    backgroundColor: active
+                      ? "rgba(59, 130, 246, 0.18)"
+                      : "transparent",
+                    color: active ? "#ffffff" : "#cbd5e1",
+                    fontWeight: active ? 800 : 600,
+                    fontSize: "0.87rem",
+                    cursor: "pointer",
+                    textAlign: "left",
+                  }}
+                >
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                    <span>{item.icon}</span>
+                    <span>{item.label}</span>
+                  </span>
+                  {item.badge > 0 && (
+                    <span
+                      style={{
+                        minWidth: "22px",
+                        padding: "2px 7px",
+                        borderRadius: "999px",
+                        fontSize: "0.72rem",
+                        fontWeight: 800,
+                        textAlign: "center",
+                        backgroundColor: active ? "#3b82f6" : "#f59e0b",
+                        color: "#ffffff",
+                      }}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div
+            style={{
+              padding: "12px",
+              borderRadius: "12px",
+              backgroundColor: "rgba(255, 255, 255, 0.04)",
+              border: "1px solid rgba(148, 163, 184, 0.14)",
+              fontSize: "0.76rem",
+              color: "#94a3b8",
+              display: "flex",
+              flexDirection: "column",
+              gap: "6px",
+            }}
+          >
+            <div style={{ fontWeight: 700, color: "#cbd5e1" }}>시스템 지표 요약</div>
+            <div style={{ display: "flex", justifyContent: "space-between" }}>
+              <span>등록 기업 수</span>
+              <strong style={{ color: "#f8fafc" }}>
+                {companyStats.totalBusinesses.toLocaleString()}
+              </strong>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between" }}>
+              <span>누적 조회수</span>
+              <strong style={{ color: "#f8fafc" }}>
+                {companyStats.totalViews.toLocaleString()}
+              </strong>
+            </div>
+          </div>
+        </div>
+
         <div
           style={{
             display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "16px",
-            marginBottom: "24px",
-            borderBottom: "1px solid var(--color-border)",
-            paddingBottom: "20px",
+            flexDirection: "column",
+            gap: "8px",
+            borderTop: "1px solid rgba(148, 163, 184, 0.14)",
+            paddingTop: "14px",
           }}
         >
+          <a
+            href="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              padding: "9px 12px",
+              borderRadius: "10px",
+              backgroundColor: "rgba(255, 255, 255, 0.06)",
+              border: "1px solid rgba(148, 163, 184, 0.18)",
+              color: "#e2e8f0",
+              fontSize: "0.82rem",
+              fontWeight: 700,
+              textAlign: "center",
+              textDecoration: "none",
+            }}
+          >
+            🌐 공개 서비스 새 창 열기 ↗
+          </a>
+          <button
+            type="button"
+            onClick={handleLogout}
+            style={{
+              padding: "9px 12px",
+              borderRadius: "10px",
+              backgroundColor: "rgba(239, 68, 68, 0.14)",
+              border: "1px solid rgba(248, 113, 113, 0.25)",
+              color: "#fca5a5",
+              fontSize: "0.82rem",
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            🚪 관리자 로그아웃
+          </button>
+        </div>
+      </aside>
+
+      <div className="admin-console-main">
+        <header className="admin-console-topbar">
           <div>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "6px" }}>
-              <span style={{ fontSize: "1.5rem" }}>🛡️</span>
-              <h1 style={{ fontSize: "1.8rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
-                마음데이타 관리자 대시보드
-              </h1>
-            </div>
-            <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--color-text-desc)" }}>
-              고객 피드백·버그 제보와 기업 정보 수정 제안·누락 상호 데이터를 한곳에서 통합 관리합니다.
+            <h1 style={{ fontSize: "1.32rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
+              {activeSectionTitle}
+            </h1>
+            <p style={{ margin: "3px 0 0 0", fontSize: "0.83rem", color: "var(--color-text-desc)" }}>
+              {activeSectionDesc}
             </p>
           </div>
 
-          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
             <button
+              type="button"
               onClick={loadAllAdminData}
               disabled={loading}
               style={{
-                backgroundColor: "var(--bg-color-card)",
+                backgroundColor: "var(--bg-color-main)",
                 color: "var(--color-text-main)",
                 border: "1px solid var(--color-border)",
-                padding: "10px 16px",
-                borderRadius: "10px",
-                fontWeight: 600,
-                fontSize: "0.88rem",
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                gap: "6px",
-              }}
-            >
-              🔄 새로고침
-            </button>
-            <Link
-              href="/"
-              prefetch={false}
-              style={{
-                backgroundColor: "var(--bg-color-card)",
-                color: "var(--color-text-main)",
-                border: "1px solid var(--color-border)",
-                padding: "10px 16px",
-                borderRadius: "10px",
-                fontWeight: 600,
-                fontSize: "0.88rem",
-                textDecoration: "none",
-                display: "flex",
-                alignItems: "center",
-                gap: "6px",
-              }}
-            >
-              🏠 사이트 홈
-            </Link>
-            <button
-              onClick={handleLogout}
-              style={{
-                backgroundColor: "rgba(239, 68, 68, 0.1)",
-                color: "var(--color-danger)",
-                border: "1px solid rgba(239, 68, 68, 0.2)",
-                padding: "10px 16px",
+                padding: "9px 14px",
                 borderRadius: "10px",
                 fontWeight: 700,
-                fontSize: "0.88rem",
-                cursor: "pointer",
+                fontSize: "0.84rem",
+                cursor: loading ? "wait" : "pointer",
               }}
             >
-              로그아웃
+              🔄 {loading ? "동기화 중..." : "새로고침"}
             </button>
           </div>
-        </div>
+        </header>
 
-        {/* 최상위 관리 모드 탭 */}
-        <div
-          style={{
-            display: "flex",
-            gap: "10px",
-            marginBottom: "28px",
-            flexWrap: "wrap",
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => setAdminMode("feedback")}
-            style={{
-              padding: "12px 20px",
-              borderRadius: "12px",
-              border:
-                adminMode === "feedback"
-                  ? "1px solid var(--color-primary)"
-                  : "1px solid var(--color-border)",
-              backgroundColor:
-                adminMode === "feedback" ? "var(--color-primary)" : "var(--bg-color-card)",
-              color: adminMode === "feedback" ? "#ffffff" : "var(--color-text-main)",
-              fontWeight: 800,
-              fontSize: "0.95rem",
-              cursor: "pointer",
-            }}
-          >
-            💬 고객 피드백 관리 ({pendingCount}건 대기)
-          </button>
-          <button
-            type="button"
-            onClick={() => setAdminMode("company")}
-            style={{
-              padding: "12px 20px",
-              borderRadius: "12px",
-              border:
-                adminMode === "company"
-                  ? "1px solid var(--color-primary)"
-                  : "1px solid var(--color-border)",
-              backgroundColor:
-                adminMode === "company" ? "var(--color-primary)" : "var(--bg-color-card)",
-              color: adminMode === "company" ? "#ffffff" : "var(--color-text-main)",
-              fontWeight: 800,
-              fontSize: "0.95rem",
-              cursor: "pointer",
-            }}
-          >
-            🏢 기업 수정 제안 · 누락 상호 관리 ({editRequests.length}건 대기)
-          </button>
-          <button
-            type="button"
-            onClick={() => setAdminMode("verifications")}
-            style={{
-              padding: "12px 20px",
-              borderRadius: "12px",
-              border:
-                adminMode === "verifications"
-                  ? "1px solid var(--color-primary)"
-                  : "1px solid var(--color-border)",
-              backgroundColor:
-                adminMode === "verifications"
-                  ? "var(--color-primary)"
-                  : "var(--bg-color-card)",
-              color: adminMode === "verifications" ? "#ffffff" : "var(--color-text-main)",
-              fontWeight: 800,
-              fontSize: "0.95rem",
-              cursor: "pointer",
-            }}
-          >
-            🏢 기업 공식 인증 심사 ({pendingVerificationsCount}건 대기)
-          </button>
-        </div>
+        <div className="admin-console-content">
 
         {adminMode === "company" ? (
           <AdminDashboard
@@ -699,11 +818,19 @@ export default function AdminPage() {
                             backgroundColor:
                               v.ntsValidateCode === "01"
                                 ? "rgba(16, 185, 129, 0.14)"
-                                : "rgba(239, 68, 68, 0.12)",
+                                : v.ntsValidateCode === "02"
+                                  ? "rgba(239, 68, 68, 0.12)"
+                                  : "var(--bg-color-main)",
                             color:
                               v.ntsValidateCode === "01"
                                 ? "var(--color-success)"
-                                : "var(--color-danger)",
+                                : v.ntsValidateCode === "02"
+                                  ? "var(--color-danger)"
+                                  : "var(--color-text-sub)",
+                            border:
+                              v.ntsValidateCode === "01" || v.ntsValidateCode === "02"
+                                ? "none"
+                                : "1px solid var(--color-border)",
                           }}
                         >
                           국세청 3중 검증:{" "}
@@ -711,7 +838,7 @@ export default function AdminPage() {
                             ? "01 일치"
                             : v.ntsValidateCode === "02"
                               ? "불일치(02)"
-                              : "미확인"}
+                              : "미입력 (서류심사)"}
                         </span>
 
                         <span
@@ -733,22 +860,42 @@ export default function AdminPage() {
                             : "일반/개인 이메일"}
                         </span>
 
-                        <span
-                          style={{
-                            padding: "4px 9px",
-                            borderRadius: "6px",
-                            fontWeight: 600,
-                            backgroundColor: "var(--bg-color-main)",
-                            border: "1px solid var(--color-border)",
-                            color: "var(--color-text-sub)",
-                          }}
-                        >
-                          {v.proofR2Key
-                            ? `☁️ R2 증빙 보관됨 (${v.proofFilename || v.proofR2Key})`
-                            : v.proofFilename
-                              ? `📎 파일 첨부 (${v.proofFilename})`
+                        {v.proofR2Key ? (
+                          <a
+                            href={`/api/admin/verifications/${v.id}/proof`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{
+                              padding: "4px 10px",
+                              borderRadius: "6px",
+                              fontWeight: 700,
+                              backgroundColor: "rgba(59, 130, 246, 0.14)",
+                              border: "1px solid rgba(59, 130, 246, 0.35)",
+                              color: "var(--color-primary)",
+                              textDecoration: "none",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "4px",
+                            }}
+                          >
+                            ☁️ R2 증빙 열람 ({v.proofFilename || "파일"}) ↗
+                          </a>
+                        ) : (
+                          <span
+                            style={{
+                              padding: "4px 9px",
+                              borderRadius: "6px",
+                              fontWeight: 600,
+                              backgroundColor: "var(--bg-color-main)",
+                              border: "1px solid var(--color-border)",
+                              color: "var(--color-text-sub)",
+                            }}
+                          >
+                            {v.proofFilename
+                              ? `📎 파일명 기록 (${v.proofFilename})`
                               : "증빙서류 미첨부"}
-                        </span>
+                          </span>
+                        )}
                       </div>
 
                       <div
@@ -773,8 +920,8 @@ export default function AdminPage() {
                           <strong>계정 이메일:</strong> {v.userEmail}
                         </div>
                         <div>
-                          <strong>제출 대표자/개업일:</strong> {v.submittedCeoName} /{" "}
-                          {v.submittedStartDt}
+                          <strong>제출 대표자/개업일:</strong> {v.submittedCeoName || "미입력"} /{" "}
+                          {v.submittedStartDt || "미입력"}
                         </div>
                       </div>
 
@@ -1139,6 +1286,7 @@ export default function AdminPage() {
             </div>
           </>
         )}
+        </div>
       </div>
     </div>
   );

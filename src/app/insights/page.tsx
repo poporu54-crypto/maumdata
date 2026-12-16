@@ -51,7 +51,7 @@ export default async function InsightsPage() {
   return (
     <div className="animate-fade-in" style={{ padding: "40px 0 80px 0" }}>
       <JsonLd data={datasetJsonLd} />
-      <div className="container" style={{ maxWidth: "1360px" }}>
+      <div className="container">
         {/* 타이틀 및 헤더 */}
         <div style={{ marginBottom: "28px" }}>
           <div
@@ -62,8 +62,8 @@ export default async function InsightsPage() {
               fontSize: "0.8rem",
               color: "var(--color-primary)",
               backgroundColor: "var(--color-primary-light)",
-              padding: "5px 12px",
-              borderRadius: "20px",
+              padding: "5px 13px",
+              borderRadius: "999px",
               fontWeight: 800,
               marginBottom: "12px",
             }}
@@ -134,7 +134,7 @@ export default async function InsightsPage() {
             <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
               재무제표 검증 기업
             </div>
-            <div style={{ fontSize: "1.45rem", fontWeight: 850, color: "var(--color-success)", marginTop: "4px" }}>
+            <div style={{ fontSize: "1.45rem", fontWeight: 850, color: "var(--color-success-text)", marginTop: "4px" }}>
               {summary.financialCompanyCount.toLocaleString("ko-KR")}개사
             </div>
           </div>

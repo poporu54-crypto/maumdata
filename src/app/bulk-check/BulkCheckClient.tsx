@@ -474,13 +474,34 @@ export default function BulkCheckClient() {
             marginBottom: "12px",
           }}
         >
-          <div>
-            <strong style={{ fontSize: "1.02rem", fontWeight: 800, color: "var(--color-text-main)" }}>
-              📋 거래처 사업자등록번호 일괄 입력 (최대 100건 동시 조회)
-            </strong>
-            <p style={{ fontSize: "0.82rem", color: "var(--color-text-desc)", margin: "4px 0 0 0" }}>
-              엑셀 표에서 상호명과 번호 열을 통째로 복사해 붙여넣어도 사업자번호만 자동으로 추출합니다.
-            </p>
+          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <div
+              style={{
+                width: "40px",
+                height: "40px",
+                borderRadius: "12px",
+                backgroundColor: "var(--color-primary-light)",
+                color: "var(--color-primary)",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                <path d="m9 14 2 2 4-4" />
+              </svg>
+            </div>
+            <div>
+              <strong style={{ fontSize: "1.02rem", fontWeight: 800, color: "var(--color-text-main)", wordBreak: "keep-all" }}>
+                거래처 사업자등록번호 일괄 입력 (최대 100건 동시 조회)
+              </strong>
+              <p style={{ fontSize: "0.82rem", color: "var(--color-text-desc)", margin: "4px 0 0 0", wordBreak: "keep-all" }}>
+                엑셀 표에서 상호명과 번호 열을 통째로 복사해 붙여넣어도 사업자번호만 자동으로 추출합니다.
+              </p>
+            </div>
           </div>
 
           <button
@@ -488,6 +509,9 @@ export default function BulkCheckClient() {
             onClick={handleLoadSample}
             disabled={loading}
             style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
               padding: "7px 13px",
               borderRadius: "10px",
               border: "1px solid var(--color-border)",
@@ -498,7 +522,10 @@ export default function BulkCheckClient() {
               cursor: loading ? "not-allowed" : "pointer",
             }}
           >
-            ⚡ 예시 번호 6건으로 1초 체험하기
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+            </svg>
+            예시 번호 6건으로 1초 체험하기
           </button>
         </div>
 
@@ -548,14 +575,32 @@ export default function BulkCheckClient() {
             style={{ display: "none" }}
           />
           <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0, flex: "1 1 240px" }}>
-            <span style={{ fontSize: "1.25rem", flexShrink: 0 }}>📂</span>
+            <div
+              style={{
+                width: "40px",
+                height: "40px",
+                borderRadius: "12px",
+                backgroundColor: "var(--color-primary-light)",
+                color: "var(--color-primary)",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+                <path d="M12 10v6" />
+                <path d="m9.5 12.5 2.5-2.5 2.5 2.5" />
+              </svg>
+            </div>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: "0.84rem", fontWeight: 700, color: "var(--color-text-main)" }}>
+              <div style={{ fontSize: "0.84rem", fontWeight: 700, color: "var(--color-text-main)", wordBreak: "keep-all" }}>
                 {isDragOver
                   ? "여기에 파일을 놓으면 사업자번호를 자동으로 추출합니다"
                   : "CSV · TXT · TSV 파일을 끌어다 놓거나 불러오세요"}
               </div>
-              <div style={{ fontSize: "0.75rem", color: "var(--color-text-desc)", marginTop: "2px" }}>
+              <div style={{ fontSize: "0.75rem", color: "var(--color-text-desc)", marginTop: "2px", wordBreak: "keep-all" }}>
                 한글 엑셀(EUC-KR / UTF-8) CSV 자동 인식 · 최대 2MB · 중복 제외 상위 100건 추출
               </div>
             </div>
@@ -566,6 +611,9 @@ export default function BulkCheckClient() {
             disabled={loading}
             onClick={() => fileInputRef.current?.click()}
             style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
               padding: "8px 14px",
               borderRadius: "10px",
               border: "1px solid var(--color-border)",
@@ -577,7 +625,13 @@ export default function BulkCheckClient() {
               whiteSpace: "nowrap",
             }}
           >
-            📄 CSV / TXT 파일 불러오기
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="12" x2="12" y1="18" y2="12" />
+              <line x1="9" x2="15" y1="15" y2="15" />
+            </svg>
+            CSV / TXT 파일 불러오기
           </button>
         </div>
 
@@ -600,8 +654,12 @@ export default function BulkCheckClient() {
               flexWrap: "wrap",
             }}
           >
-            <span>
-              📄 <strong>{uploadNotice.fileName}</strong>에서 중복 제외{" "}
+            <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+                <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
+                <polyline points="14 2 14 8 20 8" />
+              </svg>
+              <strong>{uploadNotice.fileName}</strong>에서 중복 제외{" "}
               <strong style={{ color: "var(--color-primary)" }}>{uploadNotice.extractedCount}건</strong>의
               사업자번호를 추출했습니다.
               {uploadNotice.truncated && (
@@ -702,6 +760,10 @@ export default function BulkCheckClient() {
             style={
               loading || detectedBNos.length === 0
                 ? {
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "7px",
                     padding: "12px 26px",
                     borderRadius: "12px",
                     fontSize: "0.96rem",
@@ -713,17 +775,26 @@ export default function BulkCheckClient() {
                     cursor: "not-allowed",
                   }
                 : {
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "7px",
                     padding: "12px 26px",
                     borderRadius: "12px",
+                    border: "1px solid transparent",
                     fontSize: "0.96rem",
                     fontWeight: 800,
                     cursor: "pointer",
                   }
             }
           >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
             {loading
               ? "국세청 실시간 검증 중..."
-              : `🔍 ${detectedBNos.length > 0 ? `${detectedBNos.length}건 ` : ""}실시간 휴·폐업 일괄 검증`}
+              : `${detectedBNos.length > 0 ? `${detectedBNos.length}건 ` : ""}실시간 휴·폐업 일괄 검증`}
           </button>
         </div>
 
@@ -737,9 +808,17 @@ export default function BulkCheckClient() {
               color: "var(--color-danger-text)",
               fontSize: "0.86rem",
               fontWeight: 700,
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
             }}
           >
-            ⚠️ {errorMsg}
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+              <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+              <path d="M12 9v4" />
+              <path d="M12 17h.01" />
+            </svg>
+            <span>{errorMsg}</span>
           </div>
         )}
       </div>
@@ -1144,7 +1223,7 @@ export default function BulkCheckClient() {
 
           {/* 상세 결과 표 */}
           <div
-            className="card"
+            className="card card-flush"
             style={{
               border: "1px solid var(--color-border)",
               overflowX: "auto",

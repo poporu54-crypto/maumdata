@@ -122,8 +122,8 @@ export default function B2BColorStatus({
       width: "100%",
       padding: "24px",
       borderRadius: "16px",
-      background: "linear-gradient(135deg, rgba(23, 25, 35, 0.75) 0%, rgba(13, 15, 23, 0.9) 100%)",
-      border: "1px solid rgba(255, 255, 255, 0.08)",
+      background: "linear-gradient(135deg, #0f172a 0%, #1e293b 100%)",
+      border: "1px solid rgba(148, 163, 184, 0.2)",
       boxShadow: "0 10px 30px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.05)",
       backdropFilter: "blur(20px)",
       boxSizing: "border-box",
@@ -263,13 +263,35 @@ export default function B2BColorStatus({
                     ? "#f59e0b"
                     : "#ef4444"
             }}>
-              {isLoading
-                ? "불러오는 중... (국세청 실시간 검증 중)"
-                : riskLevel === "GREEN"
-                  ? "안전 (🟢 정상 거래처)"
-                  : riskLevel === "YELLOW"
-                    ? "주의 (🟡 모니터링 필요)"
-                    : "위험 (🔴 거래 제한)"}
+              {isLoading ? (
+                "불러오는 중... (국세청 실시간 검증 중)"
+              ) : (
+                <span style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: "8px",
+                      height: "8px",
+                      borderRadius: "50%",
+                      backgroundColor:
+                        riskLevel === "GREEN"
+                          ? "#10b981"
+                          : riskLevel === "YELLOW"
+                            ? "#f59e0b"
+                            : "#ef4444",
+                      display: "inline-block",
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span>
+                    {riskLevel === "GREEN"
+                      ? "안전 (정상 거래처)"
+                      : riskLevel === "YELLOW"
+                        ? "주의 (모니터링 필요)"
+                        : "위험 (거래 제한)"}
+                  </span>
+                </span>
+              )}
             </span>
           </div>
           <div style={{ fontSize: "0.85rem", color: "#cbd5e0", fontWeight: 500 }}>
@@ -332,9 +354,18 @@ export default function B2BColorStatus({
         flexDirection: "column",
         gap: "4px"
       }}>
-        <div>• <strong>🟢 정상</strong>: 계속사업 상태로 부도/폐업 우려가 낮아 정상 여신 한도 내 거래가 권장됩니다.</div>
-        <div>• <strong>🟡 주의</strong>: 휴업 중이거나 세법상 특이 관리 과세 유형이 확인되어 추가 재무 실사가 요망됩니다.</div>
-        <div>• <strong>🔴 위험</strong>: 폐업했거나 비정상 사업자 번호로 확인되어 대금 회수 불능 리스크가 극도로 높습니다.</div>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <span aria-hidden="true" style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#10b981", display: "inline-block", flexShrink: 0 }} />
+          <span><strong>정상</strong>: 계속사업 상태로 부도/폐업 우려가 낮아 정상 여신 한도 내 거래가 권장됩니다.</span>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <span aria-hidden="true" style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#f59e0b", display: "inline-block", flexShrink: 0 }} />
+          <span><strong>주의</strong>: 휴업 중이거나 세법상 특이 관리 과세 유형이 확인되어 추가 재무 실사가 요망됩니다.</span>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <span aria-hidden="true" style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#ef4444", display: "inline-block", flexShrink: 0 }} />
+          <span><strong>위험</strong>: 폐업했거나 비정상 사업자 번호로 확인되어 대금 회수 불능 리스크가 극도로 높습니다.</span>
+        </div>
       </div>
     </div>
   );

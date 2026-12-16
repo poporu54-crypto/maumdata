@@ -68,6 +68,10 @@ import {
 } from "@/lib/bizStatusHelpers";
 import { buildBusinessDetailJsonLd, type FaqItem } from "@/lib/structuredData";
 import {
+  resolveBusinessBrandSynergy,
+  resolveCompactStayChartChip,
+} from "@/lib/sisterSynergy";
+import {
   resolveRegionHubSlug,
   getRegionHubBySlug,
   resolveIndustryHubSlug,
@@ -317,7 +321,7 @@ async function PeerCompetitorsSection({
       >
         <div>
           <h2 style={{ fontSize: "1.08rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
-            ⚖️ 동일 지역·업종 주요 기업과 1:1 비교
+            동일 지역·업종 주요 기업과 1:1 비교
           </h2>
           <p style={{ fontSize: "0.82rem", color: "var(--color-text-desc)", margin: "4px 0 0 0" }}>
             규모가 유사한 동종 계속사업자와의 연봉·임직원·결산 매출 맞대결 리포트
@@ -574,7 +578,7 @@ export async function generateMetadata({ params }: { params: any }): Promise<Met
           : `${name}의 국세청 실시간 납세자 상태(${status}), 기업 개요, 재무·고용 분석 정보를 제공합니다.`;
 
   return {
-    title: `${name} | 사업자등록번호 ${formattedBNo} 실시간 상태 및 기업정보`,
+    title: `${name} · 사업자등록번호 ${formattedBNo} 실시간 상태 및 기업정보`,
     description: cleanDescription,
     alternates: {
       canonical: canonicalPath,
@@ -963,7 +967,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
     <div className="animate-fade-in" style={{ padding: "24px 0 80px 0" }}>
       <JsonLd data={jsonLd} />
 
-      <div className="container" style={{ maxWidth: "1360px" }}>
+      <div className="container">
         {/* 인쇄·PDF 전용 A4 기업 실사 리포트 헤더 (화면에서는 숨김) */}
         {!isInvalid && !isNew && business && (
           <div className="biz-print-report-header">
@@ -1033,7 +1037,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
             <div id="section-overview" className="card" style={{ padding: "32px", display: "flex", flexDirection: "column", gap: "16px", scrollMarginTop: "120px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px" }}>
 
-                <div>
+                <div style={{ minWidth: 0, maxWidth: "100%" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "8px" }}>
                     <span style={{ fontSize: "0.95rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
                       사업자등록번호 {formattedBNo}
@@ -1106,7 +1110,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                       </span>
                     )}
                   </div>
-                  <h1 style={{ fontSize: "2.2rem", fontWeight: 800, color: "var(--color-text-main)", letterSpacing: "-0.02em" }}>
+                  <h1 style={{ fontSize: "2.2rem", fontWeight: 800, color: "var(--color-text-main)", letterSpacing: "-0.02em", overflowWrap: "anywhere", wordBreak: "keep-all" }}>
                     {isNew ? "불러오는 중..." : business?.b_nm}
                     {!isNew && (() => {
                       const brandPrefix = business?.brand_name?.split(",")[0].trim() || "";
@@ -1115,7 +1119,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                                             brandPrefix !== "상호 미등록 사업자" && 
                                             brandPrefix !== "상호 정보 없음";
                       return hasValidBrand ? (
-                        <span style={{ fontSize: "1.3rem", fontWeight: 600, color: "var(--color-text-desc)", marginLeft: "12px", display: "inline-block", verticalAlign: "middle" }}>
+                        <span style={{ fontSize: "1.3rem", fontWeight: 600, color: "var(--color-text-desc)", marginLeft: "12px", display: "inline-block", verticalAlign: "middle", maxWidth: "100%", overflowWrap: "anywhere", wordBreak: "keep-all" }}>
                           ({brandPrefix})
                         </span>
                       ) : null;
@@ -1279,11 +1283,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
             )}
 
             {/* 기본 정보 그리드 */}
-            <div style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))",
-              gap: "24px"
-            }}>
+            <div className="biz-overview-grid">
               
               <div className="card" style={{ padding: "28px" }}>
                 <h2 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "20px" }}>
@@ -1577,7 +1577,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
               {!isNew && business?.mailOrderNo ? (
                 <div className="card" style={{ padding: "28px" }}>
                   <h2 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "20px" }}>
-                    🛍️ 통신판매업 신고 상세 정보
+                    통신판매업 신고 상세 정보
                   </h2>
                   <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
@@ -1641,7 +1641,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
               ) : (
                 <div className="card" style={{ padding: "28px" }}>
                   <h2 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "20px" }}>
-                    🛡️ 기업 신용 평가 및 시장 지표
+                    기업 신용 평가 및 시장 지표
                   </h2>
                   <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
@@ -1699,7 +1699,6 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                    <span style={{ fontSize: "1.2rem" }}>🏛️</span>
                     <h2 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
                       거버넌스 · 신용 · 공시 요약
                     </h2>
@@ -1851,11 +1850,46 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
 
             {/* 소재지 주소 */}
             <div className="card" style={{ padding: "28px" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px" }}>
-                <span style={{ fontSize: "1.2rem" }}>📍</span>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: "8px",
+                  marginBottom: "12px",
+                }}
+              >
                 <h2 style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
                   사업장 소재지 주소
                 </h2>
+                {!isNew && isValidAddr(business?.b_adr) && (() => {
+                  const stayChip = resolveCompactStayChartChip(business!.b_adr);
+                  return (
+                    <a
+                      href={stayChip.url}
+                      target="_blank"
+                      rel="noopener"
+                      title={stayChip.title}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "5px",
+                        padding: "5px 11px",
+                        borderRadius: "999px",
+                        border: "1px solid var(--color-border)",
+                        backgroundColor: "var(--bg-color-main)",
+                        color: "var(--color-text-sub)",
+                        fontSize: "0.76rem",
+                        fontWeight: 700,
+                        textDecoration: "none",
+                      }}
+                    >
+                      <span>🏨 {stayChip.shortLabel}</span>
+                      <span aria-hidden="true">↗</span>
+                    </a>
+                  );
+                })()}
               </div>
               <p style={{
                 fontSize: "1.1rem",
@@ -1920,6 +1954,121 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                   </Suspense>
                 )}
 
+                {/* B2C 소비재·유통·뷰티·가전·식품 브랜드 실시간 가격 변동·최저가 추이 연동 (쿠스피 · 마음픽) */}
+                {(() => {
+                  const brandSynergy = business
+                    ? resolveBusinessBrandSynergy({
+                        companyName: business.b_nm,
+                        brandName: business.brand_name,
+                        sector: business.b_sector,
+                        isActive: isActiveBiz,
+                      })
+                    : null;
+                  if (!brandSynergy) return null;
+
+                  return (
+                    <section
+                      aria-label={`${brandSynergy.brandQuery} 취급 제품 가격 변동 및 최저가 추이`}
+                      className="card"
+                      style={{
+                        padding: "24px 26px",
+                        border: "1px solid var(--color-border)",
+                        backgroundColor: "var(--bg-color-card)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "12px",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
+                        <h2 style={{ fontSize: "1.08rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
+                          📉 {brandSynergy.brandQuery} 취급 제품 실시간 가격 변동 · 최저가 추이
+                        </h2>
+                        <span
+                          style={{
+                            fontSize: "0.72rem",
+                            fontWeight: 800,
+                            color: "var(--color-primary)",
+                            backgroundColor: "var(--color-primary-light)",
+                            padding: "3px 9px",
+                            borderRadius: "999px",
+                          }}
+                        >
+                          소비재 · 리테일 시세 연동
+                        </span>
+                      </div>
+                      <p style={{ fontSize: "0.86rem", color: "var(--color-text-desc)", lineHeight: 1.55, margin: 0, wordBreak: "keep-all" }}>
+                        {validBizName || brandSynergy.brandQuery} 관련 시중 유통 제품의 실시간 가격 그래프와 역대 최저가 현황을 쿠스피에서 바로 조회할 수 있습니다.
+                      </p>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "2px" }}>
+                        <a
+                          href={brandSynergy.couspiSearchUrl}
+                          target="_blank"
+                          rel="noopener"
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px",
+                            padding: "9px 15px",
+                            borderRadius: "10px",
+                            backgroundColor: "var(--color-primary)",
+                            color: "#ffffff",
+                            fontSize: "0.83rem",
+                            fontWeight: 800,
+                            textDecoration: "none",
+                          }}
+                        >
+                          <span>🔍 {brandSynergy.brandQuery} 최저가·가격추이 검색 (쿠스피)</span>
+                          <span aria-hidden="true">↗</span>
+                        </a>
+                        <a
+                          href={brandSynergy.couspiBrandsUrl}
+                          target="_blank"
+                          rel="noopener"
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px",
+                            padding: "9px 14px",
+                            borderRadius: "10px",
+                            border: "1px solid var(--color-border)",
+                            backgroundColor: "var(--bg-color-main)",
+                            color: "var(--color-text-main)",
+                            fontSize: "0.82rem",
+                            fontWeight: 700,
+                            textDecoration: "none",
+                          }}
+                        >
+                          <span>🏷️ 쿠스피 브랜드관 모아보기</span>
+                          <span aria-hidden="true">↗</span>
+                        </a>
+                        {brandSynergy.isFoodOrFnbSupply && (
+                          <a
+                            href={brandSynergy.maumpickDealsUrl}
+                            target="_blank"
+                            rel="noopener"
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "6px",
+                              padding: "9px 14px",
+                              borderRadius: "10px",
+                              border: "1px solid rgba(5, 150, 105, 0.3)",
+                              backgroundColor: "rgba(5, 150, 105, 0.08)",
+                              color: "#047857",
+                              fontSize: "0.82rem",
+                              fontWeight: 800,
+                              textDecoration: "none",
+                            }}
+                          >
+                            <span>📦 식자재·대용량 식품 도매 특가 (마음픽)</span>
+                            <span aria-hidden="true">↗</span>
+                          </a>
+                        )}
+                      </div>
+                    </section>
+                  );
+                })()}
+
                 {/* 재무/고용 요약 대시보드 및 3개년 공식 재무제표 요약 테이블 */}
                 {business &&
                   (hideFinancials ? (
@@ -1953,7 +2102,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                   <>
                     <div id="dart-disclosures-section" style={{ marginTop: "24px", marginBottom: "12px", scrollMarginTop: "136px" }}>
                       <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
-                        🏛️ 금융감독원 DART 실시간 공시 내역
+                        금융감독원 DART 실시간 공시 내역
                         {relatedDartBizName && (
                           <span style={{ fontSize: "0.85rem", fontWeight: 500, color: "var(--color-text-desc)", marginLeft: "8px" }}>
                             - 관련사업자 ({relatedDartBizName}) 기준
@@ -1967,7 +2116,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
 
                     <div style={{ marginTop: "16px", marginBottom: "12px" }}>
                       <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
-                        📊 금융감독원 DART 분기별 실적/정기 보고서
+                        금융감독원 DART 분기별 실적/정기 보고서
                         {relatedDartBizName && (
                           <span style={{ fontSize: "0.85rem", fontWeight: 500, color: "var(--color-text-desc)", marginLeft: "8px" }}>
                             - 관련사업자 ({relatedDartBizName}) 기준
@@ -2054,7 +2203,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                     }}
                   >
                     <h2 style={{ fontSize: "1.08rem", fontWeight: 800, color: "var(--color-text-main)", margin: "0 0 14px 0" }}>
-                      ❓ {validBizName} 자주 묻는 질문 (FAQ)
+                      {validBizName} 자주 묻는 질문 (FAQ)
                     </h2>
                     <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                       {publishedFaqs.map((faq) => (
@@ -2096,7 +2245,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                 {relatedBusinesses && relatedBusinesses.length > 0 && (
                   <div style={{ marginTop: "32px" }}>
                     <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
-                      🔗 동일 대표자 관련 사업자
+                      동일 대표자 관련 사업자
                     </h2>
                     <div style={{
                       display: "grid",
@@ -2184,7 +2333,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                         }}
                       >
                         <h2 style={{ fontSize: "1rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
-                          🏆 {business.b_nm} 소속 권역 · 동종 산업 순위 비교하기
+                          {business.b_nm} 소속 권역 · 동종 산업 순위 비교하기
                         </h2>
                         <Link
                           href="/directory"
@@ -2364,7 +2513,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                   >
                     <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: 0, flex: "1 1 280px" }}>
                       <div style={{ fontSize: "0.96rem", fontWeight: 800, color: "var(--color-text-main)", wordBreak: "keep-all" }}>
-                        🏢 이 기업의 담당자이신가요?
+                        이 기업의 담당자이신가요?
                       </div>
                       <p style={{ margin: 0, fontSize: "0.84rem", color: "var(--color-text-sub)", lineHeight: 1.5, wordBreak: "keep-all" }}>
                         공식 기업 인증 후 프로필을 직접 관리하고 재무 공개범위를 설정하세요

@@ -85,9 +85,9 @@ export default async function ActiveRateStatsPage() {
   });
 
   return (
-    <div className="animate-fade-in" style={{ padding: "24px 0 80px 0" }}>
+    <div className="animate-fade-in" style={{ padding: "36px 0 80px 0" }}>
       <JsonLd data={datasetJsonLd} />
-      <div className="container" style={{ maxWidth: "1360px" }}>
+      <div className="container">
         {/* 헤더 */}
         <div style={{ marginBottom: "28px" }}>
           <div
@@ -95,12 +95,12 @@ export default async function ActiveRateStatsPage() {
               display: "inline-flex",
               alignItems: "center",
               gap: "6px",
-              fontSize: "0.78rem",
-              fontWeight: 700,
+              fontSize: "0.8rem",
+              fontWeight: 800,
               color: "var(--color-primary)",
               backgroundColor: "var(--color-primary-light)",
-              padding: "5px 12px",
-              borderRadius: "20px",
+              padding: "5px 13px",
+              borderRadius: "999px",
               marginBottom: "12px",
             }}
           >
@@ -109,13 +109,15 @@ export default async function ActiveRateStatsPage() {
           </div>
           <h1
             style={{
-              fontSize: "1.85rem",
-              fontWeight: 800,
+              fontSize: "2.1rem",
+              fontWeight: 850,
+              letterSpacing: "-0.03em",
               color: "var(--color-text-main)",
-              marginBottom: "8px",
+              margin: "0 0 10px 0",
+              wordBreak: "keep-all",
             }}
           >
-            🛡️ 국세청 계속사업자 검증 현황 &amp; 고용 안정성
+            국세청 계속사업자 검증 현황 &amp; 고용 안정성
           </h1>
           <p
             style={{
@@ -182,8 +184,8 @@ export default async function ActiveRateStatsPage() {
                 </span>
                 <span
                   style={{
-                    backgroundColor: "rgba(16, 185, 129, 0.12)",
-                    color: "var(--color-success)",
+                    backgroundColor: "var(--color-success-bg)",
+                    color: "var(--color-success-text)",
                     fontSize: "0.88rem",
                     fontWeight: 700,
                     padding: "4px 12px",
@@ -488,7 +490,7 @@ export default async function ActiveRateStatsPage() {
                       {comp.employees.toLocaleString("ko-KR")}명
                     </td>
                     <td style={{ padding: "12px 14px", textAlign: "right" }}>
-                      <span style={{ fontWeight: 800, color: "var(--color-success)" }}>
+                      <span style={{ fontWeight: 800, color: "var(--color-success-text)" }}>
                         +{comp.netChange.toLocaleString("ko-KR")}명
                       </span>
                       <div style={{ fontSize: "0.74rem", color: "var(--color-text-desc)", marginTop: "2px" }}>

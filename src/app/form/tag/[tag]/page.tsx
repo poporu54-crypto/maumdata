@@ -70,31 +70,51 @@ export default async function TagPage(props: TagPageProps) {
   const tagJsonLd = buildFormTagJsonLd(decodedTag, matchedTemplates);
 
   return (
-    <div className="container animate-fade-in" style={{ padding: "40px 24px" }}>
+    <div className="animate-fade-in" style={{ padding: "36px 0 64px 0" }}>
+      <div className="container">
       <JsonLd data={tagJsonLd} />
 
-      <div style={{ marginBottom: "32px", textAlign: "center" }}>
-        <Link
-          href="/form"
-          prefetch={false}
+      <div style={{ marginBottom: "28px" }}>
+        <div>
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              backgroundColor: "var(--color-primary-light)",
+              color: "var(--color-primary)",
+              padding: "5px 13px",
+              borderRadius: "999px",
+              fontSize: "0.8rem",
+              fontWeight: 800,
+              marginBottom: "12px",
+            }}
+          >
+            테마별 무료 서식 큐레이션
+          </span>
+        </div>
+
+        <h1
           style={{
-            color: "var(--color-primary)",
-            fontWeight: 700,
-            fontSize: "0.9rem",
-            textDecoration: "none",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "4px",
-            marginBottom: "16px",
+            fontSize: "2.1rem",
+            fontWeight: 850,
+            color: "var(--color-text-main)",
+            letterSpacing: "-0.03em",
+            margin: "0 0 10px 0",
+            wordBreak: "keep-all",
           }}
         >
-          ← 모든 무료 서식 홈으로 가기
-        </Link>
-
-        <h1 className="hero-title" style={{ marginTop: "8px", marginBottom: "12px" }}>
-          <span className="emoji">🏛️</span> &apos;{decodedTag}&apos; 관련 추천 서식
+          &apos;{decodedTag}&apos; 관련 추천 서식
         </h1>
-        <p className="hero-subtitle" style={{ maxWidth: "650px", margin: "0 auto", fontSize: "1.05rem" }}>
+        <p
+          style={{
+            fontSize: "1rem",
+            color: "var(--color-text-sub)",
+            lineHeight: 1.6,
+            margin: 0,
+            maxWidth: "700px",
+            wordBreak: "keep-all",
+          }}
+        >
           {decodedTag} 키워드와 관련된 표준 행정, 민원, 법률 및 노무 서식들입니다. 필요한 서식을 클릭하여 실시간으로 내용을 기입해보세요.
         </p>
       </div>
@@ -125,7 +145,11 @@ export default async function TagPage(props: TagPageProps) {
                           : "🤝 계약";
 
               return (
-                <div key={tpl.id} className="doc-card" style={{ position: "relative" }}>
+                <div
+                  key={tpl.id}
+                  className="doc-card"
+                  style={{ position: "relative", display: "flex", flexDirection: "column" }}
+                >
                   {tpl.popular && (
                     <span
                       style={{
@@ -255,6 +279,7 @@ export default async function TagPage(props: TagPageProps) {
       </div>
 
       <AdSpace format="horizontal" style={{ width: "100%", marginTop: "32px" }} />
+      </div>
     </div>
   );
 }

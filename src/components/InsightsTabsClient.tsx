@@ -220,7 +220,15 @@ export default function InsightsTabsClient({ stats }: InsightsTabsClientProps) {
                     textAlign: "left",
                   }}
                 >
-                  <th style={{ padding: "12px 14px", color: "var(--color-text-sub)", fontWeight: 700, width: "50px" }}>
+                  <th
+                    style={{
+                      padding: "12px 14px",
+                      color: "var(--color-text-sub)",
+                      fontWeight: 700,
+                      whiteSpace: "nowrap",
+                      minWidth: "56px",
+                    }}
+                  >
                     순위
                   </th>
                   <th style={{ padding: "12px 14px", color: "var(--color-text-sub)", fontWeight: 700 }}>
@@ -283,8 +291,8 @@ export default function InsightsTabsClient({ stats }: InsightsTabsClientProps) {
                         fontWeight: 700,
                         color:
                           (comp.operatingIncomeEok ?? 0) >= 0
-                            ? "var(--color-success)"
-                            : "var(--color-danger)",
+                            ? "var(--color-success-text)"
+                            : "var(--color-danger-text)",
                       }}
                     >
                       {formatEokToKorean(comp.operatingIncomeEok)}
@@ -476,10 +484,76 @@ export default function InsightsTabsClient({ stats }: InsightsTabsClientProps) {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))",
               gap: "14px",
             }}
           >
+            {(() => {
+              const regionTotals = regionDistribution.reduce(
+                (acc, item) => ({
+                  bizCount: acc.bizCount + (item.bizCount || 0),
+                  newHires: acc.newHires + (item.newHires || 0),
+                  totalEmployees: acc.totalEmployees + (item.totalEmployees || 0),
+                }),
+                { bizCount: 0, newHires: 0, totalEmployees: 0 }
+              );
+              return (
+                <div
+                  style={{
+                    padding: "18px",
+                    borderRadius: "14px",
+                    backgroundColor: "var(--color-primary-light)",
+                    border: "1.5px solid rgba(49, 130, 246, 0.28)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "8px",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span style={{ fontWeight: 850, color: "var(--color-text-main)" }}>
+                      전국 전체 합계
+                    </span>
+                    <span
+                      style={{
+                        backgroundColor: "var(--color-primary)",
+                        color: "#ffffff",
+                        padding: "2px 8px",
+                        borderRadius: "999px",
+                        fontSize: "0.75rem",
+                        fontWeight: 700,
+                      }}
+                    >
+                      17개 시·도 통합
+                    </span>
+                  </div>
+
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                    <span style={{ fontSize: "1.3rem", fontWeight: 850, color: "var(--color-text-main)" }}>
+                      {regionTotals.bizCount.toLocaleString("ko-KR")}개사
+                    </span>
+                    <span style={{ fontSize: "0.82rem", color: "var(--color-success-text)", fontWeight: 700 }}>
+                      신규입사 +{regionTotals.newHires.toLocaleString("ko-KR")}명
+                    </span>
+                  </div>
+
+                  <div style={{ fontSize: "0.78rem", color: "var(--color-text-sub)" }}>
+                    국민연금 재직자: {regionTotals.totalEmployees.toLocaleString("ko-KR")}명
+                  </div>
+
+                  <div
+                    style={{
+                      paddingTop: "6px",
+                      borderTop: "1px dashed rgba(49, 130, 246, 0.3)",
+                      fontSize: "0.78rem",
+                      color: "var(--color-primary)",
+                      fontWeight: 700,
+                    }}
+                  >
+                    실데이터 기준 전국 {regionDistribution.length}개 권역 합산
+                  </div>
+                </div>
+              );
+            })()}
             {regionDistribution.map((item) => (
               <div
                 key={item.region}
@@ -515,7 +589,7 @@ export default function InsightsTabsClient({ stats }: InsightsTabsClientProps) {
                   <span style={{ fontSize: "1.3rem", fontWeight: 850, color: "var(--color-text-main)" }}>
                     {item.bizCount.toLocaleString("ko-KR")}개사
                   </span>
-                  <span style={{ fontSize: "0.82rem", color: "var(--color-success)", fontWeight: 700 }}>
+                  <span style={{ fontSize: "0.82rem", color: "var(--color-success-text)", fontWeight: 700 }}>
                     신규입사 +{item.newHires.toLocaleString("ko-KR")}명
                   </span>
                 </div>

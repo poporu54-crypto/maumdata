@@ -107,10 +107,10 @@ async function NoSearchResultSection({ searchQuery }: { searchQuery: string }) {
       backgroundColor: "var(--bg-color-main)"
     }}>
       <div style={{ fontSize: "2.5rem", marginBottom: "16px" }}>🔍</div>
-      <h2 style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--color-text-main)", marginBottom: "8px" }}>
+      <h2 style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--color-text-main)", marginBottom: "8px", wordBreak: "keep-all" }}>
         &ldquo;{searchQuery}&rdquo; 검색 결과가 없습니다
       </h2>
-      <p style={{ fontSize: "0.9rem", color: "var(--color-text-desc)", maxWidth: "400px", margin: "0 auto 24px auto" }}>
+      <p style={{ fontSize: "0.9rem", color: "var(--color-text-desc)", maxWidth: "400px", margin: "0 auto 24px auto", wordBreak: "keep-all" }}>
         사업자등록번호(10자리), 법인등록번호(13자리), 법인 상호명 또는 대표자명을 다시 한 번 정확히 확인해 주세요.<br />
         <span style={{ display: "inline-block", marginTop: "10px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(49, 130, 246, 0.06)", border: "1px solid rgba(49, 130, 246, 0.2)", fontSize: "0.82rem", color: "var(--color-text-sub)", lineHeight: 1.5 }}>
           💡 <strong style={{ color: "var(--color-primary)" }}>개인사업자(일반상사 등)를 찾으시나요?</strong> 정부 공공데이터 정책상 미등록 개인사업자는 한글 상호명만으로 사업자번호를 역조회할 수 없습니다. <strong>사업자등록번호 10자리 숫자</strong>로 검색하시거나 <strong>📷 스캔</strong>을 이용하시면 즉시 조회·등록됩니다.
@@ -238,13 +238,14 @@ async function SearchResultList({ searchQuery }: { searchQuery: string }) {
               border: "1px solid var(--color-border)",
               backgroundColor: "var(--bg-color-card)",
               boxShadow: "var(--shadow-sm)",
-              transition: "var(--transition-smooth)"
+              transition: "var(--transition-smooth)",
+              wordBreak: "keep-all",
             }}
             className="related-card"
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "8px", flexWrap: "wrap", gap: "8px" }}>
               <div>
-                <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
+                <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0, wordBreak: "keep-all" }}>
                   {item.b_nm}
                 </h2>
                 <span style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", fontWeight: 500 }}>
@@ -278,27 +279,65 @@ async function SearchResultList({ searchQuery }: { searchQuery: string }) {
               )}
             </div>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "0.88rem", color: "var(--color-text-sub)" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "0.88rem", color: "var(--color-text-sub)", wordBreak: "keep-all" }}>
               {item.b_adr && item.b_adr.trim() !== "" && item.b_adr.trim() !== "-" && (
-                <div>📍 {item.b_adr}</div>
+                <div style={{ display: "flex", alignItems: "flex-start", gap: "6px" }}>
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    style={{ flexShrink: 0, marginTop: "4px", color: "var(--color-text-desc)" }}
+                  >
+                    <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+                    <circle cx="12" cy="10" r="3" />
+                  </svg>
+                  <span>{item.b_adr}</span>
+                </div>
               )}
-              <div>
-                🏢{" "}
-                {[
-                  item.b_sector && item.b_sector.trim() !== "" && item.b_sector.trim() !== "-"
-                    ? item.b_sector.trim()
-                    : "업종 정보 확인 중",
-                  item.is_sme && item.is_sme.trim() !== "" && item.is_sme.trim() !== "-"
-                    ? item.is_sme.trim()
-                    : null,
-                  item.listing_status &&
-                  item.listing_status.trim() !== "" &&
-                  item.listing_status.trim() !== "-"
-                    ? item.listing_status.trim()
-                    : null,
-                ]
-                  .filter(Boolean)
-                  .join(" | ")}
+              <div style={{ display: "flex", alignItems: "flex-start", gap: "6px" }}>
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  style={{ flexShrink: 0, marginTop: "4px", color: "var(--color-text-desc)" }}
+                >
+                  <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" />
+                  <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
+                  <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" />
+                  <path d="M10 6h4" />
+                  <path d="M10 10h4" />
+                  <path d="M10 14h4" />
+                  <path d="M10 18h4" />
+                </svg>
+                <span>
+                  {[
+                    item.b_sector && item.b_sector.trim() !== "" && item.b_sector.trim() !== "-"
+                      ? item.b_sector.trim()
+                      : "업종 정보 확인 중",
+                    item.is_sme && item.is_sme.trim() !== "" && item.is_sme.trim() !== "-"
+                      ? item.is_sme.trim()
+                      : null,
+                    item.listing_status &&
+                    item.listing_status.trim() !== "" &&
+                    item.listing_status.trim() !== "-"
+                      ? item.listing_status.trim()
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" | ")}
+                </span>
               </div>
             </div>
           </Link>
@@ -316,20 +355,35 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   const searchQuery = safeDecodeQuery(rawQuery).trim().slice(0, 80);
 
   return (
-    <div className="animate-fade-in" style={{ padding: "24px 0 80px 0" }}>
-      <div className="container" style={{ maxWidth: "1160px" }}>
+    <div className="animate-fade-in" style={{ padding: "32px 0 80px 0" }}>
+      <div className="container">
 
         <div style={{ marginBottom: "32px" }}>
+          <span
+            style={{
+              display: "inline-block",
+              fontSize: "0.78rem",
+              fontWeight: 800,
+              color: "var(--color-primary)",
+              backgroundColor: "var(--color-primary-light)",
+              padding: "5px 13px",
+              borderRadius: "999px",
+              marginBottom: "10px",
+            }}
+          >
+            통합 기업 검색 결과
+          </span>
           <h1 style={{
             fontSize: "1.8rem",
             fontWeight: 800,
             letterSpacing: "-0.02em",
             color: "var(--color-text-main)",
-            marginBottom: "8px"
+            marginBottom: "8px",
+            wordBreak: "keep-all"
           }}>
             {searchQuery ? <>&ldquo;{searchQuery}&rdquo; 검색 결과</> : "기업 · 사업자 통합 검색"}
           </h1>
-          <p style={{ fontSize: "0.9rem", color: "var(--color-text-desc)" }}>
+          <p style={{ fontSize: "0.9rem", color: "var(--color-text-desc)", wordBreak: "keep-all" }}>
             로컬 검증 기업 DB 및 대한민국 금융위원회 법인공시 DB를 통합 검색한 결과입니다.
           </p>
         </div>
@@ -352,10 +406,10 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
             backgroundColor: "var(--bg-color-main)"
           }}>
             <div style={{ fontSize: "2.5rem", marginBottom: "16px" }}>🔍</div>
-            <h2 style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--color-text-main)", marginBottom: "8px" }}>
+            <h2 style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--color-text-main)", marginBottom: "8px", wordBreak: "keep-all" }}>
               검색어를 입력해 주세요
             </h2>
-            <p style={{ fontSize: "0.9rem", color: "var(--color-text-desc)", maxWidth: "400px", margin: "0 auto 0 auto" }}>
+            <p style={{ fontSize: "0.9rem", color: "var(--color-text-desc)", maxWidth: "400px", margin: "0 auto 0 auto", wordBreak: "keep-all" }}>
               사업자등록번호(10자리), 법인등록번호(13자리), 상호명, 대표자명 또는 지역명을 입력하여 조회할 수 있습니다.
             </p>
           </div>

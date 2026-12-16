@@ -68,19 +68,19 @@ export default function FeedbackFloatingTrigger() {
         aria-label="사용자 의견 보내기"
         style={{
           position: "fixed",
-          bottom: "20px",
-          right: "20px",
+          bottom: "16px",
+          right: "16px",
           backgroundColor: "var(--bg-color-card)",
           color: "var(--color-primary)",
           border: "1px solid var(--color-border)",
           boxShadow: "0 8px 24px rgba(0, 0, 0, 0.2)",
-          padding: "10px 16px",
+          padding: "8px 14px",
           borderRadius: "30px",
-          fontSize: "0.85rem",
+          fontSize: "0.8rem",
           fontWeight: 700,
           display: "flex",
           alignItems: "center",
-          gap: "8px",
+          gap: "6px",
           cursor: "pointer",
           zIndex: 900,
           transition: "all 0.2s ease-in-out",
@@ -96,7 +96,19 @@ export default function FeedbackFloatingTrigger() {
           e.currentTarget.style.borderColor = "var(--color-border)";
         }}
       >
-        <span style={{ fontSize: "1.1rem" }}>💬</span>
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        </svg>
         <span>피드백</span>
       </button>
 

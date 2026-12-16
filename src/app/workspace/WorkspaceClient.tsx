@@ -162,6 +162,71 @@ async function resizeLogoToDataUrl(file: File): Promise<string> {
   }
 }
 
+async function optimizeProofImageToWebp(
+  file: File,
+  bNoHint: string
+): Promise<{ file: File; compressed: boolean; originalKb: number; finalKb: number }> {
+  const originalKb = Math.max(1, Math.round(file.size / 1024));
+  if (file.type === "application/pdf" || file.type === "image/avif") {
+    return { file, compressed: false, originalKb, finalKb: originalKb };
+  }
+
+  const cleanBNo = bNoHint.replace(/[^0-9]/g, "").slice(0, 10);
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("이미지를 읽을 수 없습니다."));
+      el.src = objectUrl;
+    });
+
+    const maxSide = 1800;
+    const scale = Math.min(1, maxSide / Math.max(img.width, img.height, 1));
+    const targetW = Math.max(1, Math.round(img.width * scale));
+    const targetH = Math.max(1, Math.round(img.height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      return { file, compressed: false, originalKb, finalKb: originalKb };
+    }
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, targetW, targetH);
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+
+    const webpBlob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((blob) => resolve(blob), "image/webp", 0.84)
+    );
+
+    if (
+      webpBlob &&
+      webpBlob.size > 0 &&
+      webpBlob.type === "image/webp" &&
+      (webpBlob.size < file.size || file.type === "image/png" || file.type === "image/jpeg")
+    ) {
+      const optimized = new File([webpBlob], `${cleanBNo || "proof"}.webp`, {
+        type: "image/webp",
+      });
+      return {
+        file: optimized,
+        compressed: true,
+        originalKb,
+        finalKb: Math.max(1, Math.round(optimized.size / 1024)),
+      };
+    }
+
+    return { file, compressed: false, originalKb, finalKb: originalKb };
+  } catch {
+    return { file, compressed: false, originalKb, finalKb: originalKb };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export default function WorkspaceClient() {
   const searchParams = useSearchParams();
   const claimParam = useMemo(() => {
@@ -188,6 +253,7 @@ export default function WorkspaceClient() {
   const [applicantPhone, setApplicantPhone] = useState("");
   const [verifyNote, setVerifyNote] = useState("");
   const [proofFile, setProofFile] = useState<File | null>(null);
+  const [proofOptimizeInfo, setProofOptimizeInfo] = useState("");
   const [verifySubmitting, setVerifySubmitting] = useState(false);
   const [verifyError, setVerifyError] = useState("");
   const [verifySuccessMsg, setVerifySuccessMsg] = useState("");
@@ -419,25 +485,45 @@ export default function WorkspaceClient() {
     showAppToast("로그아웃되었습니다.");
   };
 
-  const handleProofFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleProofFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setVerifyError("");
+    setProofOptimizeInfo("");
     const file = e.target.files?.[0] || null;
     if (!file) {
       setProofFile(null);
       return;
     }
-    const allowed = ["image/png", "image/jpeg", "image/webp", "application/pdf"];
+    const allowed = [
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+      "image/avif",
+      "application/pdf",
+    ];
     if (!allowed.includes(file.type)) {
-      setVerifyError("증빙 서류는 PNG, JPEG, WEBP 또는 PDF 형식만 첨부할 수 있습니다.");
+      setVerifyError("증빙 서류는 PNG, JPEG, WEBP, AVIF 또는 PDF 형식만 첨부할 수 있습니다.");
       e.target.value = "";
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setVerifyError("파일 크기는 최대 5MB까지만 업로드할 수 있습니다.");
+    if (file.size > 12 * 1024 * 1024) {
+      setVerifyError("원본 파일 크기는 최대 12MB 이하만 선택할 수 있습니다.");
       e.target.value = "";
       return;
     }
-    setProofFile(file);
+
+    const optimized = await optimizeProofImageToWebp(file, verifyBNo);
+    if (optimized.file.size > 5 * 1024 * 1024) {
+      setVerifyError("압축 후에도 파일 크기가 5MB를 초과합니다. 해상도를 낮춰 다시 시도해 주세요.");
+      e.target.value = "";
+      return;
+    }
+
+    setProofFile(optimized.file);
+    if (optimized.compressed) {
+      setProofOptimizeInfo(
+        `WebP 자동 경량화 (${optimized.originalKb.toLocaleString()}KB → ${optimized.finalKb.toLocaleString()}KB)`
+      );
+    }
   };
 
   const handleSubmitVerification = async (e: React.FormEvent) => {
@@ -446,22 +532,29 @@ export default function WorkspaceClient() {
     setVerifySuccessMsg("");
 
     const cleanBNo = verifyBNo.replace(/[^0-9]/g, "");
+    const cleanCeoName = submittedCeoName.trim();
     const cleanStartDt = submittedStartDt.replace(/[^0-9]/g, "");
 
     if (cleanBNo.length !== 10) {
       setVerifyError("사업자등록번호 10자리를 정확히 입력해 주세요.");
       return;
     }
-    if (!submittedCeoName.trim()) {
-      setVerifyError("대표자 성명을 입력해 주세요.");
+    if (cleanStartDt.length > 0 && cleanStartDt.length !== 8) {
+      setVerifyError("개업일자를 입력하실 경우 8자리(예: 20200101)를 정확히 입력해 주세요.");
       return;
     }
-    if (cleanStartDt.length !== 8) {
-      setVerifyError("개업일자 8자리(예: 20200101)를 입력해 주세요.");
+    if ((cleanCeoName && !cleanStartDt) || (!cleanCeoName && cleanStartDt)) {
+      setVerifyError(
+        "국세청 3중 자동검증을 사용하려면 대표자 성명과 개업일자(8자리)를 함께 입력해 주세요. 둘 다 비워두고 증빙 서류만 첨부하셔도 됩니다."
+      );
       return;
     }
     if (!applicantName.trim() || !applicantRole.trim() || !applicantPhone.trim()) {
       setVerifyError("신청자 성명, 직책/부서, 연락처를 모두 입력해 주세요.");
+      return;
+    }
+    if (!cleanCeoName && !proofFile) {
+      setVerifyError("대표자 성명·개업일자를 입력하시거나 증빙 서류를 첨부해 주세요.");
       return;
     }
 
@@ -471,7 +564,7 @@ export default function WorkspaceClient() {
     try {
       const form = new FormData();
       form.append("bNo", cleanBNo);
-      form.append("submittedCeoName", submittedCeoName.trim());
+      form.append("submittedCeoName", cleanCeoName);
       form.append("submittedStartDt", cleanStartDt);
       form.append("applicantName", applicantName.trim());
       form.append("applicantRole", applicantRole.trim());
@@ -491,7 +584,9 @@ export default function WorkspaceClient() {
 
       const ntsText = data.ntsValid
         ? "국세청 3중 검증 일치(01)"
-        : "국세청 불일치/미확인 (관리자 서류 심사 진행)";
+        : data.ntsValidateCode
+          ? "국세청 불일치/미확인 (관리자 서류 심사 진행)"
+          : "증빙 서류 접수 (관리자 검토 진행)";
       const domainText = data.emailDomainMatched
         ? " · 사내 이메일 도메인 일치 확인"
         : "";
@@ -504,6 +599,7 @@ export default function WorkspaceClient() {
       setSubmittedStartDt("");
       setVerifyNote("");
       setProofFile(null);
+      setProofOptimizeInfo("");
 
       await loadWorkspaceOverview();
     } catch (err: unknown) {
@@ -633,13 +729,15 @@ export default function WorkspaceClient() {
         style={{
           backgroundColor: "var(--bg-color-main)",
           minHeight: "calc(100vh - 64px)",
-          padding: "48px 0 80px 0",
+          padding: "32px 0 80px 0",
         }}
       >
-        <div className="container" style={{ maxWidth: "760px" }}>
+        <div className="container">
           <div
             className="card"
             style={{
+              maxWidth: "760px",
+              margin: "0 auto",
               padding: "42px 32px",
               borderRadius: "24px",
               border: "1px solid var(--color-border)",
@@ -788,10 +886,10 @@ export default function WorkspaceClient() {
       style={{
         backgroundColor: "var(--bg-color-main)",
         minHeight: "calc(100vh - 64px)",
-        padding: "32px 0 96px 0",
+        padding: "32px 0 80px 0",
       }}
     >
-      <div className="container" style={{ maxWidth: "1180px" }}>
+      <div className="container">
         {/* 상단 프로필 · 퀵 액션 바 */}
         <div
           className="card"
@@ -1303,7 +1401,7 @@ export default function WorkspaceClient() {
                               ? "01 일치"
                               : reqItem.ntsValidateCode === "02"
                                 ? "불일치"
-                                : "미조회"}
+                                : "미입력(서류심사)"}
                           </span>
 
                           {reqItem.emailDomainMatched && (
@@ -1339,7 +1437,7 @@ export default function WorkspaceClient() {
 
                         <div style={{ fontSize: "0.83rem", color: "var(--color-text-sub)" }}>
                           신청자: {reqItem.applicantName} ({reqItem.applicantRole}) · 제출 대표자명:{" "}
-                          {reqItem.submittedCeoName}
+                          {reqItem.submittedCeoName || "미입력"}
                         </div>
 
                         {reqItem.reviewerNote && (
@@ -1381,7 +1479,7 @@ export default function WorkspaceClient() {
               기업 공식 관리자 인증 신청
             </h2>
             <p style={{ margin: "0 0 22px 0", fontSize: "0.86rem", color: "var(--color-text-sub)", lineHeight: 1.55 }}>
-              국세청 사업자등록정보 진위확인(사업자번호·대표자 성명·개업일자)과 담당자 확인을 거쳐 공식 관리 권한을 부여합니다.
+              사업자등록정보 확인(선택 시 국세청 3중 자동검증)과 증빙 서류 · 담당자 확인을 거쳐 공식 관리 권한을 부여합니다.
             </p>
 
             {/* Step 1: 사업자등록번호 조회 */}
@@ -1500,7 +1598,7 @@ export default function WorkspaceClient() {
               style={{ display: "flex", flexDirection: "column", gap: "16px" }}
             >
               <div style={{ fontSize: "0.86rem", fontWeight: 800 }}>
-                2단계 · 국세청 3중 실명·사업자 진위 검증 정보
+                2단계 · 국세청 3중 실명·사업자 진위 검증 정보 (선택 · 입력 시 자동 검증)
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
@@ -1509,15 +1607,14 @@ export default function WorkspaceClient() {
                     htmlFor="verify-ceo"
                     style={{ display: "block", fontSize: "0.8rem", fontWeight: 700, marginBottom: "5px" }}
                   >
-                    대표자 성명 (사업자등록증 기준) *
+                    대표자 성명 (사업자등록증 기준)
                   </label>
                   <input
                     id="verify-ceo"
                     type="text"
                     value={submittedCeoName}
                     onChange={(e) => setSubmittedCeoName(e.target.value)}
-                    placeholder="예: 홍길동"
-                    required
+                    placeholder="예: 홍길동 (미입력 시 아래 증빙서류로 심사)"
                     style={{
                       width: "100%",
                       padding: "10px 12px",
@@ -1534,15 +1631,14 @@ export default function WorkspaceClient() {
                     htmlFor="verify-startdt"
                     style={{ display: "block", fontSize: "0.8rem", fontWeight: 700, marginBottom: "5px" }}
                   >
-                    개업일자 (8자리 YYYYMMDD) *
+                    개업일자 (8자리 YYYYMMDD)
                   </label>
                   <input
                     id="verify-startdt"
                     type="text"
                     value={submittedStartDt}
                     onChange={(e) => setSubmittedStartDt(e.target.value)}
-                    placeholder="예: 20180315"
-                    required
+                    placeholder="예: 20180315 (미입력 시 아래 증빙서류로 심사)"
                     style={{
                       width: "100%",
                       padding: "10px 12px",
@@ -1643,7 +1739,7 @@ export default function WorkspaceClient() {
                   htmlFor="proof-file"
                   style={{ display: "block", fontSize: "0.8rem", fontWeight: 700, marginBottom: "5px" }}
                 >
-                  증빙 서류 첨부 (선택 · 사업자등록증 사본 또는 재직증명서, 최대 5MB)
+                  증빙 서류 첨부 (사업자등록증 사본 또는 재직증명서 · 자동 경량화 후 암호화 안전 보관)
                 </label>
                 <div
                   style={{
@@ -1660,18 +1756,35 @@ export default function WorkspaceClient() {
                   <input
                     id="proof-file"
                     type="file"
-                    accept="image/png,image/jpeg,image/webp,application/pdf"
+                    accept="image/png,image/jpeg,image/webp,image/avif,application/pdf"
                     onChange={handleProofFileChange}
                     style={{ fontSize: "0.84rem" }}
                   />
                   {proofFile && (
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.8rem" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", fontSize: "0.8rem" }}>
                       <span>
                         📎 {proofFile.name} ({Math.round(proofFile.size / 1024)}KB)
                       </span>
+                      {proofOptimizeInfo && (
+                        <span
+                          style={{
+                            padding: "2px 7px",
+                            borderRadius: "6px",
+                            backgroundColor: "var(--color-success-bg)",
+                            color: "var(--color-success-text)",
+                            fontSize: "0.73rem",
+                            fontWeight: 700,
+                          }}
+                        >
+                          {proofOptimizeInfo}
+                        </span>
+                      )}
                       <button
                         type="button"
-                        onClick={() => setProofFile(null)}
+                        onClick={() => {
+                          setProofFile(null);
+                          setProofOptimizeInfo("");
+                        }}
                         style={{
                           padding: "3px 8px",
                           borderRadius: "6px",

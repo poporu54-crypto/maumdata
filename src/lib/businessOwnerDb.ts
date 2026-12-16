@@ -517,6 +517,27 @@ export async function upsertBusinessCustomProfile(
   }
 }
 
+export async function getVerificationRequestById(
+  requestId: number
+): Promise<BusinessVerificationRequest | null> {
+  if (!Number.isFinite(requestId) || requestId <= 0) return null;
+  const res = await pool.query(
+    `SELECT
+       r.id, r.b_no, b.b_nm AS company_name, r.user_id, r.user_email,
+       r.applicant_name, r.applicant_role, r.applicant_phone,
+       r.submitted_ceo_name, r.submitted_start_dt, r.nts_validate_code,
+       r.email_domain_matched, r.proof_r2_key, r.proof_filename,
+       r.note, r.status, r.reviewer_note, r.reviewed_at, r.created_at
+     FROM public.business_verification_requests r
+     LEFT JOIN public.businesses b ON b.b_no = r.b_no
+     WHERE r.id = $1
+     LIMIT 1`,
+    [requestId]
+  );
+  if (res.rows.length === 0) return null;
+  return mapVerificationRow(res.rows[0]);
+}
+
 export async function listAdminVerificationRequests(
   statusFilter?: string
 ): Promise<BusinessVerificationRequest[]> {

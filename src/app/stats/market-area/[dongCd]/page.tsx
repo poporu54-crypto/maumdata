@@ -455,6 +455,124 @@ export default async function MarketAreaPage({ params }: PageProps) {
           />
         </Suspense>
 
+        {/* 창업 · 매장 운영자 실무 시너지 도구 (마음픽 B2B 도매 발주 · 상가 권리금 서식) */}
+        <section
+          aria-label={`${dongInfo.fullName} 창업 및 매장 운영 실무 도구`}
+          className="card"
+          style={{
+            padding: "24px",
+            border: "1px solid var(--color-border)",
+            backgroundColor: "var(--bg-color-card)",
+            marginBottom: "24px",
+          }}
+        >
+          <div style={{ marginBottom: "14px" }}>
+            <h2 style={{ fontSize: "1.05rem", fontWeight: 800, color: "var(--color-text-main)", margin: "0 0 6px 0" }}>
+              🛒 {dongInfo.fullName} 카페·식당·오피스 사업자 필수 소모품 &amp; 계약 시너지
+            </h2>
+            <p style={{ fontSize: "0.84rem", color: "var(--color-text-desc)", margin: 0, lineHeight: 1.5 }}>
+              상권 내 매장 오픈·운영 시 필요한 대용량 식자재·주방부자재 도매가 비교부터 상가 권리금·임대차 표준계약서 작성까지 바로 연결됩니다.
+            </p>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px" }}>
+            <a
+              href="https://www.maumpick.com/deals"
+              target="_blank"
+              rel="noopener"
+              className="related-card"
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "4px",
+                padding: "14px 16px",
+                borderRadius: "14px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--bg-color-main)",
+                textDecoration: "none",
+                color: "inherit",
+              }}
+            >
+              <strong style={{ fontSize: "0.88rem", color: "var(--color-primary)" }}>
+                🏷️ 카페·식당 도매 직출고 특가 (마음픽) ↗
+              </strong>
+              <span style={{ fontSize: "0.77rem", color: "var(--color-text-desc)", lineHeight: 1.45 }}>
+                100g당 투명 단가 비교 · 5만 원 이상 무료배송 도매 특가
+              </span>
+            </a>
+            <a
+              href="https://www.maumpick.com/quick-order"
+              target="_blank"
+              rel="noopener"
+              className="related-card"
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "4px",
+                padding: "14px 16px",
+                borderRadius: "14px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--bg-color-main)",
+                textDecoration: "none",
+                color: "inherit",
+              }}
+            >
+              <strong style={{ fontSize: "0.88rem", color: "var(--color-text-main)" }}>
+                📦 매장 필수 식자재 3초 빠른 발주 ↗
+              </strong>
+              <span style={{ fontSize: "0.77rem", color: "var(--color-text-desc)", lineHeight: 1.45 }}>
+                매주 쓰는 매장 소모품 체크리스트 · 1초 견적서 및 재발주
+              </span>
+            </a>
+            <a
+              href="https://www.maumpick.com/tax-invoice"
+              target="_blank"
+              rel="noopener"
+              className="related-card"
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "4px",
+                padding: "14px 16px",
+                borderRadius: "14px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--bg-color-main)",
+                textDecoration: "none",
+                color: "inherit",
+              }}
+            >
+              <strong style={{ fontSize: "0.88rem", color: "var(--color-text-main)" }}>
+                🧾 과세·면세 전자세금계산서 자동 발행 ↗
+              </strong>
+              <span style={{ fontSize: "0.77rem", color: "var(--color-text-desc)", lineHeight: 1.45 }}>
+                사업자 경비 증빙을 위한 과세·면세 계산서 자동 분리 안내
+              </span>
+            </a>
+            <Link
+              href="/form/generic_gov_premium_rent"
+              prefetch={false}
+              className="related-card"
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "4px",
+                padding: "14px 16px",
+                borderRadius: "14px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--bg-color-main)",
+                textDecoration: "none",
+                color: "inherit",
+              }}
+            >
+              <strong style={{ fontSize: "0.88rem", color: "var(--color-text-main)" }}>
+                📝 상가 권리금·임대차 표준계약서 작성 ➔
+              </strong>
+              <span style={{ fontSize: "0.77rem", color: "var(--color-text-desc)", lineHeight: 1.45 }}>
+                상권 점포 계약 시 바로 쓰는 A4 무료 계약 양식
+              </span>
+            </Link>
+          </div>
+        </section>
+
         {/* 전국 주요 핵심 상권 비교 내부 <a href> 연결망 */}
         <section
           aria-label="전국 주요 핵심 상권 비교 리포트"
