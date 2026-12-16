@@ -14,7 +14,11 @@ export async function GET(request: NextRequest) {
   const source = searchParams.get("source") || "";
   const returnTo = sanitizeReturnToPath(searchParams.get("returnTo"));
   const baseOrigin = getSafeBaseOrigin(request);
-  const errorBasePath = returnTo.startsWith("/login") ? "/login" : "/contracts";
+  const errorBasePath = returnTo.startsWith("/admin")
+    ? "/admin"
+    : returnTo.startsWith("/login")
+      ? "/login"
+      : "/contracts";
 
   const clientId = (process.env.KAKAO_CLIENT_ID || "").trim();
   const redirectUri = `${baseOrigin}/api/auth/kakao/callback`;

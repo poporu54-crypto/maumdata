@@ -47,6 +47,7 @@ export default function LoginClient() {
 
   const [checkingSession, setCheckingSession] = useState(true);
   const [currentUser, setCurrentUser] = useState<ContractUser | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [isIOSApp, setIsIOSApp] = useState(false);
 
   const [errorMsg, setErrorMsg] = useState("");
@@ -72,6 +73,7 @@ export default function LoginClient() {
           if (!cancelled && chkRes.ok && chkData.authenticated && chkData.user?.id) {
             setLoggedInUser(chkData.user);
             setCurrentUser(chkData.user);
+            setIsAdmin(Boolean(chkData.isAdmin));
             showAppToast(`${chkData.user.name}님 환영합니다!`);
             router.replace(returnTo);
             return;
@@ -89,6 +91,7 @@ export default function LoginClient() {
           if (!cancelled && exRes.ok && exData.success && exData.user?.id) {
             setLoggedInUser(exData.user);
             setCurrentUser(exData.user);
+            setIsAdmin(Boolean(exData.isAdmin));
             showAppToast(`${exData.user.name}님 환영합니다!`);
             router.replace(returnTo);
             return;
@@ -118,9 +121,11 @@ export default function LoginClient() {
           if (res.ok && data.authenticated && data.user?.id) {
             setLoggedInUser(data.user);
             setCurrentUser(data.user);
+            setIsAdmin(Boolean(data.isAdmin));
           } else {
             setLoggedInUser(null);
             setCurrentUser(null);
+            setIsAdmin(false);
           }
         }
       } catch {
@@ -208,6 +213,7 @@ export default function LoginClient() {
     }
     setLoggedInUser(null);
     setCurrentUser(null);
+    setIsAdmin(false);
     showAppToast("로그아웃되었습니다.");
   };
 
@@ -331,6 +337,25 @@ export default function LoginClient() {
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+              {isAdmin && (
+                <Link
+                  href="/admin"
+                  prefetch={false}
+                  style={{
+                    padding: "13px 18px",
+                    borderRadius: "12px",
+                    backgroundColor: "#1e3a8a",
+                    color: "#ffffff",
+                    fontWeight: 800,
+                    fontSize: "0.95rem",
+                    textAlign: "center",
+                    border: "1px solid rgba(147, 197, 253, 0.35)",
+                  }}
+                >
+                  🛡️ 관리자 콘솔 (/admin)
+                </Link>
+              )}
+
               {returnTo !== "/workspace" && returnTo !== "/contracts" && (
                 <Link
                   href={returnTo}

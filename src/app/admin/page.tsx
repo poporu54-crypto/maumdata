@@ -8,6 +8,7 @@ import AdminDashboard, {
   type NoNameBusiness,
 } from "@/components/AdminDashboard";
 import type { BusinessVerificationRequest } from "@/lib/businessOwnerDb";
+import { setLoggedInUser } from "@/lib/contractStorage";
 
 interface FeedbackItem {
   id: number;
@@ -38,9 +39,37 @@ function getSafeFeedbackHref(rawUrl: string | undefined | null): string | null {
   }
 }
 
+function isInAppMessengerWebView(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line|DaumApps/i.test(
+    navigator.userAgent
+  );
+}
+
+function getProviderLabel(provider?: string): string {
+  if (provider === "naver") return "네이버 OAuth";
+  if (provider === "kakao") return "카카오 OAuth";
+  if (provider === "google") return "Google OAuth";
+  return "소셜 계정";
+}
+
+interface AdminAccountInfo {
+  id: string;
+  email: string;
+  name: string;
+  provider: "naver" | "kakao" | "google" | "quick";
+}
+
+interface SignedInUserSummary {
+  email: string;
+  name: string;
+  provider: string;
+}
+
 export default function AdminPage() {
-  const [inputKey, setInputKey] = useState("");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [adminUser, setAdminUser] = useState<AdminAccountInfo | null>(null);
+  const [unauthorizedUser, setUnauthorizedUser] = useState<SignedInUserSummary | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -80,6 +109,7 @@ export default function AdminPage() {
 
       if (fbRes.status === 401 || fbRes.status === 403) {
         setIsAuthenticated(false);
+        setAdminUser(null);
         return;
       }
 
@@ -112,7 +142,7 @@ export default function AdminPage() {
     }
   }, []);
 
-  // 마운트 시 레거시 평문 스토리지 정리 및 서명 세션 쿠키 확인
+  // 마운트 시 레거시 평문 스토리지 정리 및 소셜 관리자 세션 쿠키 확인
   useEffect(() => {
     try {
       sessionStorage.removeItem("maumdata_admin_key");
@@ -124,11 +154,45 @@ export default function AdminPage() {
     let cancelled = false;
     (async () => {
       try {
+        const params = new URLSearchParams(window.location.search);
+        const oauthLogin = params.get("oauth_login");
+        const authError = params.get("auth_error");
+
+        if (authError && !cancelled) {
+          if (
+            authError === "kakao_not_configured" ||
+            authError === "google_not_configured" ||
+            authError === "naver_not_configured"
+          ) {
+            setError(
+              "선택하신 소셜 로그인 연동이 일시적으로 준비 중입니다. 다른 공식 소셜 계정을 이용해 주세요."
+            );
+          } else if (authError === "oauth_state_invalid") {
+            setError(
+              "소셜 로그인 보안 검증이 만료되었거나 유효하지 않습니다. 다시 시도해 주세요."
+            );
+          } else {
+            setError("소셜 로그인 인증 처리에 실패했습니다. 다시 시도해 주세요.");
+          }
+        }
+
         const res = await fetch("/api/admin/login", { cache: "no-store" });
         const data = await res.json().catch(() => ({}));
-        if (!cancelled && res.ok && data.authenticated) {
+
+        if (oauthLogin === "1" || authError) {
+          window.history.replaceState({}, "", "/admin");
+        }
+
+        if (!cancelled && res.ok && data.authenticated && data.admin) {
           setIsAuthenticated(true);
+          setAdminUser(data.admin);
+          setUnauthorizedUser(null);
+          setLoggedInUser(data.admin);
           await loadAllAdminData();
+        } else if (!cancelled && data.forbidden && data.signedInUser) {
+          setIsAuthenticated(false);
+          setAdminUser(null);
+          setUnauthorizedUser(data.signedInUser);
         }
       } catch {
         // ignore network errors on initial check
@@ -142,34 +206,50 @@ export default function AdminPage() {
     };
   }, [loadAllAdminData]);
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputKey.trim()) return;
+  const handleSocialLogin = (provider: "naver" | "kakao" | "google") => {
+    setError("");
+    const origin = window.location.origin;
+    const adminReturnTo = "/admin";
 
-    setLoading(true);
+    if (provider === "google" && isInAppMessengerWebView()) {
+      const ua = navigator.userAgent || "";
+      const target = `${origin}/api/auth/google?returnTo=${encodeURIComponent(adminReturnTo)}`;
+      if (/Android/i.test(ua)) {
+        const hostAndPath = target.replace(/^https?:\/\//, "");
+        const scheme = target.startsWith("https") ? "https" : "http";
+        window.location.href = `intent://${hostAndPath}#Intent;scheme=${scheme};package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(
+          target
+        )};end`;
+        return;
+      }
+      setError(
+        "카카오톡·인앱 브라우저에서는 Google 보안 정책상 구글 로그인이 제한됩니다. 네이버 또는 카카오 로그인을 이용해 주세요."
+      );
+      return;
+    }
+
+    window.location.href = `/api/auth/${provider}?returnTo=${encodeURIComponent(adminReturnTo)}`;
+  };
+
+  const clearAdminClientState = () => {
+    setLoggedInUser(null);
+    setIsAuthenticated(false);
+    setAdminUser(null);
+    setUnauthorizedUser(null);
+    setFeedbacks([]);
+    setEditRequests([]);
+    setVerifications([]);
+    setNoNameBusinesses([]);
+  };
+
+  const handleSwitchAccount = async () => {
     setError("");
     try {
-      const loginRes = await fetch("/api/admin/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: inputKey.trim() }),
-      });
-
-      const data = await loginRes.json().catch(() => ({}));
-      if (!loginRes.ok || !data.success) {
-        throw new Error(data.error || "관리자 비밀번호가 올바르지 않습니다.");
-      }
-
-      setInputKey("");
-      setIsAuthenticated(true);
-      await loadAllAdminData();
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "로그인에 실패했습니다.";
-      setError(message);
-      setIsAuthenticated(false);
-    } finally {
-      setLoading(false);
+      await fetch("/api/admin/logout", { method: "POST" });
+    } catch {
+      // ignore logout network errors
     }
+    clearAdminClientState();
   };
 
   const handleLogout = async () => {
@@ -179,12 +259,7 @@ export default function AdminPage() {
     } catch {
       // ignore logout network errors
     }
-    setIsAuthenticated(false);
-    setInputKey("");
-    setFeedbacks([]);
-    setEditRequests([]);
-    setVerifications([]);
-    setNoNameBusinesses([]);
+    clearAdminClientState();
   };
 
   const handleReviewVerification = async (
@@ -368,55 +443,177 @@ export default function AdminPage() {
           <h1 style={{ fontSize: "1.45rem", fontWeight: 800, color: "#ffffff", margin: "0 0 8px 0" }}>
             관리자 콘솔 로그인
           </h1>
-          <p style={{ fontSize: "0.86rem", color: "#94a3b8", marginBottom: "24px", lineHeight: 1.5 }}>
-            관리자 전용 독립 운영 포털입니다. 보안 비밀번호를 입력해 주세요.
+          <p style={{ fontSize: "0.86rem", color: "#94a3b8", marginBottom: "22px", lineHeight: 1.55 }}>
+            승인된 관리자 전용 독립 운영 포털입니다. 공식 소셜 계정으로 본인 인증 후 입장해 주세요.
           </p>
 
-          <form onSubmit={handleLogin} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-            <input
-              type="password"
-              placeholder="관리자 인증키 입력"
-              value={inputKey}
-              onChange={(e) => setInputKey(e.target.value)}
-              required
-              autoFocus
-              autoComplete="current-password"
+          {unauthorizedUser && (
+            <div
               style={{
-                padding: "14px",
-                borderRadius: "12px",
-                border: "1px solid rgba(148, 163, 184, 0.24)",
-                backgroundColor: "rgba(15, 23, 42, 0.9)",
-                color: "#ffffff",
-                fontSize: "0.98rem",
-                outline: "none",
-                textAlign: "center",
-              }}
-            />
-
-            {error && (
-              <div style={{ color: "#f87171", fontSize: "0.85rem", fontWeight: 600 }}>
-                ⚠️ {error}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="btn-primary"
-              style={{
-                padding: "14px",
-                borderRadius: "12px",
-                border: "none",
-                backgroundColor: "var(--color-primary)",
-                color: "#ffffff",
-                fontWeight: 800,
-                fontSize: "0.96rem",
-                cursor: loading ? "wait" : "pointer",
+                marginBottom: "18px",
+                padding: "14px 16px",
+                borderRadius: "14px",
+                backgroundColor: "rgba(239, 68, 68, 0.12)",
+                border: "1px solid rgba(248, 113, 113, 0.35)",
+                textAlign: "left",
+                display: "flex",
+                flexDirection: "column",
+                gap: "8px",
               }}
             >
-              {loading ? "인증 중..." : "관리자 콘솔 입장"}
+              <div style={{ fontSize: "0.84rem", fontWeight: 800, color: "#fca5a5" }}>
+                ⛔ 관리자 접근 권한 없음
+              </div>
+              <div style={{ fontSize: "0.8rem", color: "#fecaca", lineHeight: 1.5 }}>
+                현재 로그인된 계정(
+                <strong>{unauthorizedUser.name || "회원"}</strong> · {unauthorizedUser.email} ·{" "}
+                {getProviderLabel(unauthorizedUser.provider)})은 관리자 권한이 없는 계정입니다.
+                승인된 관리자 소셜 계정으로 다시 로그인해 주세요.
+              </div>
+              <button
+                type="button"
+                onClick={handleSwitchAccount}
+                style={{
+                  alignSelf: "flex-start",
+                  padding: "7px 12px",
+                  borderRadius: "8px",
+                  border: "1px solid rgba(252, 165, 165, 0.45)",
+                  backgroundColor: "rgba(15, 23, 42, 0.7)",
+                  color: "#fee2e2",
+                  fontSize: "0.78rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                현재 계정 로그아웃 후 전환
+              </button>
+            </div>
+          )}
+
+          {error && (
+            <div
+              style={{
+                marginBottom: "16px",
+                padding: "11px 14px",
+                borderRadius: "12px",
+                backgroundColor: "rgba(245, 158, 11, 0.12)",
+                border: "1px solid rgba(251, 191, 36, 0.3)",
+                color: "#fcd34d",
+                fontSize: "0.83rem",
+                fontWeight: 600,
+                lineHeight: 1.45,
+              }}
+            >
+              ⚠️ {error}
+            </div>
+          )}
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "11px" }}>
+            <button
+              type="button"
+              onClick={() => handleSocialLogin("naver")}
+              style={{
+                width: "100%",
+                padding: "14px 16px",
+                borderRadius: "12px",
+                border: "none",
+                backgroundColor: "#03C75A",
+                color: "#ffffff",
+                fontWeight: 800,
+                fontSize: "0.95rem",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "8px",
+              }}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path d="M13.5 10.6L6.2 0H0v20h6.5V9.4L13.8 20H20V0h-6.5v10.6z" />
+              </svg>
+              <span>네이버로 관리자 로그인</span>
             </button>
-          </form>
+
+            <button
+              type="button"
+              onClick={() => handleSocialLogin("kakao")}
+              style={{
+                width: "100%",
+                padding: "14px 16px",
+                borderRadius: "12px",
+                border: "none",
+                backgroundColor: "#FEE500",
+                color: "#191919",
+                fontWeight: 800,
+                fontSize: "0.95rem",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "8px",
+              }}
+            >
+              <span>💬</span>
+              <span>카카오로 관리자 로그인</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSocialLogin("google")}
+              style={{
+                width: "100%",
+                padding: "14px 16px",
+                borderRadius: "12px",
+                border: "1px solid rgba(255, 255, 255, 0.16)",
+                backgroundColor: "#ffffff",
+                color: "#1e293b",
+                fontWeight: 700,
+                fontSize: "0.95rem",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "9px",
+              }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
+                />
+              </svg>
+              <span>Google 계정으로 관리자 로그인</span>
+            </button>
+          </div>
+
+          <div
+            style={{
+              marginTop: "16px",
+              fontSize: "0.75rem",
+              color: "#64748b",
+              lineHeight: 1.5,
+            }}
+          >
+            비밀번호 로그인은 비활성화되었으며 공식 OAuth 2.0 소셜 세션으로만 접근할 수 있습니다.
+          </div>
 
           <div style={{ marginTop: "22px" }}>
             <Link
@@ -474,6 +671,54 @@ export default function AdminPage() {
               독립 운영·심사 관리 콘솔
             </div>
           </div>
+
+          {adminUser && (
+            <div
+              style={{
+                padding: "12px",
+                borderRadius: "12px",
+                backgroundColor: "rgba(16, 185, 129, 0.08)",
+                border: "1px solid rgba(52, 211, 153, 0.24)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "4px",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "6px",
+                }}
+              >
+                <strong style={{ fontSize: "0.84rem", color: "#f8fafc" }}>
+                  {adminUser.name || "관리자"}
+                </strong>
+                <span
+                  style={{
+                    fontSize: "0.68rem",
+                    fontWeight: 800,
+                    padding: "2px 7px",
+                    borderRadius: "999px",
+                    backgroundColor: "rgba(16, 185, 129, 0.2)",
+                    color: "#6ee7b7",
+                  }}
+                >
+                  {getProviderLabel(adminUser.provider)}
+                </span>
+              </div>
+              <div
+                style={{
+                  fontSize: "0.75rem",
+                  color: "#cbd5e1",
+                  wordBreak: "break-all",
+                }}
+              >
+                {adminUser.email}
+              </div>
+            </div>
+          )}
 
           <nav style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
             {[

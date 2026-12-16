@@ -27,8 +27,13 @@ export async function GET(request: NextRequest) {
   const redirectUri = `${baseOrigin}/api/auth/kakao/callback`;
 
   const stateInfo = verifySignedOAuthState(rawState, cookieNonce);
-  const errorBasePath =
-    stateInfo.valid && stateInfo.returnTo.startsWith("/login") ? "/login" : "/contracts";
+  const errorBasePath = stateInfo.valid
+    ? stateInfo.returnTo.startsWith("/admin")
+      ? "/admin"
+      : stateInfo.returnTo.startsWith("/login")
+        ? "/login"
+        : "/contracts"
+    : "/contracts";
 
   if (!code) {
     const safeTarget = stateInfo.valid ? stateInfo.returnTo : "/contracts";
@@ -86,8 +91,8 @@ export async function GET(request: NextRequest) {
     const kakaoAcc = userData.kakao_account;
     const isVerifiedEmail =
       Boolean(kakaoAcc?.email) &&
-      kakaoAcc?.is_email_valid !== false &&
-      kakaoAcc?.is_email_verified !== false;
+      kakaoAcc?.is_email_valid === true &&
+      kakaoAcc?.is_email_verified === true;
     const email = isVerifiedEmail
       ? String(kakaoAcc.email).trim().toLowerCase()
       : `kakao_${kakaoId}@maumdata.user`;

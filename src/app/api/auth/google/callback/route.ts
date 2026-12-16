@@ -27,8 +27,13 @@ export async function GET(request: NextRequest) {
   const redirectUri = `${baseOrigin}/api/auth/google/callback`;
 
   const stateInfo = verifySignedOAuthState(rawState, cookieNonce);
-  const errorBasePath =
-    stateInfo.valid && stateInfo.returnTo.startsWith("/login") ? "/login" : "/contracts";
+  const errorBasePath = stateInfo.valid
+    ? stateInfo.returnTo.startsWith("/admin")
+      ? "/admin"
+      : stateInfo.returnTo.startsWith("/login")
+        ? "/login"
+        : "/contracts"
+    : "/contracts";
 
   if (!code) {
     const safeTarget = stateInfo.valid ? stateInfo.returnTo : "/contracts";
@@ -77,7 +82,7 @@ export async function GET(request: NextRequest) {
     }
     const name = userData.name || "구글 회원";
     const isVerifiedEmail =
-      Boolean(userData.email) && userData.verified_email !== false;
+      Boolean(userData.email) && userData.verified_email === true;
     const email = isVerifiedEmail
       ? String(userData.email).trim().toLowerCase()
       : `google_${googleId}@maumdata.user`;

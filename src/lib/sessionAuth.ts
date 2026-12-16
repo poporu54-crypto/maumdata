@@ -12,6 +12,7 @@ export const ADMIN_COOKIE_NAME = "admin_session";
 export const USER_COOKIE_NAME = "md_user_session";
 export const OAUTH_NONCE_COOKIE_NAME = "maumdata_oauth_nonce";
 export const MAX_PASSWORD_BYTES = 128;
+const DEFAULT_ADMIN_EMAILS = ["mktf0092@naver.com"] as const;
 
 export interface SessionUserPayload {
   id: string;
@@ -108,6 +109,50 @@ export function verifyAdminSessionToken(token: string | undefined | null): boole
   }
 }
 
+export function getAllowedAdminEmails(): string[] {
+  const raw = (process.env.ADMIN_EMAILS || "").trim();
+  if (!raw) {
+    return [...DEFAULT_ADMIN_EMAILS];
+  }
+  const parsed = raw
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter((e) => e.includes("@"));
+  return parsed.length > 0 ? parsed : [...DEFAULT_ADMIN_EMAILS];
+}
+
+export function isAllowedAdminEmail(email: string | null | undefined): boolean {
+  if (!email || typeof email !== "string") return false;
+  const normalized = email.trim().toLowerCase();
+  if (!normalized || !normalized.includes("@")) return false;
+  const allowlist = getAllowedAdminEmails();
+  return allowlist.some((allowed) => safeStringEqual(normalized, allowed));
+}
+
+export function isAdminSocialUser(
+  user: SessionUserPayload | null | undefined
+): user is SessionUserPayload {
+  if (!user) return false;
+  if (
+    user.provider !== "naver" &&
+    user.provider !== "kakao" &&
+    user.provider !== "google"
+  ) {
+    return false;
+  }
+  return isAllowedAdminEmail(user.email);
+}
+
+export function getAuthenticatedAdminUser(
+  req: NextRequest
+): SessionUserPayload | null {
+  const cookieToken = req.cookies.get(USER_COOKIE_NAME)?.value;
+  if (!cookieToken) return null;
+  const user = verifySignedUserSessionToken(cookieToken);
+  if (!isAdminSocialUser(user)) return null;
+  return user;
+}
+
 export function verifyAdminPassword(inputKey: string | null | undefined): boolean {
   const configured = (process.env.ADMIN_PASSWORD || "").trim();
   if (!configured || !inputKey) return false;
@@ -121,8 +166,7 @@ export function verifyAdminApiKey(inputKey: string | null | undefined): boolean 
 }
 
 export function isAdminCookieRequest(req: NextRequest): boolean {
-  const cookieToken = req.cookies.get(ADMIN_COOKIE_NAME)?.value;
-  return verifyAdminSessionToken(cookieToken);
+  return getAuthenticatedAdminUser(req) !== null;
 }
 
 export function isAdminRequest(req: NextRequest): boolean {

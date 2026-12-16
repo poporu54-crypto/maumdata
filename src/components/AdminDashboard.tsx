@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { setLoggedInUser } from "@/lib/contractStorage";
 
 export interface TimelineEvent {
   date: string;
@@ -181,7 +182,8 @@ export default function AdminDashboard({
     try {
       const res = await fetch("/api/admin/logout", { method: "POST" });
       if (res.ok) {
-        router.push("/admin/login");
+        setLoggedInUser(null);
+        router.push("/admin");
         router.refresh();
       }
     } catch (err) {

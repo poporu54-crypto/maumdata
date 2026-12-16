@@ -4,6 +4,7 @@ import {
   clearUserSessionCookie,
   createSignedUserSessionToken,
   getAuthenticatedContractUser,
+  isAdminSocialUser,
   SessionUserPayload,
   setUserSessionCookie,
   verifyAndConsumeOAuthExchangeToken,
@@ -42,7 +43,7 @@ export async function GET(request: NextRequest) {
   const user = getAuthenticatedContractUser(request);
   if (!user) {
     return NextResponse.json(
-      { authenticated: false, user: null },
+      { authenticated: false, user: null, isAdmin: false },
       { headers: NO_STORE_HEADERS }
     );
   }
@@ -50,6 +51,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json(
     {
       authenticated: true,
+      isAdmin: isAdminSocialUser(user),
       user: buildClientUserResponse(request, user, token),
     },
     { headers: NO_STORE_HEADERS }
@@ -89,6 +91,7 @@ export async function POST(request: NextRequest) {
       const res = NextResponse.json(
         {
           success: true,
+          isAdmin: isAdminSocialUser(verified),
           user: buildClientUserResponse(request, verified, freshToken),
         },
         { headers: NO_STORE_HEADERS }

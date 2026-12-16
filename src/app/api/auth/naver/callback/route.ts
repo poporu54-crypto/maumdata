@@ -26,8 +26,13 @@ export async function GET(request: NextRequest) {
   const baseOrigin = getSafeBaseOrigin(request);
 
   const stateInfo = verifySignedOAuthState(rawState, cookieNonce);
-  const errorBasePath =
-    stateInfo.valid && stateInfo.returnTo.startsWith("/login") ? "/login" : "/contracts";
+  const errorBasePath = stateInfo.valid
+    ? stateInfo.returnTo.startsWith("/admin")
+      ? "/admin"
+      : stateInfo.returnTo.startsWith("/login")
+        ? "/login"
+        : "/contracts"
+    : "/contracts";
 
   if (!code) {
     const safeTarget = stateInfo.valid ? stateInfo.returnTo : "/login";
