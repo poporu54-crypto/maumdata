@@ -35,13 +35,16 @@ const EXCLUDED_NON_CONSUMER_SECTOR_RE =
   /(건설|토목|부동산|금융|보험|증권|은행|자산운용|투자자문|법무|세무|회계|노무|병원|의원|치과|한의원|약국|지주|홀딩스|인력|파견|청소|경비|운수|물류창고|폐기물)/;
 
 const CONSUMER_BRAND_SECTOR_RE =
-  /(화장품|뷰티|식료품|식품|음료|제과|제빵|커피|차류|가전|전자제품|통신\s*및\s*방송\s*장비|통신기기|컴퓨터|주변기기|생활용품|가정용|가구|침구|의류|패션|신발|가방|유아|완구|반려동물|사료|건강기능|영양제|소매|전자상거래|통신판매|종합소매|백화점|마트|편의점|스포츠용품|캠핑|문구|사무용품)/;
+  /(화장품|뷰티|식료품|식품|음료|제과|제빵|커피|차류|가전|전자제품|통신\s*및\s*방송\s*장비|통신기기|컴퓨터|주변기기|생활용품|가정용|가구|침구|의류|패션|신발|가방|유아|완구|반려동물|사료|건강기능|영양제|소매|전자\s*상거래|통신\s*판매|종합소매|백화점|마트|편의점|스포츠용품|캠핑|문구|사무용품)/;
+
+const MAJOR_CONSUMER_BRAND_NAME_RE =
+  /(삼성전자|LG전자|애플코리아|다이슨|샤오미|소니코리아|필립스|쿠쿠|코웨이|위닉스|오뚜기|농심|CJ제일제당|동서식품|아모레퍼시픽|올리브영|무신사|컬리|쿠팡)/i;
 
 const FOOD_OR_FNB_RE =
   /(식품|식료품|음료|소스|장류|조미료|면류|식자재|축산|수산|농산|유가공|제과|제빵|커피|차류|주방|외식|프랜차이즈)/;
 
 function cleanBrandKeyword(rawName: string): string {
-  return String(rawName || "")
+  const normalized = String(rawName || "")
     .replace(/\([^)]*(?:Co\.|Ltd|Inc|Corp|LLC|GmbH|주식회사|유한회사)[^)]*\)/gi, " ")
     .replace(/\([^)]*[A-Za-z]{4,}[^)]*\)/g, " ")
     .replace(/(?:주식회사|유한회사|합자회사|합명회사|영농조합법인|농업회사법인|사단법인|재단법인)/g, " ")
@@ -50,6 +53,29 @@ function cleanBrandKeyword(rawName: string): string {
     .replace(/[^\p{L}\p{N}\s.&-]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
+
+  if (!normalized) return "";
+  const tokens = normalized.split(" ");
+  const deduped = tokens.filter(
+    (t, i) => i === 0 || t.toLowerCase() !== tokens[i - 1].toLowerCase()
+  );
+  return deduped.join(" ").trim();
+}
+
+function extractPrimaryBrandKeyword(
+  brandName?: string | null,
+  companyName?: string | null
+): string {
+  const rawBrand = String(brandName || "").trim();
+  if (rawBrand) {
+    for (const seg of rawBrand.split(/[,/|;]/)) {
+      const cleaned = cleanBrandKeyword(seg);
+      if (cleaned.length >= 2) {
+        return cleaned;
+      }
+    }
+  }
+  return cleanBrandKeyword(companyName || "");
 }
 
 /**
@@ -73,16 +99,14 @@ export function resolveBusinessBrandSynergy(params: {
     return null;
   }
 
-  const isKnownConsumerBrand = Boolean(params.brandName && params.brandName.trim().length >= 2);
-  if (!isKnownConsumerBrand && !CONSUMER_BRAND_SECTOR_RE.test(combined)) {
+  if (
+    !CONSUMER_BRAND_SECTOR_RE.test(combined) &&
+    !MAJOR_CONSUMER_BRAND_NAME_RE.test(combined)
+  ) {
     return null;
   }
 
-  const rawPreferred =
-    params.brandName && params.brandName.trim().length >= 2
-      ? params.brandName.trim()
-      : companyText;
-  const brandQuery = cleanBrandKeyword(rawPreferred);
+  const brandQuery = extractPrimaryBrandKeyword(params.brandName, companyText);
   if (brandQuery.length < 2) return null;
 
   const isFoodOrFnbSupply = FOOD_OR_FNB_RE.test(combined);
