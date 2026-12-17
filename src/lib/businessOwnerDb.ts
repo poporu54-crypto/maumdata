@@ -56,6 +56,13 @@ export interface OwnedBusinessSummary {
   companyName: string;
   bStt: string | null;
   bSttCd: string | null;
+  ceoName: string | null;
+  sector: string | null;
+  address: string | null;
+  startDt: string | null;
+  viewCount: number;
+  npsEmployees: number;
+  listingStatus: string | null;
   role: string;
   verifiedMethod: string;
   verifiedAt: string;
@@ -289,6 +296,13 @@ export async function getUserOwnedBusinesses(
        b.b_nm,
        b.b_stt,
        b.b_stt_cd,
+       b.p_nm,
+       b.b_sector,
+       b.b_adr,
+       b.start_dt,
+       COALESCE(b.view_count, 0)::int AS view_count,
+       COALESCE(b.nps_sbscrb_nmps, 0)::int AS nps_employees,
+       b.listing_status,
        cp.is_official_verified,
        cp.tagline,
        cp.custom_intro,
@@ -319,6 +333,13 @@ export async function getUserOwnedBusinesses(
     companyName: row.b_nm ? String(row.b_nm) : String(row.b_no),
     bStt: row.b_stt ? String(row.b_stt) : null,
     bSttCd: row.b_stt_cd ? String(row.b_stt_cd) : null,
+    ceoName: row.p_nm ? String(row.p_nm) : null,
+    sector: row.b_sector ? String(row.b_sector) : null,
+    address: row.b_adr ? String(row.b_adr) : null,
+    startDt: row.start_dt ? String(row.start_dt) : null,
+    viewCount: Number(row.view_count) || 0,
+    npsEmployees: Number(row.nps_employees) || 0,
+    listingStatus: row.listing_status ? String(row.listing_status) : null,
     role: String(row.role || "기업 관리자"),
     verifiedMethod: String(row.verified_method || "NTS_AND_ADMIN"),
     verifiedAt: row.verified_at

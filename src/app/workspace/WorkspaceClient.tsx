@@ -16,6 +16,16 @@ import type {
   HiringStatus,
   OwnedBusinessSummary,
 } from "@/lib/businessOwnerDb";
+import {
+  COVER_THEMES,
+  PRESET_CULTURE_TAGS,
+  computeProfileChecklist,
+  formatBNoDisplay,
+  type WorkspaceContractSummary,
+} from "./workspaceShared";
+import WorkspaceLandingShowcase from "./WorkspaceLandingShowcase";
+import ExecutiveOfficeBanner from "./ExecutiveOfficeBanner";
+import ExecutiveOfficeSideboard from "./ExecutiveOfficeSideboard";
 
 type WorkspaceTab = "overview" | "verify" | "studio";
 
@@ -50,66 +60,12 @@ interface OfficialCompanySummary {
   hasValuation: boolean;
 }
 
-const COVER_THEMES: Array<{
-  id: CoverThemeId;
-  label: string;
-  desc: string;
-  gradient: string;
-  swatch: string;
-}> = [
-  {
-    id: "executive-navy",
-    label: "이그제큐티브 네이비",
-    desc: "신뢰감 있는 딥 네이비",
-    gradient: "linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)",
-    swatch: "#1e3a8a",
-  },
-  {
-    id: "slate-platinum",
-    label: "슬레이트 플래티넘",
-    desc: "모던 메탈릭 그레이",
-    gradient: "linear-gradient(135deg, #1e293b 0%, #475569 100%)",
-    swatch: "#475569",
-  },
-  {
-    id: "emerald-growth",
-    label: "에메랄드 그로스",
-    desc: "친환경·성장 기업 톤",
-    gradient: "linear-gradient(135deg, #064e3b 0%, #047857 100%)",
-    swatch: "#047857",
-  },
-  {
-    id: "royal-indigo",
-    label: "로얄 인디고",
-    desc: "테크·혁신 브랜드 톤",
-    gradient: "linear-gradient(135deg, #312e81 0%, #4338ca 100%)",
-    swatch: "#4338ca",
-  },
-  {
-    id: "warm-obsidian",
-    label: "웜 옵시디언",
-    desc: "프리미엄 블랙·차콜",
-    gradient: "linear-gradient(135deg, #18181b 0%, #3f3f46 100%)",
-    swatch: "#27272a",
-  },
-];
-
-const PRESET_CULTURE_TAGS = [
-  "주4.5일제",
-  "유연근무제",
-  "재택근무",
-  "성과급",
-  "스톡옵션",
-  "복지포인트",
-  "중식지원",
-  "직무교육비",
-];
-
-function formatBNoDisplay(bNo: string): string {
-  const digits = bNo.replace(/[^0-9]/g, "");
-  if (digits.length !== 10) return bNo;
-  return `${digits.slice(0, 3)}-${digits.slice(3, 5)}-${digits.slice(5)}`;
-}
+const EMPTY_CONTRACT_SUMMARY: WorkspaceContractSummary = {
+  total: 0,
+  completed: 0,
+  pending: 0,
+  recent: [],
+};
 
 async function resizeLogoToDataUrl(file: File): Promise<string> {
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
@@ -237,8 +193,11 @@ export default function WorkspaceClient() {
 
   const [loading, setLoading] = useState(true);
   const [currentUser, setCurrentUser] = useState<ContractUser | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [ownedBusinesses, setOwnedBusinesses] = useState<OwnedBusinessSummary[]>([]);
   const [requests, setRequests] = useState<BusinessVerificationRequest[]>([]);
+  const [contractSummary, setContractSummary] =
+    useState<WorkspaceContractSummary>(EMPTY_CONTRACT_SUMMARY);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("overview");
   const initialClaimHandledRef = useRef(false);
 
@@ -325,8 +284,21 @@ export default function WorkspaceClient() {
       ? ovData.requests
       : [];
 
+    setIsAdmin(Boolean(ovData.isAdmin));
     setOwnedBusinesses(owned);
     setRequests(reqs);
+    if (ovData.contractSummary && typeof ovData.contractSummary === "object") {
+      setContractSummary({
+        total: Number(ovData.contractSummary.total) || 0,
+        completed: Number(ovData.contractSummary.completed) || 0,
+        pending: Number(ovData.contractSummary.pending) || 0,
+        recent: Array.isArray(ovData.contractSummary.recent)
+          ? ovData.contractSummary.recent
+          : [],
+      });
+    } else {
+      setContractSummary(EMPTY_CONTRACT_SUMMARY);
+    }
 
     setSelectedBNo((prev) => {
       if (prev && owned.some((b) => b.bNo === prev)) return prev;
@@ -376,13 +348,16 @@ export default function WorkspaceClient() {
         if (!sessRes.ok || !sessData.authenticated || !sessData.user?.id) {
           setLoggedInUser(null);
           setCurrentUser(null);
+          setIsAdmin(false);
           setOwnedBusinesses([]);
           setRequests([]);
+          setContractSummary(EMPTY_CONTRACT_SUMMARY);
           return;
         }
 
         setLoggedInUser(sessData.user);
         setCurrentUser(sessData.user);
+        setIsAdmin(Boolean(sessData.isAdmin));
         setApplicantName((prev) => prev || sessData.user.name || "");
 
         const ov = await loadWorkspaceOverview();
@@ -480,8 +455,10 @@ export default function WorkspaceClient() {
     }
     setLoggedInUser(null);
     setCurrentUser(null);
+    setIsAdmin(false);
     setOwnedBusinesses([]);
     setRequests([]);
+    setContractSummary(EMPTY_CONTRACT_SUMMARY);
     showAppToast("로그아웃되었습니다.");
   };
 
@@ -704,6 +681,23 @@ export default function WorkspaceClient() {
   const activeThemeObj =
     COVER_THEMES.find((t) => t.id === coverTheme) || COVER_THEMES[0];
 
+  const primaryBiz = ownedBusinesses[0] || null;
+  const totalBizViews = ownedBusinesses.reduce(
+    (sum, biz) => sum + (Number(biz.viewCount) || 0),
+    0
+  );
+  const primaryChecklist = computeProfileChecklist(primaryBiz?.profile);
+
+  const handleCopyBizLink = async (bNo: string) => {
+    const url = `https://www.maumdata.com/biz/${bNo}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      showAppToast("공식 기업 상세페이지 링크가 복사되었습니다.");
+    } catch {
+      showAppToast(`기업 주소: ${url}`);
+    }
+  };
+
   if (loading) {
     return (
       <div
@@ -722,162 +716,13 @@ export default function WorkspaceClient() {
     );
   }
 
-  // 비로그인 상태 안내 화면
+  // 비로그인 상태 안내 화면 (1440px 홍보·기능 쇼케이스)
   if (!currentUser) {
     return (
-      <div
-        style={{
-          backgroundColor: "var(--bg-color-main)",
-          minHeight: "calc(100vh - 64px)",
-          padding: "32px 0 80px 0",
-        }}
-      >
-        <div className="container">
-          <div
-            className="card"
-            style={{
-              maxWidth: "760px",
-              margin: "0 auto",
-              padding: "42px 32px",
-              borderRadius: "24px",
-              border: "1px solid var(--color-border)",
-              backgroundColor: "var(--bg-color-card)",
-              boxShadow: "var(--shadow-md)",
-              textAlign: "center",
-            }}
-          >
-            <div
-              style={{
-                width: "64px",
-                height: "64px",
-                margin: "0 auto 18px auto",
-                borderRadius: "20px",
-                background: "linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)",
-                color: "#ffffff",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: "1.8rem",
-              }}
-            >
-              🏢
-            </div>
-            <h1
-              style={{
-                margin: "0 0 10px 0",
-                fontSize: "1.6rem",
-                fontWeight: 800,
-                color: "var(--color-text-main)",
-              }}
-            >
-              내 기업 관리 센터 (Executive Workspace)
-            </h1>
-            <p
-              style={{
-                margin: "0 auto 24px auto",
-                maxWidth: "540px",
-                fontSize: "0.94rem",
-                color: "var(--color-text-sub)",
-                lineHeight: 1.6,
-              }}
-            >
-              {claimParam
-                ? `사업자번호 ${formatBNoDisplay(claimParam)} 기업의 공식 관리자 인증을 진행하려면 먼저 로그인해 주세요.`
-                : "국세청 3중 진위 확인을 통해 기업 공식 관리자 권한을 인증받고, 브랜드 프로필 꾸미기와 급여·재무 지표 비공개 설정을 직접 관리하세요."}
-            </p>
-
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
-                gap: "12px",
-                textAlign: "left",
-                marginBottom: "28px",
-              }}
-            >
-              <div
-                style={{
-                  padding: "14px 16px",
-                  borderRadius: "14px",
-                  backgroundColor: "var(--bg-color-main)",
-                  border: "1px solid var(--color-border)",
-                }}
-              >
-                <div style={{ fontWeight: 800, fontSize: "0.86rem", marginBottom: "4px" }}>
-                  🛡️ 공식 기업 인증 배지
-                </div>
-                <div style={{ fontSize: "0.78rem", color: "var(--color-text-sub)" }}>
-                  국세청 대표자·개업일 대조 및 증빙서류 심사
-                </div>
-              </div>
-              <div
-                style={{
-                  padding: "14px 16px",
-                  borderRadius: "14px",
-                  backgroundColor: "var(--bg-color-main)",
-                  border: "1px solid var(--color-border)",
-                }}
-              >
-                <div style={{ fontWeight: 800, fontSize: "0.86rem", marginBottom: "4px" }}>
-                  🎨 브랜드·채용 스튜디오
-                </div>
-                <div style={{ fontSize: "0.78rem", color: "var(--color-text-sub)" }}>
-                  로고, 커버 테마, 복지 태그, 채용 링크 등록
-                </div>
-              </div>
-              <div
-                style={{
-                  padding: "14px 16px",
-                  borderRadius: "14px",
-                  backgroundColor: "var(--bg-color-main)",
-                  border: "1px solid var(--color-border)",
-                }}
-              >
-                <div style={{ fontWeight: 800, fontSize: "0.86rem", marginBottom: "4px" }}>
-                  🔒 민감 금액 비공개
-                </div>
-                <div style={{ fontSize: "0.78rem", color: "var(--color-text-sub)" }}>
-                  급여·결산 재무·시가총액 노출 여부 개별 제어
-                </div>
-              </div>
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "center", gap: "12px", flexWrap: "wrap" }}>
-              <Link
-                href={loginHref}
-                prefetch={false}
-                className="btn-primary"
-                style={{
-                  padding: "14px 28px",
-                  borderRadius: "12px",
-                  backgroundColor: "var(--color-primary)",
-                  color: "#ffffff",
-                  fontWeight: 800,
-                  fontSize: "0.96rem",
-                  boxShadow: "0 4px 14px rgba(49, 130, 246, 0.28)",
-                }}
-              >
-                로그인하고 기업 관리 시작하기 ➔
-              </Link>
-              <Link
-                href="/"
-                prefetch={false}
-                style={{
-                  padding: "14px 20px",
-                  borderRadius: "12px",
-                  border: "1px solid var(--color-border)",
-                  backgroundColor: "var(--bg-color-main)",
-                  color: "var(--color-text-main)",
-                  fontWeight: 700,
-                  fontSize: "0.92rem",
-                }}
-              >
-                홈으로 돌아가기
-              </Link>
-            </div>
-          </div>
-        </div>
-      </div>
+      <WorkspaceLandingShowcase
+        claimParam={claimParam}
+        loginHref={loginHref}
+      />
     );
   }
 
@@ -886,123 +731,161 @@ export default function WorkspaceClient() {
       style={{
         backgroundColor: "var(--bg-color-main)",
         minHeight: "calc(100vh - 64px)",
-        padding: "32px 0 80px 0",
+        padding: "28px 0 84px 0",
       }}
     >
-      <div className="container">
-        {/* 상단 프로필 · 퀵 액션 바 */}
-        <div
-          className="card"
-          style={{
-            padding: "22px 24px",
-            borderRadius: "20px",
-            border: "1px solid var(--color-border)",
-            backgroundColor: "var(--bg-color-card)",
-            marginBottom: "22px",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "16px",
-          }}
-        >
-          <div>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-              <h1
-                style={{
-                  margin: 0,
-                  fontSize: "1.45rem",
-                  fontWeight: 800,
-                  color: "var(--color-text-main)",
-                }}
-              >
-                🏢 내 기업 관리 센터
-              </h1>
-              <span
-                style={{
-                  fontSize: "0.74rem",
-                  fontWeight: 800,
-                  padding: "3px 9px",
-                  borderRadius: "999px",
-                  backgroundColor: "var(--color-info-bg)",
-                  color: "var(--color-info-text)",
-                  border: "1px solid var(--color-info-border)",
-                }}
-              >
-                보유 기업 {ownedBusinesses.length}곳
+      <div className="workspace-container">
+        {/* 1. 임원 사무실 파노라마 헤더 */}
+        <ExecutiveOfficeBanner
+          currentUser={currentUser}
+          primaryBiz={primaryBiz}
+          ownedCount={ownedBusinesses.length}
+          isAdmin={isAdmin}
+          onLogout={handleLogout}
+        />
+
+        {/* 2. 4열 실데이터 경영 KPI 스트립 */}
+        <section className="exec-office-kpi-grid" aria-label="임원실 주요 현황 지표">
+          <div
+            className="card"
+            style={{
+              padding: "16px 18px",
+              borderRadius: "16px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--bg-color-card)",
+              display: "flex",
+              flexDirection: "column",
+              gap: "4px",
+            }}
+          >
+            <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--color-text-desc)" }}>
+              공식 관리 기업
+            </span>
+            <strong style={{ fontSize: "1.45rem", fontWeight: 850, color: "var(--color-text-main)" }}>
+              {ownedBusinesses.length}곳
+            </strong>
+            <span style={{ fontSize: "0.75rem", color: "var(--color-text-sub)" }}>
+              심사 신청 이력 {requests.length}건
+            </span>
+          </div>
+
+          <div
+            className="card"
+            style={{
+              padding: "16px 18px",
+              borderRadius: "16px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--bg-color-card)",
+              display: "flex",
+              flexDirection: "column",
+              gap: "4px",
+            }}
+          >
+            <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--color-text-desc)" }}>
+              내 기업 누적 조회수
+            </span>
+            <strong style={{ fontSize: "1.45rem", fontWeight: 850, color: "var(--color-text-main)" }}>
+              {ownedBusinesses.length > 0
+                ? `${totalBizViews.toLocaleString()}회`
+                : "인증 후 집계"}
+            </strong>
+            <span style={{ fontSize: "0.75rem", color: "var(--color-text-sub)" }}>
+              {ownedBusinesses.length > 0
+                ? "보유 기업 상세페이지 실조회 합계"
+                : "기업 인증 승인 즉시 실시간 반영"}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (primaryBiz) {
+                setSelectedBNo(primaryBiz.bNo);
+                setActiveTab("studio");
+              } else {
+                setActiveTab("verify");
+              }
+            }}
+            className="card exec-office-card-hover"
+            style={{
+              padding: "16px 18px",
+              borderRadius: "16px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--bg-color-card)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "12px",
+              textAlign: "left",
+              cursor: "pointer",
+            }}
+          >
+            <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+              <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--color-text-desc)" }}>
+                대표 기업 프로필 완성도
+              </span>
+              <strong style={{ fontSize: "1.45rem", fontWeight: 850, color: "var(--color-primary)" }}>
+                {primaryBiz ? `${primaryChecklist.percent}%` : "미인증"}
+              </strong>
+              <span style={{ fontSize: "0.75rem", color: "var(--color-text-sub)" }}>
+                {primaryBiz
+                  ? `${primaryChecklist.completedCount}/${primaryChecklist.totalCount} 항목 설정 완료`
+                  : "공식 인증 신청하러 가기 ➔"}
               </span>
             </div>
-            <p style={{ margin: "5px 0 0 0", fontSize: "0.85rem", color: "var(--color-text-sub)" }}>
-              <strong>{currentUser.name}</strong> ({currentUser.email}) 계정으로 연결됨
-            </p>
-          </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-            <Link
-              href="/contracts"
-              prefetch={false}
-              style={{
-                padding: "8px 14px",
-                borderRadius: "10px",
-                border: "1px solid var(--color-border)",
-                backgroundColor: "var(--bg-color-main)",
-                color: "var(--color-text-main)",
-                fontSize: "0.82rem",
-                fontWeight: 700,
-              }}
-            >
-              📁 전자계약 보관함
-            </Link>
-            <Link
-              href="/form"
-              prefetch={false}
-              style={{
-                padding: "8px 14px",
-                borderRadius: "10px",
-                border: "1px solid var(--color-border)",
-                backgroundColor: "var(--bg-color-main)",
-                color: "var(--color-text-main)",
-                fontSize: "0.82rem",
-                fontWeight: 700,
-              }}
-            >
-              📝 무료 서식
-            </Link>
-            <Link
-              href="/bulk-check"
-              prefetch={false}
-              style={{
-                padding: "8px 14px",
-                borderRadius: "10px",
-                border: "1px solid var(--color-border)",
-                backgroundColor: "var(--bg-color-main)",
-                color: "var(--color-text-main)",
-                fontSize: "0.82rem",
-                fontWeight: 700,
-              }}
-            >
-              🔍 휴폐업 대량조회
-            </Link>
-            <button
-              type="button"
-              onClick={handleLogout}
-              style={{
-                padding: "8px 14px",
-                borderRadius: "10px",
-                border: "1px solid var(--color-danger-border)",
-                backgroundColor: "transparent",
-                color: "var(--color-danger-text)",
-                fontSize: "0.82rem",
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
-            >
-              로그아웃
-            </button>
-          </div>
-        </div>
+            <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true" style={{ flexShrink: 0 }}>
+              <circle
+                cx="24"
+                cy="24"
+                r="19"
+                fill="none"
+                stroke="var(--color-border)"
+                strokeWidth="5"
+              />
+              <circle
+                cx="24"
+                cy="24"
+                r="19"
+                fill="none"
+                stroke="var(--color-primary)"
+                strokeWidth="5"
+                strokeLinecap="round"
+                strokeDasharray={`${Math.round((primaryBiz ? primaryChecklist.percent : 0) * 1.194)} 120`}
+                transform="rotate(-90 24 24)"
+              />
+            </svg>
+          </button>
 
-        {/* 3-Tab 네비게이션 */}
+          <Link
+            href="/contracts"
+            prefetch={false}
+            className="card exec-office-card-hover"
+            style={{
+              padding: "16px 18px",
+              borderRadius: "16px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--bg-color-card)",
+              display: "flex",
+              flexDirection: "column",
+              gap: "4px",
+              textDecoration: "none",
+              color: "inherit",
+            }}
+          >
+            <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--color-text-desc)" }}>
+              내 전자계약 보관함
+            </span>
+            <strong style={{ fontSize: "1.45rem", fontWeight: 850, color: "var(--color-text-main)" }}>
+              {contractSummary.total}건
+            </strong>
+            <span style={{ fontSize: "0.75rem", color: "var(--color-text-sub)" }}>
+              체결 {contractSummary.completed}건 · 대기 {contractSummary.pending}건
+            </span>
+          </Link>
+        </section>
+
+        {/* 3. 임원실 3-Tab 네비게이션 */}
         <div
           style={{
             display: "flex",
@@ -1014,15 +897,15 @@ export default function WorkspaceClient() {
           {[
             {
               id: "overview" as const,
-              label: `보유 기업 & 인증 현황 (${ownedBusinesses.length})`,
+              label: `🏛️ 임원실 대시보드 (${ownedBusinesses.length})`,
             },
             {
               id: "verify" as const,
-              label: "기업 공식 인증 신청",
+              label: "🛡️ 기업 공식 인증 신청",
             },
             {
               id: "studio" as const,
-              label: "기업 프로필 꾸미기 & 재무 비공개 스튜디오",
+              label: "🎨 브랜드 · 비공개 스튜디오",
             },
           ].map((tab) => {
             const isActive = activeTab === tab.id;
@@ -1055,426 +938,691 @@ export default function WorkspaceClient() {
           })}
         </div>
 
-        {/* TAB 1: 보유 기업 & 인증 현황 */}
+        {/* TAB 1: 임원실 대시보드 (1440px 2단 레이아웃) */}
         {activeTab === "overview" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-            {/* 보유 기업 목록 */}
-            <section>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  marginBottom: "14px",
-                  flexWrap: "wrap",
-                  gap: "10px",
-                }}
-              >
-                <h2 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 800 }}>
-                  공식 인증 보유 기업
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("verify")}
-                  style={{
-                    padding: "8px 14px",
-                    borderRadius: "10px",
-                    border: "1px solid var(--color-primary)",
-                    backgroundColor: "var(--color-primary-light)",
-                    color: "var(--color-primary)",
-                    fontSize: "0.84rem",
-                    fontWeight: 800,
-                    cursor: "pointer",
-                  }}
-                >
-                  + 새 기업 공식 인증 신청
-                </button>
-              </div>
-
-              {ownedBusinesses.length === 0 ? (
+          <div className="exec-office-desk-grid">
+            {/* 왼쪽 메인 데스크 */}
+            <div style={{ display: "flex", flexDirection: "column", gap: "24px", minWidth: 0 }}>
+              {/* 보유 기업 포트폴리오 */}
+              <section>
                 <div
-                  className="card"
                   style={{
-                    padding: "42px 24px",
-                    borderRadius: "18px",
-                    border: "1px dashed var(--color-border)",
-                    backgroundColor: "var(--bg-color-card)",
-                    textAlign: "center",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginBottom: "14px",
+                    flexWrap: "wrap",
+                    gap: "10px",
                   }}
                 >
-                  <div style={{ fontSize: "2.2rem", marginBottom: "10px" }}>🏛️</div>
-                  <h3 style={{ margin: "0 0 8px 0", fontSize: "1.08rem", fontWeight: 800 }}>
-                    아직 공식 인증된 보유 기업이 없습니다
-                  </h3>
-                  <p
-                    style={{
-                      margin: "0 auto 18px auto",
-                      maxWidth: "480px",
-                      fontSize: "0.86rem",
-                      color: "var(--color-text-sub)",
-                    }}
-                  >
-                    재직 중이거나 운영 중인 기업의 사업자등록번호와 대표자·개업일자 정보로 공식 인증을 신청해 보세요.
-                  </p>
+                  <h2 style={{ margin: 0, fontSize: "1.18rem", fontWeight: 850 }}>
+                    공식 인증 보유 기업 포트폴리오
+                  </h2>
                   <button
                     type="button"
                     onClick={() => setActiveTab("verify")}
                     style={{
-                      padding: "11px 22px",
-                      borderRadius: "12px",
-                      border: "none",
-                      backgroundColor: "var(--color-primary)",
-                      color: "#ffffff",
+                      padding: "8px 14px",
+                      borderRadius: "10px",
+                      border: "1px solid var(--color-primary)",
+                      backgroundColor: "var(--color-primary-light)",
+                      color: "var(--color-primary)",
+                      fontSize: "0.84rem",
                       fontWeight: 800,
-                      fontSize: "0.9rem",
                       cursor: "pointer",
                     }}
                   >
-                    기업 공식 인증 신청하러 가기 ➔
+                    + 새 기업 공식 인증 신청
                   </button>
                 </div>
-              ) : (
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))",
-                    gap: "16px",
-                  }}
-                >
-                  {ownedBusinesses.map((biz) => (
-                    <div
-                      key={biz.bNo}
-                      className="card"
+
+                {ownedBusinesses.length === 0 ? (
+                  <div
+                    className="card"
+                    style={{
+                      padding: "42px 24px",
+                      borderRadius: "20px",
+                      border: "1px dashed var(--color-border)",
+                      backgroundColor: "var(--bg-color-card)",
+                      textAlign: "center",
+                    }}
+                  >
+                    <div style={{ fontSize: "2.3rem", marginBottom: "10px" }}>🏛️</div>
+                    <h3 style={{ margin: "0 0 8px 0", fontSize: "1.1rem", fontWeight: 850 }}>
+                      아직 공식 인증된 보유 기업이 없습니다
+                    </h3>
+                    <p
                       style={{
-                        padding: "22px",
-                        borderRadius: "18px",
+                        margin: "0 auto 18px auto",
+                        maxWidth: "500px",
+                        fontSize: "0.87rem",
+                        color: "var(--color-text-sub)",
+                        lineHeight: 1.6,
+                      }}
+                    >
+                      재직 중이거나 운영 중인 기업의 사업자등록번호로 공식 관리자 인증을 신청해 보세요. 승인 즉시 기업 페이지 꾸미기와 급여·재무 비공개 설정이 열립니다.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("verify")}
+                      style={{
+                        padding: "12px 24px",
+                        borderRadius: "12px",
+                        border: "none",
+                        backgroundColor: "var(--color-primary)",
+                        color: "#ffffff",
+                        fontWeight: 800,
+                        fontSize: "0.92rem",
+                        cursor: "pointer",
+                      }}
+                    >
+                      기업 공식 인증 신청하러 가기 ➔
+                    </button>
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fill, minmax(360px, 1fr))",
+                      gap: "16px",
+                    }}
+                  >
+                    {ownedBusinesses.map((biz) => {
+                      const themeObj =
+                        COVER_THEMES.find((t) => t.id === biz.profile?.coverTheme) ||
+                        COVER_THEMES[0];
+                      const bizCheck = computeProfileChecklist(biz.profile);
+
+                      return (
+                        <div
+                          key={biz.bNo}
+                          className="card exec-office-card-hover"
+                          style={{
+                            borderRadius: "20px",
+                            border: "1px solid var(--color-border)",
+                            backgroundColor: "var(--bg-color-card)",
+                            overflow: "hidden",
+                            display: "flex",
+                            flexDirection: "column",
+                            justifyContent: "space-between",
+                          }}
+                        >
+                          <div>
+                            {/* 상단 브랜드 커버 스트립 */}
+                            <div
+                              style={{
+                                padding: "16px 20px",
+                                background: themeObj.gradient,
+                                color: "#ffffff",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: "12px",
+                              }}
+                            >
+                              <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0 }}>
+                                <div
+                                  style={{
+                                    width: "48px",
+                                    height: "48px",
+                                    borderRadius: "12px",
+                                    backgroundColor: "rgba(255,255,255,0.95)",
+                                    color: "#0f172a",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    overflow: "hidden",
+                                    flexShrink: 0,
+                                    fontWeight: 900,
+                                    fontSize: "1.15rem",
+                                  }}
+                                >
+                                  {biz.profile?.logoDataUrl ? (
+                                    <img
+                                      src={biz.profile.logoDataUrl}
+                                      alt={`${biz.companyName} 로고`}
+                                      style={{ width: "100%", height: "100%", objectFit: "contain" }}
+                                    />
+                                  ) : (
+                                    biz.companyName.slice(0, 1)
+                                  )}
+                                </div>
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ fontSize: "0.71rem", opacity: 0.9, fontWeight: 700 }}>
+                                    ✓ 공식 관리자 인증 · {formatBNoDisplay(biz.bNo)}
+                                  </div>
+                                  <h3
+                                    style={{
+                                      margin: "2px 0 0 0",
+                                      fontSize: "1.12rem",
+                                      fontWeight: 850,
+                                      color: "#ffffff",
+                                      overflow: "hidden",
+                                      textOverflow: "ellipsis",
+                                      whiteSpace: "nowrap",
+                                    }}
+                                  >
+                                    {biz.companyName}
+                                  </h3>
+                                </div>
+                              </div>
+
+                              {/* 공식 인장 SVG 배지 */}
+                              <svg
+                                width="34"
+                                height="34"
+                                viewBox="0 0 36 36"
+                                fill="none"
+                                aria-hidden="true"
+                                style={{ flexShrink: 0 }}
+                              >
+                                <circle
+                                  cx="18"
+                                  cy="18"
+                                  r="16"
+                                  fill="rgba(255,255,255,0.14)"
+                                  stroke="rgba(253,224,71,0.7)"
+                                  strokeWidth="1.5"
+                                />
+                                <path
+                                  d="M12 18.5 L16 22.5 L24 14"
+                                  stroke="#fde68a"
+                                  strokeWidth="2.4"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                />
+                              </svg>
+                            </div>
+
+                            {/* 본문 실데이터 요약 */}
+                            <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: "12px" }}>
+                              {biz.profile?.tagline && (
+                                <div
+                                  style={{
+                                    fontSize: "0.85rem",
+                                    fontWeight: 700,
+                                    color: "var(--color-text-main)",
+                                  }}
+                                >
+                                  {biz.profile.tagline}
+                                </div>
+                              )}
+
+                              <div
+                                style={{
+                                  display: "grid",
+                                  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                                  gap: "8px",
+                                  fontSize: "0.78rem",
+                                }}
+                              >
+                                <div
+                                  style={{
+                                    padding: "8px 10px",
+                                    borderRadius: "10px",
+                                    backgroundColor: "var(--bg-color-main)",
+                                    border: "1px solid var(--color-border)",
+                                  }}
+                                >
+                                  <div style={{ color: "var(--color-text-desc)" }}>직책 · 상태</div>
+                                  <strong style={{ color: "var(--color-text-main)" }}>
+                                    {biz.role} · {biz.bStt || "계속사업자"}
+                                  </strong>
+                                </div>
+                                <div
+                                  style={{
+                                    padding: "8px 10px",
+                                    borderRadius: "10px",
+                                    backgroundColor: "var(--bg-color-main)",
+                                    border: "1px solid var(--color-border)",
+                                  }}
+                                >
+                                  <div style={{ color: "var(--color-text-desc)" }}>상세 조회 · 인원</div>
+                                  <strong style={{ color: "var(--color-text-main)" }}>
+                                    {biz.viewCount.toLocaleString()}회
+                                    {biz.npsEmployees > 0
+                                      ? ` · ${biz.npsEmployees.toLocaleString()}명`
+                                      : ""}
+                                  </strong>
+                                </div>
+                              </div>
+
+                              {biz.sector && (
+                                <div style={{ fontSize: "0.78rem", color: "var(--color-text-sub)" }}>
+                                  업종: {biz.sector}
+                                </div>
+                              )}
+
+                              {/* 프로필 완성도 미니 바 */}
+                              <div>
+                                <div
+                                  style={{
+                                    display: "flex",
+                                    justifyContent: "space-between",
+                                    fontSize: "0.74rem",
+                                    marginBottom: "4px",
+                                  }}
+                                >
+                                  <span style={{ color: "var(--color-text-desc)", fontWeight: 700 }}>
+                                    브랜드 프로필 완성도
+                                  </span>
+                                  <strong style={{ color: "var(--color-primary)" }}>
+                                    {bizCheck.percent}%
+                                  </strong>
+                                </div>
+                                <div
+                                  style={{
+                                    height: "6px",
+                                    borderRadius: "999px",
+                                    backgroundColor: "var(--bg-color-main)",
+                                    overflow: "hidden",
+                                  }}
+                                >
+                                  <div
+                                    style={{
+                                      width: `${bizCheck.percent}%`,
+                                      height: "100%",
+                                      backgroundColor: "var(--color-primary)",
+                                    }}
+                                  />
+                                </div>
+                              </div>
+
+                              {/* 채용 및 비공개 배지 */}
+                              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                                {biz.profile?.hiringStatus &&
+                                  biz.profile.hiringStatus !== "NONE" && (
+                                    <span
+                                      style={{
+                                        fontSize: "0.72rem",
+                                        fontWeight: 800,
+                                        padding: "3px 8px",
+                                        borderRadius: "6px",
+                                        backgroundColor: "var(--color-success-bg)",
+                                        color: "var(--color-success-text)",
+                                      }}
+                                    >
+                                      {biz.profile.hiringStatus === "HIRING"
+                                        ? "🔥 적극 채용 중"
+                                        : "✨ 상시 영입"}
+                                    </span>
+                                  )}
+                                {biz.profile?.hideSalary && (
+                                  <span
+                                    style={{
+                                      fontSize: "0.72rem",
+                                      padding: "3px 8px",
+                                      borderRadius: "6px",
+                                      backgroundColor: "var(--bg-color-main)",
+                                      border: "1px solid var(--color-border)",
+                                    }}
+                                  >
+                                    🔒 급여 비공개
+                                  </span>
+                                )}
+                                {biz.profile?.hideFinancials && (
+                                  <span
+                                    style={{
+                                      fontSize: "0.72rem",
+                                      padding: "3px 8px",
+                                      borderRadius: "6px",
+                                      backgroundColor: "var(--bg-color-main)",
+                                      border: "1px solid var(--color-border)",
+                                    }}
+                                  >
+                                    🔒 재무 비공개
+                                  </span>
+                                )}
+                                {biz.profile?.hideValuation && (
+                                  <span
+                                    style={{
+                                      fontSize: "0.72rem",
+                                      padding: "3px 8px",
+                                      borderRadius: "6px",
+                                      backgroundColor: "var(--bg-color-main)",
+                                      border: "1px solid var(--color-border)",
+                                    }}
+                                  >
+                                    🔒 밸류에이션 비공개
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div
+                            style={{
+                              padding: "0 20px 18px 20px",
+                              display: "flex",
+                              gap: "8px",
+                              flexWrap: "wrap",
+                            }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedBNo(biz.bNo);
+                                setActiveTab("studio");
+                              }}
+                              style={{
+                                flex: 1,
+                                padding: "10px 14px",
+                                borderRadius: "10px",
+                                border: "none",
+                                backgroundColor: "var(--color-primary)",
+                                color: "#ffffff",
+                                fontWeight: 800,
+                                fontSize: "0.84rem",
+                                cursor: "pointer",
+                              }}
+                            >
+                              프로필 스튜디오 열기
+                            </button>
+                            <Link
+                              href={`/biz/${biz.bNo}`}
+                              prefetch={false}
+                              style={{
+                                padding: "10px 13px",
+                                borderRadius: "10px",
+                                border: "1px solid var(--color-border)",
+                                backgroundColor: "var(--bg-color-main)",
+                                color: "var(--color-text-main)",
+                                fontWeight: 700,
+                                fontSize: "0.83rem",
+                                textAlign: "center",
+                              }}
+                            >
+                              상세페이지 ↗
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyBizLink(biz.bNo)}
+                              title="기업 리포트 링크 복사"
+                              style={{
+                                padding: "10px 12px",
+                                borderRadius: "10px",
+                                border: "1px solid var(--color-border)",
+                                backgroundColor: "var(--bg-color-main)",
+                                color: "var(--color-text-sub)",
+                                fontWeight: 700,
+                                fontSize: "0.82rem",
+                                cursor: "pointer",
+                              }}
+                            >
+                              🔗 복사
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/* 임원실 빠른 업무 서랍 (4열 B2B 도구) */}
+              <section>
+                <h2 style={{ margin: "0 0 12px 0", fontSize: "1.12rem", fontWeight: 850 }}>
+                  임원실 빠른 업무 서랍
+                </h2>
+                <div className="exec-office-drawer-grid">
+                  {[
+                    {
+                      icon: "📁",
+                      title: "전자계약 보관함",
+                      desc: "보낸·받은 계약 PDF 열람",
+                      href: "/contracts",
+                    },
+                    {
+                      icon: "📝",
+                      title: "무료 서식 481종",
+                      desc: "근로계약·견적서 즉시 작성",
+                      href: "/form",
+                    },
+                    {
+                      icon: "🔍",
+                      title: "거래처 대량실사",
+                      desc: "100건 휴·폐업 1초 검증",
+                      href: "/bulk-check",
+                    },
+                    {
+                      icon: "⚖️",
+                      title: "기업 1:1 스펙 비교",
+                      desc: "경쟁사·협력사 재무 대조",
+                      href: "/compare",
+                    },
+                  ].map((tool) => (
+                    <Link
+                      key={tool.href}
+                      href={tool.href}
+                      prefetch={false}
+                      className="card exec-office-card-hover"
+                      style={{
+                        padding: "16px",
+                        borderRadius: "16px",
                         border: "1px solid var(--color-border)",
                         backgroundColor: "var(--bg-color-card)",
                         display: "flex",
                         flexDirection: "column",
-                        justifyContent: "space-between",
-                        gap: "16px",
+                        gap: "6px",
+                        color: "inherit",
                       }}
                     >
-                      <div>
-                        <div
-                          style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "flex-start",
-                            gap: "8px",
-                            marginBottom: "8px",
-                          }}
-                        >
-                          <span
-                            style={{
-                              fontSize: "0.73rem",
-                              fontWeight: 800,
-                              padding: "3px 8px",
-                              borderRadius: "6px",
-                              backgroundColor: "var(--color-success-bg)",
-                              color: "var(--color-success-text)",
-                              border: "1px solid var(--color-success-border)",
-                            }}
-                          >
-                            ✓ 공식 관리자 인증
-                          </span>
-                          <span style={{ fontSize: "0.76rem", color: "var(--color-text-desc)" }}>
-                            {formatBNoDisplay(biz.bNo)}
-                          </span>
-                        </div>
-                        <h3 style={{ margin: "0 0 6px 0", fontSize: "1.18rem", fontWeight: 800 }}>
-                          {biz.companyName}
-                        </h3>
-                        <div style={{ fontSize: "0.82rem", color: "var(--color-text-sub)" }}>
-                          역할: <strong>{biz.role}</strong> · 상태: {biz.bStt || "계속사업자"}
-                        </div>
-                        {biz.profile && (
-                          <div
-                            style={{
-                              marginTop: "10px",
-                              display: "flex",
-                              gap: "6px",
-                              flexWrap: "wrap",
-                            }}
-                          >
-                            {biz.profile.hideSalary && (
-                              <span
-                                style={{
-                                  fontSize: "0.72rem",
-                                  padding: "2px 7px",
-                                  borderRadius: "6px",
-                                  backgroundColor: "var(--bg-color-main)",
-                                  border: "1px solid var(--color-border)",
-                                }}
-                              >
-                                🔒 급여 비공개
-                              </span>
-                            )}
-                            {biz.profile.hideFinancials && (
-                              <span
-                                style={{
-                                  fontSize: "0.72rem",
-                                  padding: "2px 7px",
-                                  borderRadius: "6px",
-                                  backgroundColor: "var(--bg-color-main)",
-                                  border: "1px solid var(--color-border)",
-                                }}
-                              >
-                                🔒 재무 비공개
-                              </span>
-                            )}
-                            {biz.profile.hideValuation && (
-                              <span
-                                style={{
-                                  fontSize: "0.72rem",
-                                  padding: "2px 7px",
-                                  borderRadius: "6px",
-                                  backgroundColor: "var(--bg-color-main)",
-                                  border: "1px solid var(--color-border)",
-                                }}
-                              >
-                                🔒 밸류에이션 비공개
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-                      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedBNo(biz.bNo);
-                            setActiveTab("studio");
-                          }}
-                          style={{
-                            flex: 1,
-                            padding: "10px 14px",
-                            borderRadius: "10px",
-                            border: "none",
-                            backgroundColor: "var(--color-primary)",
-                            color: "#ffffff",
-                            fontWeight: 800,
-                            fontSize: "0.84rem",
-                            cursor: "pointer",
-                          }}
-                        >
-                          프로필 스튜디오 열기
-                        </button>
-                        <Link
-                          href={`/biz/${biz.bNo}`}
-                          prefetch={false}
-                          style={{
-                            padding: "10px 14px",
-                            borderRadius: "10px",
-                            border: "1px solid var(--color-border)",
-                            backgroundColor: "var(--bg-color-main)",
-                            color: "var(--color-text-main)",
-                            fontWeight: 700,
-                            fontSize: "0.84rem",
-                            textAlign: "center",
-                          }}
-                        >
-                          상세페이지 ➔
-                        </Link>
-                      </div>
-                    </div>
+                      <span style={{ fontSize: "1.35rem" }}>{tool.icon}</span>
+                      <strong style={{ fontSize: "0.92rem", fontWeight: 800 }}>
+                        {tool.title}
+                      </strong>
+                      <span style={{ fontSize: "0.77rem", color: "var(--color-text-desc)" }}>
+                        {tool.desc}
+                      </span>
+                    </Link>
                   ))}
                 </div>
-              )}
-            </section>
+              </section>
 
-            {/* 인증 신청 이력 */}
-            <section>
-              <h2 style={{ margin: "0 0 14px 0", fontSize: "1.15rem", fontWeight: 800 }}>
-                인증 신청 및 심사 현황
-              </h2>
-              {requests.length === 0 ? (
-                <div
-                  className="card"
-                  style={{
-                    padding: "28px 20px",
-                    borderRadius: "16px",
-                    border: "1px solid var(--color-border)",
-                    backgroundColor: "var(--bg-color-card)",
-                    color: "var(--color-text-desc)",
-                    fontSize: "0.88rem",
-                    textAlign: "center",
-                  }}
-                >
-                  접수된 기업 공식 인증 신청 내역이 없습니다.
-                </div>
-              ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                  {requests.map((reqItem) => {
-                    const statusBadge =
-                      reqItem.status === "APPROVED"
-                        ? {
-                            label: "승인 완료",
-                            bg: "var(--color-success-bg)",
-                            color: "var(--color-success-text)",
-                            border: "var(--color-success-border)",
-                          }
-                        : reqItem.status === "REJECTED"
+              {/* 인증 신청 이력 */}
+              <section>
+                <h2 style={{ margin: "0 0 14px 0", fontSize: "1.15rem", fontWeight: 850 }}>
+                  인증 신청 및 심사 현황
+                </h2>
+                {requests.length === 0 ? (
+                  <div
+                    className="card"
+                    style={{
+                      padding: "28px 20px",
+                      borderRadius: "16px",
+                      border: "1px solid var(--color-border)",
+                      backgroundColor: "var(--bg-color-card)",
+                      color: "var(--color-text-desc)",
+                      fontSize: "0.88rem",
+                      textAlign: "center",
+                    }}
+                  >
+                    접수된 기업 공식 인증 신청 내역이 없습니다.
+                  </div>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                    {requests.map((reqItem) => {
+                      const statusBadge =
+                        reqItem.status === "APPROVED"
                           ? {
-                              label: "반려됨",
-                              bg: "var(--color-danger-bg)",
-                              color: "var(--color-danger-text)",
-                              border: "var(--color-danger-border)",
+                              label: "승인 완료",
+                              bg: "var(--color-success-bg)",
+                              color: "var(--color-success-text)",
+                              border: "var(--color-success-border)",
                             }
-                          : {
-                              label: "심사 대기 중",
-                              bg: "var(--color-warning-bg)",
-                              color: "var(--color-warning-text)",
-                              border: "var(--color-warning-border)",
-                            };
+                          : reqItem.status === "REJECTED"
+                            ? {
+                                label: "반려됨",
+                                bg: "var(--color-danger-bg)",
+                                color: "var(--color-danger-text)",
+                                border: "var(--color-danger-border)",
+                              }
+                            : {
+                                label: "심사 대기 중",
+                                bg: "var(--color-warning-bg)",
+                                color: "var(--color-warning-text)",
+                                border: "var(--color-warning-border)",
+                              };
 
-                    return (
-                      <div
-                        key={reqItem.id}
-                        className="card"
-                        style={{
-                          padding: "18px 20px",
-                          borderRadius: "16px",
-                          border: "1px solid var(--color-border)",
-                          backgroundColor: "var(--bg-color-card)",
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "10px",
-                        }}
-                      >
+                      return (
                         <div
+                          key={reqItem.id}
+                          className="card"
                           style={{
+                            padding: "18px 20px",
+                            borderRadius: "16px",
+                            border: "1px solid var(--color-border)",
+                            backgroundColor: "var(--bg-color-card)",
                             display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            flexWrap: "wrap",
-                            gap: "8px",
+                            flexDirection: "column",
+                            gap: "10px",
                           }}
                         >
-                          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                            <span
-                              style={{
-                                fontSize: "0.75rem",
-                                fontWeight: 800,
-                                padding: "3px 9px",
-                                borderRadius: "6px",
-                                backgroundColor: statusBadge.bg,
-                                color: statusBadge.color,
-                                border: `1px solid ${statusBadge.border}`,
-                              }}
-                            >
-                              {statusBadge.label}
-                            </span>
-                            <strong style={{ fontSize: "1rem" }}>
-                              {reqItem.companyName || formatBNoDisplay(reqItem.bNo)}
-                            </strong>
-                            <span style={{ fontSize: "0.8rem", color: "var(--color-text-desc)" }}>
-                              ({formatBNoDisplay(reqItem.bNo)})
-                            </span>
-                          </div>
-                          <span style={{ fontSize: "0.78rem", color: "var(--color-text-desc)" }}>
-                            신청일: {new Date(reqItem.createdAt).toLocaleDateString("ko-KR")}
-                          </span>
-                        </div>
-
-                        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", fontSize: "0.78rem" }}>
-                          <span
+                          <div
                             style={{
-                              padding: "3px 8px",
-                              borderRadius: "6px",
-                              backgroundColor:
-                                reqItem.ntsValidateCode === "01"
-                                  ? "var(--color-success-bg)"
-                                  : "var(--bg-color-main)",
-                              color:
-                                reqItem.ntsValidateCode === "01"
-                                  ? "var(--color-success-text)"
-                                  : "var(--color-text-sub)",
-                              border: "1px solid var(--color-border)",
-                              fontWeight: 700,
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              flexWrap: "wrap",
+                              gap: "8px",
                             }}
                           >
-                            국세청 3중 검증:{" "}
-                            {reqItem.ntsValidateCode === "01"
-                              ? "01 일치"
-                              : reqItem.ntsValidateCode === "02"
-                                ? "불일치"
-                                : "미입력(서류심사)"}
-                          </span>
+                            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                              <span
+                                style={{
+                                  fontSize: "0.75rem",
+                                  fontWeight: 800,
+                                  padding: "3px 9px",
+                                  borderRadius: "6px",
+                                  backgroundColor: statusBadge.bg,
+                                  color: statusBadge.color,
+                                  border: `1px solid ${statusBadge.border}`,
+                                }}
+                              >
+                                {statusBadge.label}
+                              </span>
+                              <strong style={{ fontSize: "1rem" }}>
+                                {reqItem.companyName || formatBNoDisplay(reqItem.bNo)}
+                              </strong>
+                              <span style={{ fontSize: "0.8rem", color: "var(--color-text-desc)" }}>
+                                ({formatBNoDisplay(reqItem.bNo)})
+                              </span>
+                            </div>
+                            <span style={{ fontSize: "0.78rem", color: "var(--color-text-desc)" }}>
+                              신청일: {new Date(reqItem.createdAt).toLocaleDateString("ko-KR")}
+                            </span>
+                          </div>
 
-                          {reqItem.emailDomainMatched && (
+                          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", fontSize: "0.78rem" }}>
                             <span
                               style={{
                                 padding: "3px 8px",
                                 borderRadius: "6px",
-                                backgroundColor: "var(--color-info-bg)",
-                                color: "var(--color-info-text)",
-                                border: "1px solid var(--color-info-border)",
+                                backgroundColor:
+                                  reqItem.ntsValidateCode === "01"
+                                    ? "var(--color-success-bg)"
+                                    : "var(--bg-color-main)",
+                                color:
+                                  reqItem.ntsValidateCode === "01"
+                                    ? "var(--color-success-text)"
+                                    : "var(--color-text-sub)",
+                                border: "1px solid var(--color-border)",
                                 fontWeight: 700,
                               }}
                             >
-                              사내 도메인 이메일 일치
+                              국세청 3중 검증:{" "}
+                              {reqItem.ntsValidateCode === "01"
+                                ? "01 일치"
+                                : reqItem.ntsValidateCode === "02"
+                                  ? "불일치"
+                                  : "미입력(서류심사)"}
                             </span>
-                          )}
 
-                          {reqItem.proofFilename && (
-                            <span
+                            {reqItem.emailDomainMatched && (
+                              <span
+                                style={{
+                                  padding: "3px 8px",
+                                  borderRadius: "6px",
+                                  backgroundColor: "var(--color-info-bg)",
+                                  color: "var(--color-info-text)",
+                                  border: "1px solid var(--color-info-border)",
+                                  fontWeight: 700,
+                                }}
+                              >
+                                사내 도메인 이메일 일치
+                              </span>
+                            )}
+
+                            {reqItem.proofFilename && (
+                              <span
+                                style={{
+                                  padding: "3px 8px",
+                                  borderRadius: "6px",
+                                  backgroundColor: "var(--bg-color-main)",
+                                  border: "1px solid var(--color-border)",
+                                  color: "var(--color-text-sub)",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                📎 첨부: {reqItem.proofFilename}
+                              </span>
+                            )}
+                          </div>
+
+                          <div style={{ fontSize: "0.83rem", color: "var(--color-text-sub)" }}>
+                            신청자: {reqItem.applicantName} ({reqItem.applicantRole}) · 제출 대표자명:{" "}
+                            {reqItem.submittedCeoName || "미입력"}
+                          </div>
+
+                          {reqItem.reviewerNote && (
+                            <div
                               style={{
-                                padding: "3px 8px",
-                                borderRadius: "6px",
+                                padding: "10px 12px",
+                                borderRadius: "10px",
                                 backgroundColor: "var(--bg-color-main)",
                                 border: "1px solid var(--color-border)",
-                                color: "var(--color-text-sub)",
-                                fontWeight: 600,
+                                fontSize: "0.82rem",
+                                color: "var(--color-text-main)",
                               }}
                             >
-                              📎 첨부: {reqItem.proofFilename}
-                            </span>
+                              <strong>심사 코멘트:</strong> {reqItem.reviewerNote}
+                            </div>
                           )}
                         </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            </div>
 
-                        <div style={{ fontSize: "0.83rem", color: "var(--color-text-sub)" }}>
-                          신청자: {reqItem.applicantName} ({reqItem.applicantRole}) · 제출 대표자명:{" "}
-                          {reqItem.submittedCeoName || "미입력"}
-                        </div>
-
-                        {reqItem.reviewerNote && (
-                          <div
-                            style={{
-                              padding: "10px 12px",
-                              borderRadius: "10px",
-                              backgroundColor: "var(--bg-color-main)",
-                              border: "1px solid var(--color-border)",
-                              fontSize: "0.82rem",
-                              color: "var(--color-text-main)",
-                            }}
-                          >
-                            <strong>심사 코멘트:</strong> {reqItem.reviewerNote}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+            {/* 오른쪽 임원실 사이드보드 */}
+            <ExecutiveOfficeSideboard
+              userId={currentUser.id}
+              primaryBiz={primaryBiz}
+              contractSummary={contractSummary}
+              onOpenVerify={() => setActiveTab("verify")}
+              onOpenStudio={(bNo) => {
+                setSelectedBNo(bNo);
+                setActiveTab("studio");
+              }}
+            />
           </div>
         )}
 
-        {/* TAB 2: 기업 공식 인증 신청 */}
+        {/* TAB 2: 기업 공식 인증 신청 (1440px 2단 레이아웃) */}
         {activeTab === "verify" && (
-          <div
-            className="card"
-            style={{
-              padding: "28px 26px",
-              borderRadius: "20px",
-              border: "1px solid var(--color-border)",
-              backgroundColor: "var(--bg-color-card)",
-              maxWidth: "820px",
-            }}
-          >
+          <div className="exec-office-verify-grid">
+            <div
+              className="card"
+              style={{
+                padding: "28px 26px",
+                borderRadius: "20px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--bg-color-card)",
+                minWidth: 0,
+              }}
+            >
             <h2 style={{ margin: "0 0 8px 0", fontSize: "1.25rem", fontWeight: 800 }}>
               기업 공식 관리자 인증 신청
             </h2>
@@ -1880,6 +2028,51 @@ export default function WorkspaceClient() {
                 </button>
               </div>
             </form>
+            </div>
+
+            {/* 우측: 빠른 승인 가이드 & 인증 후 혜택 */}
+            <aside
+              className="card exec-office-sticky"
+              style={{
+                padding: "24px",
+                borderRadius: "20px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--bg-color-card)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "16px",
+              }}
+            >
+              <div>
+                <div style={{ fontSize: "0.73rem", fontWeight: 800, color: "var(--color-primary)" }}>
+                  VERIFICATION GUIDE
+                </div>
+                <h3 style={{ margin: "4px 0 0 0", fontSize: "1.06rem", fontWeight: 850 }}>
+                  공식 인증 빠른 승인 팁 & 혜택
+                </h3>
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "0.82rem", color: "var(--color-text-sub)" }}>
+                <div style={{ padding: "12px", borderRadius: "12px", backgroundColor: "var(--bg-color-main)", border: "1px solid var(--color-border)" }}>
+                  <strong style={{ color: "var(--color-text-main)", display: "block", marginBottom: "3px" }}>
+                    1. 대표자·개업일자 입력 시 자동 일치 확인
+                  </strong>
+                  사업자등록증에 적힌 대표자 성명과 개업일자 8자리를 입력하면 국세청 진위 API가 실시간 대조 결과를 첨부합니다.
+                </div>
+                <div style={{ padding: "12px", borderRadius: "12px", backgroundColor: "var(--bg-color-main)", border: "1px solid var(--color-border)" }}>
+                  <strong style={{ color: "var(--color-text-main)", display: "block", marginBottom: "3px" }}>
+                    2. 증빙 서류 자동 WebP 경량화 보관
+                  </strong>
+                  사업자등록증 사본 또는 재직증명서를 첨부하면 브라우저에서 즉시 경량화되어 암호화 저장소에 안전하게 보관됩니다.
+                </div>
+                <div style={{ padding: "12px", borderRadius: "12px", backgroundColor: "var(--bg-color-main)", border: "1px solid var(--color-border)" }}>
+                  <strong style={{ color: "var(--color-text-main)", display: "block", marginBottom: "3px" }}>
+                    3. 인증 완료 즉시 열리는 임원실 기능
+                  </strong>
+                  공식 인증 배지, 5가지 브랜드 커버 테마, 로고·채용 공고 배너, 급여·재무·시가총액 비공개 컨트롤이 활성화됩니다.
+                </div>
+              </div>
+            </aside>
           </div>
         )}
 
@@ -2012,9 +2205,11 @@ export default function WorkspaceClient() {
                   </div>
                 ) : (
                   <form
+                    id="workspace-studio-form"
                     onSubmit={handleSaveStudio}
-                    style={{ display: "flex", flexDirection: "column", gap: "20px" }}
+                    className="exec-office-studio-grid"
                   >
+                    <div style={{ display: "flex", flexDirection: "column", gap: "20px", minWidth: 0 }}>
                     {/* 읽기 전용 공식 등기/국세청 원천 요약 */}
                     {officialInfo && (
                       <div
@@ -2718,6 +2913,208 @@ export default function WorkspaceClient() {
                         {studioSaving ? "저장 및 반영 중..." : "공식 프로필 저장하기"}
                       </button>
                     </div>
+                    </div>
+
+                    {/* 오른쪽 Sticky 실시간 기업 상세페이지 미리보기 */}
+                    <aside className="exec-office-sticky" style={{ display: "flex", flexDirection: "column", gap: "16px", minWidth: 0 }}>
+                      <div
+                        className="card"
+                        style={{
+                          borderRadius: "20px",
+                          border: "1px solid var(--color-border)",
+                          backgroundColor: "var(--bg-color-card)",
+                          overflow: "hidden",
+                        }}
+                      >
+                        <div
+                          style={{
+                            padding: "12px 18px",
+                            borderBottom: "1px solid var(--color-border)",
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: "8px",
+                          }}
+                        >
+                          <span style={{ fontSize: "0.78rem", fontWeight: 800, color: "var(--color-primary)" }}>
+                            👁️ 실시간 기업 상세페이지 미리보기
+                          </span>
+                          <button
+                            type="submit"
+                            form="workspace-studio-form"
+                            disabled={studioSaving}
+                            style={{
+                              padding: "6px 12px",
+                              borderRadius: "8px",
+                              border: "none",
+                              backgroundColor: "var(--color-primary)",
+                              color: "#ffffff",
+                              fontSize: "0.76rem",
+                              fontWeight: 800,
+                              cursor: studioSaving ? "wait" : "pointer",
+                            }}
+                          >
+                            {studioSaving ? "저장 중..." : "즉시 저장"}
+                          </button>
+                        </div>
+
+                        {/* 커버 배너 */}
+                        <div
+                          style={{
+                            padding: "20px",
+                            background: activeThemeObj.gradient,
+                            color: "#ffffff",
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "14px",
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: "56px",
+                              height: "56px",
+                              borderRadius: "14px",
+                              backgroundColor: "rgba(255,255,255,0.95)",
+                              color: "#0f172a",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              overflow: "hidden",
+                              flexShrink: 0,
+                              fontWeight: 900,
+                              fontSize: "1.25rem",
+                            }}
+                          >
+                            {logoDataUrl ? (
+                              <img
+                                src={logoDataUrl}
+                                alt="로고 실시간 미리보기"
+                                style={{ width: "100%", height: "100%", objectFit: "contain" }}
+                              />
+                            ) : (
+                              (officialInfo?.companyName || "기").slice(0, 1)
+                            )}
+                          </div>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: "0.72rem", opacity: 0.9, fontWeight: 700 }}>
+                              ✓ 공식 관리자 인증 기업
+                            </div>
+                            <div style={{ fontSize: "1.12rem", fontWeight: 850 }}>
+                              {officialInfo?.companyName || formatBNoDisplay(selectedBNo)}
+                            </div>
+                            {tagline && (
+                              <div style={{ fontSize: "0.8rem", opacity: 0.9, marginTop: "3px" }}>
+                                {tagline}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* 본문 미리보기 */}
+                        <div style={{ padding: "18px", display: "flex", flexDirection: "column", gap: "12px" }}>
+                          {customIntro ? (
+                            <p
+                              style={{
+                                margin: 0,
+                                fontSize: "0.82rem",
+                                color: "var(--color-text-sub)",
+                                lineHeight: 1.55,
+                                whiteSpace: "pre-line",
+                                maxHeight: "120px",
+                                overflow: "hidden",
+                              }}
+                            >
+                              {customIntro}
+                            </p>
+                          ) : (
+                            <p style={{ margin: 0, fontSize: "0.8rem", color: "var(--color-text-desc)" }}>
+                              왼쪽에서 공식 기업 소개를 입력하면 이곳에 반영됩니다.
+                            </p>
+                          )}
+
+                          {cultureTags.length > 0 && (
+                            <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                              {cultureTags.map((tag) => (
+                                <span
+                                  key={tag}
+                                  style={{
+                                    padding: "3px 9px",
+                                    borderRadius: "999px",
+                                    backgroundColor: "var(--color-primary-light)",
+                                    color: "var(--color-primary)",
+                                    fontSize: "0.74rem",
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  #{tag}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          {(officialPhone || officialWebsite) && (
+                            <div
+                              style={{
+                                padding: "10px 12px",
+                                borderRadius: "10px",
+                                backgroundColor: "var(--bg-color-main)",
+                                border: "1px solid var(--color-border)",
+                                fontSize: "0.78rem",
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: "4px",
+                              }}
+                            >
+                              {officialPhone && <div>📞 대표번호: {officialPhone}</div>}
+                              {officialWebsite && <div>🌐 홈페이지: {officialWebsite}</div>}
+                            </div>
+                          )}
+
+                          {hiringStatus !== "NONE" && (
+                            <div
+                              style={{
+                                padding: "10px 12px",
+                                borderRadius: "10px",
+                                backgroundColor: "var(--color-success-bg)",
+                                border: "1px solid var(--color-success-border)",
+                                color: "var(--color-success-text)",
+                                fontSize: "0.79rem",
+                                fontWeight: 800,
+                              }}
+                            >
+                              {hiringStatus === "HIRING" ? "🔥 적극 채용 중" : "✨ 상시 인재 영입"}
+                              {hiringHeadline ? ` · ${hiringHeadline}` : ""}
+                            </div>
+                          )}
+
+                          <div
+                            style={{
+                              padding: "10px 12px",
+                              borderRadius: "10px",
+                              backgroundColor: "var(--bg-color-main)",
+                              border: "1px solid var(--color-border)",
+                              fontSize: "0.76rem",
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "4px",
+                            }}
+                          >
+                            <div style={{ fontWeight: 800, color: "var(--color-text-main)" }}>
+                              민감 금액 노출 상태
+                            </div>
+                            <div style={{ color: "var(--color-text-sub)" }}>
+                              {hideSalary ? "🔒 평균연봉·급여 비공개" : "👁️ 평균연봉·급여 공개"}
+                            </div>
+                            <div style={{ color: "var(--color-text-sub)" }}>
+                              {hideFinancials ? "🔒 결산 재무 수치 비공개" : "👁️ 결산 재무 수치 공개"}
+                            </div>
+                            <div style={{ color: "var(--color-text-sub)" }}>
+                              {hideValuation ? "🔒 시가총액·주가 비공개" : "👁️ 시가총액·주가 공개"}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </aside>
                   </form>
                 )}
               </>
