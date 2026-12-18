@@ -1,4 +1,59 @@
 const PROD_API_BASE = "https://www.maumdata.com";
+// 크롬 웹스토어 정식 등록 후 고정 ID(32자)를 입력하면 우선 사용되며, 비워두면 chrome.runtime.id로 자동 연결됩니다.
+const CHROME_WEB_STORE_ID = "";
+const REVIEW_STATE_KEY = "mdReviewPromptState_v1";
+const REVIEW_MIN_OPENS = 5;
+
+let reviewStateQueue = Promise.resolve();
+
+function withReviewStateLock(task) {
+  const run = reviewStateQueue.then(task, task);
+  reviewStateQueue = run.catch(() => {});
+  return run;
+}
+
+function getChromeStoreReviewUrl() {
+  const extId = String(CHROME_WEB_STORE_ID || chrome.runtime?.id || "").trim();
+  if (!extId) {
+    return `${PROD_API_BASE}/extension`;
+  }
+  return `https://chromewebstore.google.com/detail/${encodeURIComponent(extId)}/reviews`;
+}
+
+function getExtensionFeedbackUrl() {
+  return `${PROD_API_BASE}/?feedback=1&source=extension`;
+}
+
+function createDefaultReviewState() {
+  return {
+    openCount: 0,
+    ahaCount: 0,
+    shown: false,
+    action: null,
+    shownAt: null,
+    actedAt: null,
+  };
+}
+
+async function readReviewState() {
+  const stored = await chrome.storage.local.get([REVIEW_STATE_KEY]);
+  const raw = stored && stored[REVIEW_STATE_KEY];
+  if (!raw || typeof raw !== "object") {
+    return createDefaultReviewState();
+  }
+  return {
+    ...createDefaultReviewState(),
+    ...raw,
+  };
+}
+
+function isAllowedExtensionActionUrl(url) {
+  return (
+    typeof url === "string" &&
+    (url.startsWith("https://chromewebstore.google.com/") ||
+      url.startsWith("https://www.maumdata.com/"))
+  );
+}
 
 // API 호출 헬퍼 (실서버 전용 호출)
 async function fetchFromMaumData(path) {
@@ -75,6 +130,63 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     fetchFromMaumData(`/api/extension/search?query=${encodeURIComponent(q)}`)
       .then((result) => sendResponse(result))
       .catch((err) => sendResponse({ ok: false, status: 500, error: err.message }));
+    return true;
+  }
+
+  if (message.type === "REVIEW_RECORD_OPEN") {
+    withReviewStateLock(async () => {
+      const state = await readReviewState();
+      if (state.shown) {
+        return { ok: true, alreadyShown: true };
+      }
+      state.openCount += 1;
+      await chrome.storage.local.set({ [REVIEW_STATE_KEY]: state });
+      return { ok: true, openCount: state.openCount };
+    })
+      .then((result) => sendResponse(result))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  if (message.type === "REVIEW_CLAIM_AHA_PROMPT") {
+    withReviewStateLock(async () => {
+      const state = await readReviewState();
+      if (state.shown === true || state.action !== null) {
+        return { shouldShow: false };
+      }
+      state.ahaCount += 1;
+      if (state.openCount >= REVIEW_MIN_OPENS) {
+        state.shown = true;
+        state.shownAt = Date.now();
+        await chrome.storage.local.set({ [REVIEW_STATE_KEY]: state });
+        return {
+          shouldShow: true,
+          reviewUrl: getChromeStoreReviewUrl(),
+          feedbackUrl: getExtensionFeedbackUrl(),
+        };
+      }
+      await chrome.storage.local.set({ [REVIEW_STATE_KEY]: state });
+      return { shouldShow: false, openCount: state.openCount };
+    })
+      .then((result) => sendResponse(result))
+      .catch(() => sendResponse({ shouldShow: false }));
+    return true;
+  }
+
+  if (message.type === "REVIEW_RECORD_ACTION") {
+    withReviewStateLock(async () => {
+      const state = await readReviewState();
+      state.shown = true;
+      state.action = String(message.action || "dismissed");
+      state.actedAt = Date.now();
+      await chrome.storage.local.set({ [REVIEW_STATE_KEY]: state });
+      if (isAllowedExtensionActionUrl(message.openUrl)) {
+        await chrome.tabs.create({ url: message.openUrl });
+      }
+      return { ok: true };
+    })
+      .then((result) => sendResponse(result))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;
   }
 });

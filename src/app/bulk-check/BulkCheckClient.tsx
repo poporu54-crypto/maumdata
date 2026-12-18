@@ -3,7 +3,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { BulkCheckResultItem } from "@/app/api/biz/bulk-status/route";
-import { saveOrDownloadBlob, vibrateDevice } from "@/lib/appBridge";
+import { notifyAppAhaMoment, saveOrDownloadBlob, vibrateDevice } from "@/lib/appBridge";
 import { validateBizrNo } from "@/lib/bizValidation";
 
 const MAX_BULK_COUNT = 100;
@@ -307,6 +307,9 @@ export default function BulkCheckClient() {
       setResults(json.results || []);
       setSummary(json.summary || null);
       setCheckedAt(json.checkedAt || new Date().toISOString());
+      if (Array.isArray(json.results) && json.results.length > 0) {
+        notifyAppAhaMoment("bulk_check", 1500);
+      }
     } catch (err: any) {
       setErrorMsg(err.message || "네트워크 오류가 발생했습니다. 다시 시도해 주세요.");
     } finally {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { notifyAppAhaMoment } from "@/lib/appBridge";
 
 interface BizViewBeaconProps {
   bNo: string;
@@ -15,20 +16,28 @@ export default function BizViewBeacon({ bNo, enabled }: BizViewBeaconProps) {
   useEffect(() => {
     if (!enabled || !bNo || bNo.length !== 10) return;
 
+    const cancelReviewSignal = notifyAppAhaMoment("biz_detail", 2500);
+
     const storageKey = `md_biz_view_${bNo}`;
+    let alreadyTracked = false;
     try {
       if (window.sessionStorage.getItem(storageKey)) {
-        return;
+        alreadyTracked = true;
+      } else {
+        window.sessionStorage.setItem(storageKey, "1");
       }
-      window.sessionStorage.setItem(storageKey, "1");
     } catch {
       // 시크릿 모드 등으로 sessionStorage 접근 불가 시에도 마운트당 1회 비콘 전송
     }
 
-    fetch(`/api/biz/${bNo}/view`, {
-      method: "POST",
-      keepalive: true,
-    }).catch(() => {});
+    if (!alreadyTracked) {
+      fetch(`/api/biz/${bNo}/view`, {
+        method: "POST",
+        keepalive: true,
+      }).catch(() => {});
+    }
+
+    return () => cancelReviewSignal();
   }, [bNo, enabled]);
 
   return null;

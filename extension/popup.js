@@ -1,6 +1,32 @@
 const API_PRIMARY = "https://www.maumdata.com";
 
 let currentBizData = null;
+let popupReviewBannerHandled = false;
+let activeReviewUrls = { reviewUrl: "", feedbackUrl: "" };
+
+async function maybeTriggerPopupReviewBanner(reason) {
+  if (popupReviewBannerHandled) return;
+  try {
+    const res = await chrome.runtime.sendMessage({
+      type: "REVIEW_CLAIM_AHA_PROMPT",
+      source: "popup",
+      reason,
+    });
+    if (res && res.shouldShow) {
+      popupReviewBannerHandled = true;
+      activeReviewUrls = {
+        reviewUrl: res.reviewUrl || "",
+        feedbackUrl: res.feedbackUrl || "",
+      };
+      const banner = document.getElementById("md-review-banner");
+      if (banner) {
+        banner.classList.remove("hidden");
+      }
+    }
+  } catch {
+    // 확장프로그램 컨텍스트 종료 등 무시
+  }
+}
 
 function escapeHtml(str) {
   return String(str ?? "")
@@ -313,6 +339,8 @@ function renderBusinessDetail(data) {
       ring.setAttribute("stroke-dasharray", `${dash} ${circumference}`);
     }, 60);
   }
+
+  maybeTriggerPopupReviewBanner("biz_detail");
 }
 
 // =========================================================
@@ -442,6 +470,56 @@ function updateVatCalculator() {
 // 초기화 및 이벤트 바인딩
 // =========================================================
 document.addEventListener("DOMContentLoaded", async () => {
+  chrome.runtime.sendMessage({ type: "REVIEW_RECORD_OPEN", source: "popup" }).catch(() => {});
+
+  const reviewBanner = document.getElementById("md-review-banner");
+  const btnReviewStore = document.getElementById("btn-review-store");
+  const btnReviewFeedback = document.getElementById("btn-review-feedback");
+  const btnReviewDismiss = document.getElementById("btn-review-dismiss");
+
+  if (btnReviewStore) {
+    btnReviewStore.addEventListener("click", () => {
+      popupReviewBannerHandled = true;
+      if (reviewBanner) reviewBanner.classList.add("hidden");
+      chrome.runtime
+        .sendMessage({
+          type: "REVIEW_RECORD_ACTION",
+          action: "review",
+          openUrl: activeReviewUrls.reviewUrl,
+        })
+        .catch(() => {});
+      showToast("응원해 주셔서 감사합니다 ⭐");
+    });
+  }
+
+  if (btnReviewFeedback) {
+    btnReviewFeedback.addEventListener("click", () => {
+      popupReviewBannerHandled = true;
+      if (reviewBanner) reviewBanner.classList.add("hidden");
+      chrome.runtime
+        .sendMessage({
+          type: "REVIEW_RECORD_ACTION",
+          action: "feedback",
+          openUrl: activeReviewUrls.feedbackUrl,
+        })
+        .catch(() => {});
+      showToast("의견 보내기 창을 열었습니다.");
+    });
+  }
+
+  if (btnReviewDismiss) {
+    btnReviewDismiss.addEventListener("click", () => {
+      popupReviewBannerHandled = true;
+      if (reviewBanner) reviewBanner.classList.add("hidden");
+      chrome.runtime
+        .sendMessage({
+          type: "REVIEW_RECORD_ACTION",
+          action: "dismissed",
+        })
+        .catch(() => {});
+    });
+  }
+
   // 상단 탭 전환
   const tabBtns = document.querySelectorAll(".mode-tab");
   const tabPanels = {
@@ -553,12 +631,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     korCopyBox.addEventListener("click", () => {
       const txt = document.getElementById("kor-amount-text")?.textContent;
       copyToClipboard(txt, "한글 금액");
+      maybeTriggerPopupReviewBanner("vat_copy");
     });
   }
 
   document.querySelectorAll(".copy-num").forEach((el) => {
     el.addEventListener("click", () => {
       copyToClipboard(el.textContent, "계산 금액");
+      maybeTriggerPopupReviewBanner("vat_copy");
     });
   });
 
@@ -579,6 +659,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (valid) {
         chkRes.style.color = "#34d399";
         chkRes.textContent = `✅ 유효한 국세청 번호 (${formatBrn(clean)}) · 유형: ${entity}`;
+        maybeTriggerPopupReviewBanner("brn_checksum");
       } else {
         chkRes.style.color = "#f87171";
         chkRes.textContent = `❌ 국세청 가중치 체크섬 불일치 (${formatBrn(clean)}) — 오타 여부를 확인하세요.`;

@@ -11,7 +11,7 @@ export const revalidate = 86400;
 export const metadata: Metadata = buildPageMetadata({
   title: "크롬 확장프로그램 — 사업자번호 원클릭 조회·휴폐업 확인",
   description:
-    "웹서핑 중 사업자등록번호나 법인명을 드래그·우클릭하면 국세청 실시간 휴·폐업 상태, 과세유형, 최근 매출, 국민연금 인원을 레이어 팝업으로 바로 확인하는 마음데이타 크롬 확장프로그램(v1.1.0) 안내 페이지입니다.",
+    "웹서핑 중 사업자등록번호나 법인명을 드래그·우클릭하면 국세청 실시간 휴·폐업 상태, 과세유형, 최근 매출, 국민연금 인원을 레이어 팝업으로 바로 확인하는 마음데이타 크롬 확장프로그램(v1.2.0) 안내 페이지입니다.",
   path: "/extension",
   ogTitle: "크롬 확장프로그램 — 사업자번호 원클릭 조회·휴폐업 확인 | 마음데이타",
   ogDescription:
@@ -98,7 +98,7 @@ const INSTALL_STEPS = [
   {
     step: "STEP 01",
     title: "크롬 웹스토어 출시 알림 · 사내 테스트 설치",
-    desc: "현재 Manifest V3 기반 v1.1.0 패키지의 크롬 웹스토어 공개 배포를 준비하고 있습니다. 사내 경리·영업팀 우선 테스트나 배포 패키지가 필요하시면 아래 문의로 신청해 주시고, 개발자 모드(chrome://extensions → 압축해제된 확장 프로그램 로드)로 바로 적용할 수 있습니다.",
+    desc: "현재 Manifest V3 기반 v1.2.0 패키지의 크롬 웹스토어 공개 배포를 준비하고 있습니다. 사내 경리·영업팀 우선 테스트나 배포 패키지가 필요하시면 아래 문의로 신청해 주시고, 개발자 모드(chrome://extensions → 압축해제된 확장 프로그램 로드)로 바로 적용할 수 있습니다.",
   },
   {
     step: "STEP 02",
@@ -138,7 +138,7 @@ const MANIFEST_PERMISSIONS = [
 const EXTENSION_FAQS = [
   {
     q: "크롬 외에 엣지(Edge)나 네이버 웨일(Whale) 브라우저에서도 사용할 수 있나요?",
-    a: "네. 마음데이타 비즈니스 & 기업조회 비서(v1.1.0)는 표준 Chromium Manifest V3 규격으로 제작되어 Google Chrome뿐만 아니라 Microsoft Edge, Naver Whale, Brave 등 Chromium 기반 데스크톱 브라우저에서 동일하게 동작합니다.",
+    a: "네. 마음데이타 비즈니스 & 기업조회 비서(v1.2.0)는 표준 Chromium Manifest V3 규격으로 제작되어 Google Chrome뿐만 아니라 Microsoft Edge, Naver Whale, Brave 등 Chromium 기반 데스크톱 브라우저에서 동일하게 동작합니다.",
   },
   {
     q: "확장프로그램이 내가 방문하는 웹사이트 기록이나 로그인 정보를 수집하나요?",
@@ -163,7 +163,7 @@ function buildExtensionJsonLd() {
         applicationCategory: "BusinessApplication",
         applicationSubCategory: "BrowserExtension",
         operatingSystem: "Chrome, Edge, Whale, Brave",
-        softwareVersion: "1.1.0",
+        softwareVersion: "1.2.0",
         isAccessibleForFree: true,
         inLanguage: "ko-KR",
         offers: {
@@ -233,7 +233,7 @@ export default function ExtensionPage() {
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z" />
               </svg>
-              Chrome Extension v1.1.0 · 무료
+              Chrome Extension v1.2.0 · 무료
             </span>
             <span
               style={{
@@ -366,7 +366,7 @@ export default function ExtensionPage() {
             <div style={{ padding: "12px 14px", borderRadius: "12px", backgroundColor: "var(--bg-color-main)" }}>
               <div style={{ fontSize: "0.74rem", color: "var(--color-text-desc)", fontWeight: 700 }}>현재 패키지 버전</div>
               <div style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--color-text-main)", marginTop: "3px" }}>
-                v1.1.0 (Manifest V3)
+                v1.2.0 (Manifest V3)
               </div>
             </div>
             <div style={{ padding: "12px 14px", borderRadius: "12px", backgroundColor: "var(--bg-color-main)" }}>
@@ -706,7 +706,7 @@ export default function ExtensionPage() {
                 wordBreak: "keep-all",
               }}
             >
-              사용자 방문 기록 수집, 쿠키 탈취, 외부 광고 트래킹 기능을 일절 포함하지 않습니다. 실제 패키지(<code>manifest.json</code> v1.1.0)에 선언된 아래 4가지 최소 권한만 사용합니다.
+              사용자 방문 기록 수집, 쿠키 탈취, 외부 광고 트래킹 기능을 일절 포함하지 않습니다. 실제 패키지(<code>manifest.json</code> v1.2.0)에 선언된 아래 4가지 최소 권한만 사용합니다.
             </p>
           </div>
 

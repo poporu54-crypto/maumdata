@@ -40,6 +40,8 @@ declare global {
       showToast?: (message: string) => void;
       vibrate?: (durationMs: number) => void;
       openCameraScanner?: () => void;
+      notifyAhaMoment?: (reason: string) => void;
+      requestInAppReview?: () => void;
     };
     MaumDataApp?: {
       isNativeApp?: () => boolean;
@@ -567,4 +569,43 @@ export function requestNativeOcrScan(source: "camera" | "gallery"): Promise<Nati
       resolve({ success: false, error: e?.message || "카메라 스캐너를 실행할 수 없습니다." });
     }
   });
+}
+
+/**
+ * 네이티브 앱(안드로이드·iOS) 환경에서 사용자가 실질적인 가치(아하 모먼트)를 얻은 직후
+ * 네이티브 인앱 리뷰 조건(누적 실행 3회 이상 & 최초 1회 영구 제한)을 점검하도록 신호를 전달합니다.
+ * 네이티브 측(SharedPreferences / UserDefaults)이 영구 1회 제한의 단일 진실 공급원(SSOT)입니다.
+ */
+export function notifyAppAhaMoment(reason: string, delayMs: number = 0): () => void {
+  if (typeof window === "undefined" || !isAppEnvironment()) {
+    return () => {};
+  }
+
+  const bridge = window.AndroidBridge;
+  const hasNotifier =
+    typeof bridge?.notifyAhaMoment === "function" ||
+    typeof bridge?.requestInAppReview === "function";
+  if (!hasNotifier) {
+    return () => {};
+  }
+
+  const trigger = () => {
+    try {
+      if (typeof window.AndroidBridge?.notifyAhaMoment === "function") {
+        window.AndroidBridge.notifyAhaMoment(reason);
+      } else if (typeof window.AndroidBridge?.requestInAppReview === "function") {
+        window.AndroidBridge.requestInAppReview();
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  if (delayMs > 0) {
+    const timer = window.setTimeout(trigger, delayMs);
+    return () => window.clearTimeout(timer);
+  }
+
+  trigger();
+  return () => {};
 }

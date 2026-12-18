@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "마음데이타 비즈니스 & 기업조회 비서",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "웹페이지 사업자번호 자동 스캔, 실시간 국세청 휴폐업·재무 조회, 부가세/한글금액 계산기 및 비대면 전자계약 퀵 런처",
   "permissions": [
     "contextMenus",

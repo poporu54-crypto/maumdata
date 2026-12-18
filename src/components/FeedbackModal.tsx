@@ -4,14 +4,23 @@ import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useAppModalBack } from "@/lib/appBridge";
 
+export type FeedbackCategory = "suggestion" | "bug" | "data_error" | "inquiry";
+
 interface FeedbackModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialCategory?: FeedbackCategory;
+  sourceTag?: string;
 }
 
-export default function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
+export default function FeedbackModal({
+  isOpen,
+  onClose,
+  initialCategory = "suggestion",
+  sourceTag = "",
+}: FeedbackModalProps) {
   const [mounted, setMounted] = useState(false);
-  const [category, setCategory] = useState<"suggestion" | "bug" | "data_error" | "inquiry">("suggestion");
+  const [category, setCategory] = useState<FeedbackCategory>(initialCategory);
   const [message, setMessage] = useState("");
   const [contact, setContact] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -30,6 +39,7 @@ export default function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
 
   useEffect(() => {
     if (isOpen) {
+      setCategory(initialCategory || "suggestion");
       setIsSuccess(false);
       setMessage("");
       setContact("");
@@ -42,7 +52,7 @@ export default function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
         document.body.style.overflow = "unset";
       }
     }
-  }, [isOpen]);
+  }, [isOpen, initialCategory]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,6 +62,7 @@ export default function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
     setError("");
 
     try {
+      const uaBase = typeof navigator !== "undefined" ? navigator.userAgent : "";
       const response = await fetch("/api/feedback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -60,7 +71,7 @@ export default function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
           category,
           userId: contact.trim() || "anonymous",
           url: typeof window !== "undefined" ? window.location.href : "",
-          userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "",
+          userAgent: sourceTag ? `${uaBase} [via:${sourceTag}]`.trim() : uaBase,
         }),
       });
 
@@ -175,6 +186,23 @@ export default function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
             </div>
           ) : (
             <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+              {sourceTag === "extension" && (
+                <div
+                  style={{
+                    padding: "10px 12px",
+                    borderRadius: "10px",
+                    backgroundColor: "var(--color-primary-light)",
+                    border: "1px solid var(--color-border)",
+                    color: "var(--color-primary)",
+                    fontSize: "0.82rem",
+                    fontWeight: 700,
+                    lineHeight: 1.45,
+                  }}
+                >
+                  크롬 확장프로그램 이용 중 느끼신 불편함이나 개선 아이디어를 남겨주세요.
+                </div>
+              )}
+
               {/* 카테고리 선택 */}
               <div>
                 <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 700, color: "var(--color-text-sub)", marginBottom: "8px" }}>

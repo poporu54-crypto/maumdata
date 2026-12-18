@@ -2,10 +2,13 @@
 
 import React, { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
+import type { FeedbackCategory } from "./FeedbackModal";
 
 const FeedbackModal = dynamic(() => import("./FeedbackModal"), {
   ssr: false,
 });
+
+const VALID_CATEGORIES = new Set<FeedbackCategory>(["suggestion", "bug", "data_error", "inquiry"]);
 
 /**
  * Cloudflare Email Address Obfuscation이 SSR HTML의 `mailto:`·이메일 문자열을
@@ -52,10 +55,37 @@ export function SafeMailtoLink({
 
 export default function FeedbackFloatingTrigger() {
   const [isOpen, setIsOpen] = useState(false);
+  const [initialCategory, setInitialCategory] = useState<FeedbackCategory>("suggestion");
+  const [sourceTag, setSourceTag] = useState("");
 
   useEffect(() => {
-    const handleOpenEvent = () => setIsOpen(true);
+    const handleOpenEvent = () => {
+      setInitialCategory("suggestion");
+      setSourceTag("");
+      setIsOpen(true);
+    };
     window.addEventListener("maumdata-open-feedback", handleOpenEvent);
+
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("feedback") === "1") {
+        const src = (params.get("source") || "").trim().slice(0, 40);
+        const cat = (params.get("category") || "").trim() as FeedbackCategory;
+        setSourceTag(src);
+        setInitialCategory(VALID_CATEGORIES.has(cat) ? cat : "suggestion");
+        setIsOpen(true);
+
+        params.delete("feedback");
+        params.delete("source");
+        params.delete("category");
+        const remaining = params.toString();
+        const nextUrl = `${window.location.pathname}${remaining ? `?${remaining}` : ""}${window.location.hash}`;
+        window.history.replaceState(null, "", nextUrl);
+      }
+    } catch {
+      // ignore
+    }
+
     return () => window.removeEventListener("maumdata-open-feedback", handleOpenEvent);
   }, []);
 
@@ -112,7 +142,17 @@ export default function FeedbackFloatingTrigger() {
         <span>피드백</span>
       </button>
 
-      {isOpen && <FeedbackModal isOpen={isOpen} onClose={() => setIsOpen(false)} />}
+      {isOpen && (
+        <FeedbackModal
+          isOpen={isOpen}
+          onClose={() => {
+            setIsOpen(false);
+            setSourceTag("");
+          }}
+          initialCategory={initialCategory}
+          sourceTag={sourceTag}
+        />
+      )}
     </>
   );
 }

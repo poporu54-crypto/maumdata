@@ -65,8 +65,84 @@ function formatBrn(raw10) {
   return `${clean.slice(0, 3)}-${clean.slice(3, 5)}-${clean.slice(5)}`;
 }
 
+function appendLayerReviewBanner(bodyEl, reviewUrl, feedbackUrl) {
+  if (!bodyEl || bodyEl.querySelector(".md-layer-review-banner")) return;
+
+  const banner = document.createElement("div");
+  banner.className = "md-layer-review-banner";
+  banner.setAttribute("role", "region");
+  banner.setAttribute("aria-label", "마음데이타 리뷰 및 의견 안내");
+  banner.innerHTML = `
+    <div class="md-lr-top">
+      <span class="md-lr-title">마음데이타가 업무에 도움이 되셨나요?</span>
+      <button type="button" class="md-lr-close" aria-label="닫기">&times;</button>
+    </div>
+    <div class="md-lr-desc">잠깐 들러 별점 리뷰를 남겨주시거나, 불편한 점이 있다면 바로 알려주세요.</div>
+    <div class="md-lr-actions">
+      <button type="button" class="md-lr-btn-primary">⭐ 리뷰 남기기</button>
+      <button type="button" class="md-lr-btn-secondary">💬 의견·버그 보내기</button>
+    </div>
+  `;
+
+  const btnStore = banner.querySelector(".md-lr-btn-primary");
+  const btnFeedback = banner.querySelector(".md-lr-btn-secondary");
+  const btnClose = banner.querySelector(".md-lr-close");
+
+  if (btnStore) {
+    btnStore.addEventListener("click", () => {
+      banner.remove();
+      try {
+        chrome.runtime.sendMessage({
+          type: "REVIEW_RECORD_ACTION",
+          action: "review",
+          openUrl: reviewUrl,
+        });
+      } catch {
+        // ignore
+      }
+    });
+  }
+
+  if (btnFeedback) {
+    btnFeedback.addEventListener("click", () => {
+      banner.remove();
+      try {
+        chrome.runtime.sendMessage({
+          type: "REVIEW_RECORD_ACTION",
+          action: "feedback",
+          openUrl: feedbackUrl,
+        });
+      } catch {
+        // ignore
+      }
+    });
+  }
+
+  if (btnClose) {
+    btnClose.addEventListener("click", () => {
+      banner.remove();
+      try {
+        chrome.runtime.sendMessage({
+          type: "REVIEW_RECORD_ACTION",
+          action: "dismissed",
+        });
+      } catch {
+        // ignore
+      }
+    });
+  }
+
+  bodyEl.appendChild(banner);
+}
+
 function openInPageLayerModal(query) {
   closeInPageLayerModal();
+
+  try {
+    chrome.runtime.sendMessage({ type: "REVIEW_RECORD_OPEN", source: "layer" });
+  } catch {
+    // ignore
+  }
 
   layerModal = document.createElement("div");
   layerModal.id = "maumdata-layer-modal";
@@ -151,6 +227,20 @@ function fetchBizForLayer(bNo) {
         <a href="https://www.maumdata.com/biz/${escapeHtml(safeBNo)}" target="_blank" rel="noopener noreferrer" class="md-btn-main">📊 상세 리포트 ↗</a>
       </div>
     `;
+
+    try {
+      chrome.runtime.sendMessage(
+        { type: "REVIEW_CLAIM_AHA_PROMPT", source: "layer", reason: "layer_biz_detail" },
+        (claim) => {
+          if (chrome.runtime.lastError) return;
+          if (claim && claim.shouldShow && layerModal && document.body.contains(layerModal) && body) {
+            appendLayerReviewBanner(body, claim.reviewUrl, claim.feedbackUrl);
+          }
+        }
+      );
+    } catch {
+      // ignore
+    }
   });
 }
 
