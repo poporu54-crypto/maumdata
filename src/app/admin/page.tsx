@@ -66,6 +66,81 @@ interface SignedInUserSummary {
   provider: string;
 }
 
+interface AdminUserOwnedBusiness {
+  bNo: string;
+  companyName: string;
+  role: string;
+}
+
+interface AdminUserItem {
+  id: string;
+  provider: string;
+  email: string;
+  name: string;
+  company: string;
+  createdAt: string;
+  lastLoginAt: string | null;
+  ownedBusinesses: AdminUserOwnedBusiness[];
+  pendingVerifications: number;
+  contractsCount: number;
+  isAdmin?: boolean;
+}
+
+interface AdminUsersSummary {
+  total: number;
+  naver: number;
+  kakao: number;
+  google: number;
+  quick: number;
+  today: number;
+  last7Days: number;
+  verifiedOwners: number;
+}
+
+const EMPTY_USERS_SUMMARY: AdminUsersSummary = {
+  total: 0,
+  naver: 0,
+  kakao: 0,
+  google: 0,
+  quick: 0,
+  today: 0,
+  last7Days: 0,
+  verifiedOwners: 0,
+};
+
+function getProviderBadgeMeta(provider?: string): {
+  label: string;
+  bg: string;
+  color: string;
+} {
+  switch ((provider || "").toLowerCase()) {
+    case "naver":
+      return {
+        label: "네이버",
+        bg: "rgba(3, 199, 90, 0.14)",
+        color: "#059669",
+      };
+    case "kakao":
+      return {
+        label: "카카오",
+        bg: "rgba(245, 158, 11, 0.16)",
+        color: "#d97706",
+      };
+    case "google":
+      return {
+        label: "Google",
+        bg: "rgba(59, 130, 246, 0.14)",
+        color: "#2563eb",
+      };
+    default:
+      return {
+        label: "기타",
+        bg: "rgba(100, 116, 139, 0.15)",
+        color: "#64748b",
+      };
+  }
+}
+
 export default function AdminPage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [adminUser, setAdminUser] = useState<AdminAccountInfo | null>(null);
@@ -74,7 +149,19 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const [adminMode, setAdminMode] = useState<"feedback" | "company" | "verifications">("feedback");
+  const [adminMode, setAdminMode] = useState<"users" | "feedback" | "company" | "verifications">("feedback");
+
+  const [adminUsers, setAdminUsers] = useState<AdminUserItem[]>([]);
+  const [usersSummary, setUsersSummary] = useState<AdminUsersSummary>(EMPTY_USERS_SUMMARY);
+  const [usersPage, setUsersPage] = useState(1);
+  const [usersTotalPages, setUsersTotalPages] = useState(1);
+  const [usersFilteredTotal, setUsersFilteredTotal] = useState(0);
+  const [userProviderFilter, setUserProviderFilter] = useState<"ALL" | "naver" | "kakao" | "google" | "quick">("ALL");
+  const [userSearchInput, setUserSearchInput] = useState("");
+  const [userSearchQuery, setUserSearchQuery] = useState("");
+  const [userOnlyOwners, setUserOnlyOwners] = useState(false);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [copiedEmail, setCopiedEmail] = useState<string | null>(null);
 
   const [feedbacks, setFeedbacks] = useState<FeedbackItem[]>([]);
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -93,10 +180,54 @@ export default function AdminPage() {
   });
   const [noNameBusinesses, setNoNameBusinesses] = useState<NoNameBusiness[]>([]);
 
+  const fetchAdminUsers = useCallback(
+    async (opts?: {
+      page?: number;
+      provider?: "ALL" | "naver" | "kakao" | "google" | "quick";
+      q?: string;
+      onlyOwners?: boolean;
+    }) => {
+      setUsersLoading(true);
+      try {
+        const targetPage = opts?.page ?? usersPage;
+        const targetProvider = opts?.provider ?? userProviderFilter;
+        const targetQ = opts?.q ?? userSearchQuery;
+        const targetOnlyOwners = opts?.onlyOwners ?? userOnlyOwners;
+
+        const qs = new URLSearchParams();
+        qs.set("page", String(targetPage));
+        qs.set("limit", "30");
+        if (targetProvider !== "ALL") qs.set("provider", targetProvider);
+        if (targetQ.trim()) qs.set("q", targetQ.trim());
+        if (targetOnlyOwners) qs.set("onlyOwners", "1");
+
+        const res = await fetch(`/api/admin/users?${qs.toString()}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => ({}));
+        if (Array.isArray(data.users)) {
+          setAdminUsers(data.users);
+        }
+        if (data.summary) {
+          setUsersSummary(data.summary);
+        }
+        if (data.pagination) {
+          setUsersPage(Number(data.pagination.page) || 1);
+          setUsersTotalPages(Number(data.pagination.totalPages) || 1);
+          setUsersFilteredTotal(Number(data.pagination.total) || 0);
+        }
+      } catch (err) {
+        console.error("회원 목록 조회 오류:", err);
+      } finally {
+        setUsersLoading(false);
+      }
+    },
+    [usersPage, userProviderFilter, userSearchQuery, userOnlyOwners]
+  );
+
   const loadAllAdminData = useCallback(async () => {
     setLoading(true);
     try {
-      const [fbRes, reqRes, statsRes, verRes] = await Promise.all([
+      const [fbRes, reqRes, statsRes, verRes, usersRes] = await Promise.all([
         fetch("/api/feedback", { cache: "no-store" }),
         fetch("/api/admin/requests", { cache: "no-store" }),
         fetch("/api/admin/bulk-sync", {
@@ -105,6 +236,7 @@ export default function AdminPage() {
           body: JSON.stringify({ onlyStats: true }),
         }),
         fetch("/api/admin/verifications", { cache: "no-store" }),
+        fetch("/api/admin/users?page=1&limit=30", { cache: "no-store" }),
       ]);
 
       if (fbRes.status === 401 || fbRes.status === 403) {
@@ -135,12 +267,41 @@ export default function AdminPage() {
         const verData = await verRes.json();
         setVerifications(Array.isArray(verData.requests) ? verData.requests : []);
       }
+
+      if (usersRes.ok) {
+        const uData = await usersRes.json().catch(() => ({}));
+        if (Array.isArray(uData.users)) setAdminUsers(uData.users);
+        if (uData.summary) setUsersSummary(uData.summary);
+        if (uData.pagination) {
+          setUsersPage(Number(uData.pagination.page) || 1);
+          setUsersTotalPages(Number(uData.pagination.totalPages) || 1);
+          setUsersFilteredTotal(Number(uData.pagination.total) || 0);
+        }
+      }
     } catch (err) {
       console.error("관리자 데이터 로드 오류:", err);
     } finally {
       setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setUserSearchQuery(userSearchInput.trim());
+      setUsersPage(1);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [userSearchInput]);
+
+  useEffect(() => {
+    if (!isAuthenticated || adminMode !== "users") return;
+    void fetchAdminUsers({
+      page: usersPage,
+      provider: userProviderFilter,
+      q: userSearchQuery,
+      onlyOwners: userOnlyOwners,
+    });
+  }, [isAuthenticated, adminMode, usersPage, userProviderFilter, userSearchQuery, userOnlyOwners, fetchAdminUsers]);
 
   // 마운트 시 레거시 평문 스토리지 정리 및 소셜 관리자 세션 쿠키 확인
   useEffect(() => {
@@ -240,6 +401,8 @@ export default function AdminPage() {
     setEditRequests([]);
     setVerifications([]);
     setNoNameBusinesses([]);
+    setAdminUsers([]);
+    setUsersSummary(EMPTY_USERS_SUMMARY);
   };
 
   const handleSwitchAccount = async () => {
@@ -630,18 +793,22 @@ export default function AdminPage() {
   }
 
   const activeSectionTitle =
-    adminMode === "verifications"
-      ? "기업 공식 인증 심사"
-      : adminMode === "company"
-        ? "기업 수정 제안 · 누락 상호 관리"
-        : "고객 피드백 · 버그 제보 관리";
+    adminMode === "users"
+      ? "가입 회원 관리"
+      : adminMode === "verifications"
+        ? "기업 공식 인증 심사"
+        : adminMode === "company"
+          ? "기업 수정 제안 · 누락 상호 관리"
+          : "고객 피드백 · 버그 제보 관리";
 
   const activeSectionDesc =
-    adminMode === "verifications"
-      ? "국세청 3중 검증, 사내 도메인 일치, Cloudflare R2 증빙서류를 확인해 공식 기업 관리자 권한을 승인합니다."
-      : adminMode === "company"
-        ? "이용자의 기업정보 수정 요청과 상호 누락 DB를 검수하고 반영합니다."
-        : "서비스 이용 중 접수된 버그 제보·기업정보 수정 요청·제휴 문의를 처리합니다.";
+    adminMode === "users"
+      ? "네이버·카카오·Google 소셜 로그인으로 가입한 전체 회원 목록과 공식 기업 인증·전자계약 이용 현황을 확인합니다."
+      : adminMode === "verifications"
+        ? "국세청 3중 검증, 사내 도메인 일치, Cloudflare R2 증빙서류를 확인해 공식 기업 관리자 권한을 승인합니다."
+        : adminMode === "company"
+          ? "이용자의 기업정보 수정 요청과 상호 누락 DB를 검수하고 반영합니다."
+          : "서비스 이용 중 접수된 버그 제보·기업정보 수정 요청·제휴 문의를 처리합니다.";
 
   // 2. 독립 SaaS 관리자 콘솔 (공개 사이트 헤더/풋터 분리)
   return (
@@ -722,6 +889,12 @@ export default function AdminPage() {
 
           <nav style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
             {[
+              {
+                id: "users" as const,
+                icon: "👥",
+                label: "가입 회원 관리",
+                badge: usersSummary.total,
+              },
               {
                 id: "verifications" as const,
                 icon: "🛡️",
@@ -807,6 +980,12 @@ export default function AdminPage() {
             }}
           >
             <div style={{ fontWeight: 700, color: "#cbd5e1" }}>시스템 지표 요약</div>
+            <div style={{ display: "flex", justifyContent: "space-between" }}>
+              <span>가입 회원 수</span>
+              <strong style={{ color: "#93c5fd" }}>
+                {usersSummary.total.toLocaleString()}명
+              </strong>
+            </div>
             <div style={{ display: "flex", justifyContent: "space-between" }}>
               <span>등록 기업 수</span>
               <strong style={{ color: "#f8fafc" }}>
@@ -902,7 +1081,400 @@ export default function AdminPage() {
 
         <div className="admin-console-content">
 
-        {adminMode === "company" ? (
+        {adminMode === "users" ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+            {/* 회원 지표 요약 카드 */}
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+                gap: "14px",
+              }}
+            >
+              <div className="card" style={{ padding: "18px 22px" }}>
+                <div style={{ fontSize: "0.82rem", color: "var(--color-text-desc)", fontWeight: 600 }}>
+                  전체 가입 회원
+                </div>
+                <div style={{ fontSize: "1.9rem", fontWeight: 800, color: "var(--color-text-main)", marginTop: "6px" }}>
+                  {usersSummary.total.toLocaleString()}명
+                </div>
+              </div>
+
+              <div className="card" style={{ padding: "18px 22px" }}>
+                <div style={{ fontSize: "0.82rem", color: "var(--color-text-desc)", fontWeight: 600 }}>
+                  오늘 / 최근 7일 신규
+                </div>
+                <div style={{ fontSize: "1.55rem", fontWeight: 800, color: "var(--color-primary)", marginTop: "8px" }}>
+                  {usersSummary.today.toLocaleString()}명{" "}
+                  <span style={{ fontSize: "0.88rem", color: "var(--color-text-sub)", fontWeight: 600 }}>
+                    / 7일 {usersSummary.last7Days.toLocaleString()}명
+                  </span>
+                </div>
+              </div>
+
+              <div className="card" style={{ padding: "18px 22px" }}>
+                <div style={{ fontSize: "0.82rem", color: "var(--color-text-desc)", fontWeight: 600 }}>
+                  가입 채널 분포
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "8px",
+                    marginTop: "10px",
+                    fontSize: "0.82rem",
+                    fontWeight: 700,
+                  }}
+                >
+                  <span style={{ color: "#059669" }}>네이버 {usersSummary.naver}</span>
+                  <span style={{ color: "#d97706" }}>카카오 {usersSummary.kakao}</span>
+                  <span style={{ color: "#2563eb" }}>Google {usersSummary.google}</span>
+                  {usersSummary.quick > 0 && (
+                    <span style={{ color: "var(--color-text-desc)" }}>기타 {usersSummary.quick}</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="card" style={{ padding: "18px 22px" }}>
+                <div style={{ fontSize: "0.82rem", color: "var(--color-text-desc)", fontWeight: 600 }}>
+                  공식 기업 인증 회원
+                </div>
+                <div style={{ fontSize: "1.9rem", fontWeight: 800, color: "#059669", marginTop: "6px" }}>
+                  {usersSummary.verifiedOwners.toLocaleString()}명
+                </div>
+              </div>
+            </div>
+
+            {/* 필터 & 검색 바 */}
+            <div
+              className="card"
+              style={{
+                padding: "16px 20px",
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "12px",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+                {[
+                  { id: "ALL" as const, label: `전체 (${usersSummary.total})` },
+                  { id: "naver" as const, label: `네이버 (${usersSummary.naver})` },
+                  { id: "kakao" as const, label: `카카오 (${usersSummary.kakao})` },
+                  { id: "google" as const, label: `Google (${usersSummary.google})` },
+                  ...(usersSummary.quick > 0
+                    ? [{ id: "quick" as const, label: `기타 (${usersSummary.quick})` }]
+                    : []),
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setUserProviderFilter(tab.id);
+                      setUsersPage(1);
+                    }}
+                    style={{
+                      padding: "7px 13px",
+                      borderRadius: "8px",
+                      border: "none",
+                      backgroundColor:
+                        userProviderFilter === tab.id
+                          ? "var(--color-primary)"
+                          : "var(--bg-color-main)",
+                      color:
+                        userProviderFilter === tab.id
+                          ? "#ffffff"
+                          : "var(--color-text-sub)",
+                      fontWeight: userProviderFilter === tab.id ? 700 : 500,
+                      fontSize: "0.84rem",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+
+                <label
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    padding: "7px 12px",
+                    borderRadius: "8px",
+                    backgroundColor: "var(--bg-color-main)",
+                    border: "1px solid var(--color-border)",
+                    fontSize: "0.83rem",
+                    fontWeight: 600,
+                    color: "var(--color-text-sub)",
+                    cursor: "pointer",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={userOnlyOwners}
+                    onChange={(e) => {
+                      setUserOnlyOwners(e.target.checked);
+                      setUsersPage(1);
+                    }}
+                  />
+                  <span>공식 인증 기업 보유만</span>
+                </label>
+              </div>
+
+              <input
+                type="text"
+                placeholder="이름, 이메일, 회사명 검색..."
+                value={userSearchInput}
+                onChange={(e) => setUserSearchInput(e.target.value)}
+                style={{
+                  minWidth: "240px",
+                  flex: "1 1 240px",
+                  maxWidth: "340px",
+                  padding: "9px 14px",
+                  borderRadius: "8px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--bg-color-main)",
+                  color: "var(--color-text-main)",
+                  fontSize: "0.86rem",
+                  outline: "none",
+                }}
+              />
+            </div>
+
+            {/* 회원 리스트 */}
+            {usersLoading && adminUsers.length === 0 ? (
+              <div className="card" style={{ padding: "52px 20px", textAlign: "center", color: "var(--color-text-desc)" }}>
+                가입 회원 목록을 불러오는 중입니다...
+              </div>
+            ) : adminUsers.length === 0 ? (
+              <div className="card" style={{ padding: "56px 20px", textAlign: "center", color: "var(--color-text-desc)" }}>
+                <div style={{ fontSize: "2.2rem", marginBottom: "10px" }}>👥</div>
+                <p style={{ margin: 0 }}>조건에 일치하는 가입 회원이 없습니다.</p>
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px", opacity: usersLoading ? 0.65 : 1 }}>
+                {adminUsers.map((u) => {
+                  const badge = getProviderBadgeMeta(u.provider);
+                  const isCopied = copiedEmail === u.email;
+                  return (
+                    <div
+                      key={u.id}
+                      className="card"
+                      style={{
+                        padding: "16px 20px",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "10px",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          flexWrap: "wrap",
+                          gap: "10px",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                          <span
+                            style={{
+                              padding: "3px 9px",
+                              borderRadius: "6px",
+                              fontSize: "0.75rem",
+                              fontWeight: 800,
+                              backgroundColor: badge.bg,
+                              color: badge.color,
+                            }}
+                          >
+                            {badge.label}
+                          </span>
+                          <strong style={{ fontSize: "1rem", color: "var(--color-text-main)" }}>
+                            {u.name || "이름 미등록"}
+                          </strong>
+                          {u.isAdmin && (
+                            <span
+                              style={{
+                                padding: "2px 7px",
+                                borderRadius: "5px",
+                                fontSize: "0.7rem",
+                                fontWeight: 800,
+                                backgroundColor: "rgba(59, 130, 246, 0.16)",
+                                color: "var(--color-primary)",
+                              }}
+                            >
+                              ADMIN
+                            </span>
+                          )}
+                          {u.company && (
+                            <span style={{ fontSize: "0.82rem", color: "var(--color-text-sub)" }}>
+                              · {u.company}
+                            </span>
+                          )}
+                        </div>
+
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", fontSize: "0.78rem", color: "var(--color-text-desc)" }}>
+                          <span>가입: {new Date(u.createdAt).toLocaleString("ko-KR")}</span>
+                          {u.lastLoginAt && (
+                            <span>최근 접속: {new Date(u.lastLoginAt).toLocaleString("ko-KR")}</span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          flexWrap: "wrap",
+                          gap: "10px",
+                          paddingTop: "8px",
+                          borderTop: "1px solid var(--color-border)",
+                          fontSize: "0.83rem",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                          <span style={{ color: "var(--color-text-main)", fontWeight: 600 }}>
+                            {u.email}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(u.email).then(() => {
+                                setCopiedEmail(u.email);
+                                window.setTimeout(() => {
+                                  setCopiedEmail((prev) => (prev === u.email ? null : prev));
+                                }, 1500);
+                              });
+                            }}
+                            style={{
+                              padding: "2px 8px",
+                              borderRadius: "6px",
+                              border: "1px solid var(--color-border)",
+                              backgroundColor: "var(--bg-color-main)",
+                              color: isCopied ? "#059669" : "var(--color-text-sub)",
+                              fontSize: "0.74rem",
+                              fontWeight: 700,
+                              cursor: "pointer",
+                            }}
+                          >
+                            {isCopied ? "복사됨 ✓" : "복사"}
+                          </button>
+                        </div>
+
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                          {u.ownedBusinesses.map((biz) => (
+                            <Link
+                              key={`${u.id}-${biz.bNo}`}
+                              href={`/biz/${biz.bNo}`}
+                              prefetch={false}
+                              target="_blank"
+                              style={{
+                                padding: "3px 9px",
+                                borderRadius: "999px",
+                                backgroundColor: "rgba(16, 185, 129, 0.12)",
+                                border: "1px solid rgba(16, 185, 129, 0.3)",
+                                color: "#059669",
+                                fontSize: "0.76rem",
+                                fontWeight: 700,
+                                textDecoration: "none",
+                              }}
+                            >
+                              🏢 {biz.companyName} ({biz.role})
+                            </Link>
+                          ))}
+                          {u.pendingVerifications > 0 && (
+                            <span
+                              style={{
+                                padding: "3px 9px",
+                                borderRadius: "999px",
+                                backgroundColor: "rgba(245, 158, 11, 0.14)",
+                                color: "#d97706",
+                                fontSize: "0.76rem",
+                                fontWeight: 700,
+                              }}
+                            >
+                              인증 심사 대기 {u.pendingVerifications}건
+                            </span>
+                          )}
+                          <span
+                            style={{
+                              padding: "3px 9px",
+                              borderRadius: "999px",
+                              backgroundColor: "var(--bg-color-main)",
+                              border: "1px solid var(--color-border)",
+                              color: "var(--color-text-sub)",
+                              fontSize: "0.76rem",
+                              fontWeight: 600,
+                            }}
+                          >
+                            전자계약 {u.contractsCount}건
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* 페이지네이션 */}
+            <div
+              className="card"
+              style={{
+                padding: "12px 18px",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: "10px",
+                fontSize: "0.84rem",
+                color: "var(--color-text-sub)",
+              }}
+            >
+              <span>
+                검색 결과 총 <strong>{usersFilteredTotal.toLocaleString()}명</strong> · 페이지 {usersPage} / {usersTotalPages}
+              </span>
+              <div style={{ display: "flex", gap: "8px" }}>
+                <button
+                  type="button"
+                  disabled={usersPage <= 1 || usersLoading}
+                  onClick={() => setUsersPage((p) => Math.max(1, p - 1))}
+                  style={{
+                    padding: "6px 12px",
+                    borderRadius: "8px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-main)",
+                    color: "var(--color-text-main)",
+                    fontWeight: 600,
+                    cursor: usersPage <= 1 ? "not-allowed" : "pointer",
+                    opacity: usersPage <= 1 ? 0.5 : 1,
+                  }}
+                >
+                  ← 이전
+                </button>
+                <button
+                  type="button"
+                  disabled={usersPage >= usersTotalPages || usersLoading}
+                  onClick={() => setUsersPage((p) => Math.min(usersTotalPages, p + 1))}
+                  style={{
+                    padding: "6px 12px",
+                    borderRadius: "8px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-main)",
+                    color: "var(--color-text-main)",
+                    fontWeight: 600,
+                    cursor: usersPage >= usersTotalPages ? "not-allowed" : "pointer",
+                    opacity: usersPage >= usersTotalPages ? 0.5 : 1,
+                  }}
+                >
+                  다음 →
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : adminMode === "company" ? (
           <AdminDashboard
             embedded
             initialRequests={editRequests}

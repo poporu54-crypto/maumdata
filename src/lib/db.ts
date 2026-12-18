@@ -2139,8 +2139,11 @@ export async function ensureContractsTable() {
           name VARCHAR(128),
           company VARCHAR(128),
           password_hash VARCHAR(255),
-          created_at TIMESTAMPTZ DEFAULT NOW()
+          created_at TIMESTAMPTZ DEFAULT NOW(),
+          last_login_at TIMESTAMPTZ
         );
+        ALTER TABLE contract_users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
+        CREATE INDEX IF NOT EXISTS idx_contract_users_created_at ON contract_users (created_at DESC);
       `);
     } catch (err) {
       contractsTableEnsuredPromise = null;
@@ -2231,8 +2234,8 @@ export async function upsertContractUser(data: {
     data.verifiedEmail === true;
 
   const res = await query(
-    `INSERT INTO contract_users (id, provider, email, name, company, password_hash, created_at)
-     VALUES ($1, $2, LOWER($3), $4, $5, $6, NOW())
+    `INSERT INTO contract_users (id, provider, email, name, company, password_hash, created_at, last_login_at)
+     VALUES ($1, $2, LOWER($3), $4, $5, $6, NOW(), NOW())
      ON CONFLICT (email) DO UPDATE SET
        id = CASE
          WHEN $7::boolean AND contract_users.provider = 'quick' THEN EXCLUDED.id
@@ -2248,8 +2251,9 @@ export async function upsertContractUser(data: {
          WHEN $7::boolean THEN NULL
          WHEN contract_users.provider IN ('kakao', 'google', 'naver') THEN contract_users.password_hash
          ELSE COALESCE(NULLIF($6, ''), contract_users.password_hash)
-       END
-     RETURNING id, provider, email, name, company, created_at`,
+       END,
+       last_login_at = NOW()
+     RETURNING id, provider, email, name, company, created_at, last_login_at`,
     [
       data.id,
       data.provider,
@@ -2309,6 +2313,232 @@ export async function deleteContractUser(
   } finally {
     client.release();
   }
+}
+
+export interface AdminUserOwnedBusiness {
+  bNo: string;
+  companyName: string;
+  role: string;
+}
+
+export interface AdminUserRecord {
+  id: string;
+  provider: string;
+  email: string;
+  name: string;
+  company: string;
+  createdAt: string;
+  lastLoginAt: string | null;
+  ownedBusinesses: AdminUserOwnedBusiness[];
+  pendingVerifications: number;
+  contractsCount: number;
+}
+
+export interface AdminUsersSummary {
+  total: number;
+  naver: number;
+  kakao: number;
+  google: number;
+  quick: number;
+  today: number;
+  last7Days: number;
+  verifiedOwners: number;
+}
+
+export interface AdminUsersListResult {
+  users: AdminUserRecord[];
+  summary: AdminUsersSummary;
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+export async function listAdminUsers(options?: {
+  page?: number;
+  limit?: number;
+  provider?: string;
+  search?: string;
+  onlyOwners?: boolean;
+}): Promise<AdminUsersListResult> {
+  await ensureContractsTable();
+
+  const page = Math.max(1, Math.floor(Number(options?.page) || 1));
+  const limit = Math.min(50, Math.max(1, Math.floor(Number(options?.limit) || 30)));
+  const offset = (page - 1) * limit;
+
+  const providerRaw = String(options?.provider || "").trim().toLowerCase();
+  const providerFilter =
+    providerRaw === "naver" ||
+    providerRaw === "kakao" ||
+    providerRaw === "google" ||
+    providerRaw === "quick"
+      ? providerRaw
+      : "";
+
+  const searchRaw = String(options?.search || "").trim().toLowerCase().slice(0, 80);
+  const onlyOwners = options?.onlyOwners === true;
+
+  const [summaryRes, ownersCountRes] = await Promise.all([
+    query(`
+      SELECT
+        COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE provider = 'naver')::int AS naver,
+        COUNT(*) FILTER (WHERE provider = 'kakao')::int AS kakao,
+        COUNT(*) FILTER (WHERE provider = 'google')::int AS google,
+        COUNT(*) FILTER (WHERE provider NOT IN ('naver', 'kakao', 'google'))::int AS quick,
+        COUNT(*) FILTER (WHERE created_at >= DATE_TRUNC('day', NOW() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul')::int AS today,
+        COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::int AS last_7_days
+      FROM contract_users
+    `),
+    query(`
+      SELECT COUNT(DISTINCT user_id)::int AS verified_owners
+      FROM public.business_owners
+    `).catch(() => ({ rows: [{ verified_owners: 0 }] })),
+  ]);
+
+  const sRow = summaryRes.rows[0] || {};
+  const summary: AdminUsersSummary = {
+    total: Number(sRow.total || 0),
+    naver: Number(sRow.naver || 0),
+    kakao: Number(sRow.kakao || 0),
+    google: Number(sRow.google || 0),
+    quick: Number(sRow.quick || 0),
+    today: Number(sRow.today || 0),
+    last7Days: Number(sRow.last_7_days || 0),
+    verifiedOwners: Number(ownersCountRes.rows[0]?.verified_owners || 0),
+  };
+
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+
+  if (providerFilter) {
+    params.push(providerFilter);
+    conditions.push(`u.provider = $${params.length}`);
+  }
+
+  if (onlyOwners) {
+    conditions.push(
+      `EXISTS (SELECT 1 FROM public.business_owners bo WHERE bo.user_id = u.id)`
+    );
+  }
+
+  if (searchRaw) {
+    const escaped = searchRaw.replace(/[\\%_]/g, "\\$&");
+    params.push(`%${escaped}%`);
+    const pIdx = params.length;
+    conditions.push(
+      `(LOWER(u.email) LIKE $${pIdx} ESCAPE '\\' OR LOWER(COALESCE(u.name, '')) LIKE $${pIdx} ESCAPE '\\' OR LOWER(COALESCE(u.company, '')) LIKE $${pIdx} ESCAPE '\\')`
+    );
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+  params.push(limit, offset);
+  const limitParam = params.length - 1;
+  const offsetParam = params.length;
+
+  const listRes = await query(
+    `SELECT
+       u.id,
+       u.provider,
+       u.email,
+       COALESCE(u.name, '') AS name,
+       COALESCE(u.company, '') AS company,
+       u.created_at,
+       u.last_login_at,
+       COUNT(*) OVER()::int AS filtered_total
+     FROM contract_users u
+     ${whereClause}
+     ORDER BY u.created_at DESC
+     LIMIT $${limitParam} OFFSET $${offsetParam}`,
+    params
+  );
+
+  const filteredTotal = Number(listRes.rows[0]?.filtered_total || 0);
+  const totalPages = Math.max(1, Math.ceil(filteredTotal / limit));
+  const userIds = listRes.rows.map((r: any) => String(r.id)).filter(Boolean);
+
+  const ownedMap = new Map<string, AdminUserOwnedBusiness[]>();
+  const pendingMap = new Map<string, number>();
+  const contractsMap = new Map<string, number>();
+
+  if (userIds.length > 0) {
+    const [ownersRes, pendingRes, contractsRes] = await Promise.all([
+      query(
+        `SELECT o.user_id, o.b_no, o.role, COALESCE(b.b_nm, o.b_no) AS company_name
+         FROM public.business_owners o
+         LEFT JOIN public.businesses b ON b.b_no = o.b_no
+         WHERE o.user_id = ANY($1::text[])
+         ORDER BY o.verified_at DESC`,
+        [userIds]
+      ).catch(() => ({ rows: [] })),
+      query(
+        `SELECT user_id, COUNT(*)::int AS cnt
+         FROM public.business_verification_requests
+         WHERE user_id = ANY($1::text[]) AND status = 'PENDING'
+         GROUP BY user_id`,
+        [userIds]
+      ).catch(() => ({ rows: [] })),
+      query(
+        `SELECT uid, COUNT(DISTINCT cid)::int AS cnt
+         FROM (
+           SELECT party_a_user_id AS uid, id AS cid FROM contracts WHERE party_a_user_id = ANY($1::text[])
+           UNION ALL
+           SELECT party_b_user_id AS uid, id AS cid FROM contracts WHERE party_b_user_id = ANY($1::text[])
+         ) sub
+         GROUP BY uid`,
+        [userIds]
+      ).catch(() => ({ rows: [] })),
+    ]);
+
+    for (const row of ownersRes.rows) {
+      const uid = String(row.user_id);
+      const list = ownedMap.get(uid) || [];
+      list.push({
+        bNo: String(row.b_no),
+        companyName: String(row.company_name || row.b_no),
+        role: String(row.role || "기업 관리자"),
+      });
+      ownedMap.set(uid, list);
+    }
+
+    for (const row of pendingRes.rows) {
+      pendingMap.set(String(row.user_id), Number(row.cnt || 0));
+    }
+
+    for (const row of contractsRes.rows) {
+      contractsMap.set(String(row.uid), Number(row.cnt || 0));
+    }
+  }
+
+  const users: AdminUserRecord[] = listRes.rows.map((row: any) => {
+    const uid = String(row.id);
+    return {
+      id: uid,
+      provider: String(row.provider || "quick"),
+      email: String(row.email || ""),
+      name: String(row.name || ""),
+      company: String(row.company || ""),
+      createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
+      lastLoginAt: row.last_login_at ? new Date(row.last_login_at).toISOString() : null,
+      ownedBusinesses: ownedMap.get(uid) || [],
+      pendingVerifications: pendingMap.get(uid) || 0,
+      contractsCount: contractsMap.get(uid) || 0,
+    };
+  });
+
+  return {
+    users,
+    summary,
+    pagination: {
+      page,
+      limit,
+      total: filteredTotal,
+      totalPages,
+    },
+  };
 }
 
 export async function createContract(data: {
