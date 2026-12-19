@@ -123,6 +123,7 @@ export default function MaumDataLogo({
       {showText && (
         <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap", flexShrink: 0 }}>
           <span
+            className="maumdata-logo-text"
             style={{
               fontSize: dimensions.fontSize,
               fontWeight: 850,
@@ -139,6 +140,7 @@ export default function MaumDataLogo({
 
           {badgeConfig && (
             <span
+              className="maumdata-logo-badge"
               style={{
                 fontSize: dimensions.badgeSize,
                 fontWeight: 900,

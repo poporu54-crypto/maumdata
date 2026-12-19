@@ -373,7 +373,7 @@ export default function WorkspaceLandingShowcase({
                       기본 공공데이터 표준 화면
                     </div>
                     <strong style={{ fontSize: "1.08rem", color: "var(--color-text-main)" }}>
-                      (주)미래비즈솔루션 (예시)
+                      (주)미래비즈솔루션 <span style={{ whiteSpace: "nowrap" }}>(예시)</span>
                     </strong>
                   </div>
                 </div>
@@ -461,7 +461,7 @@ export default function WorkspaceLandingShowcase({
                         ✓ 공식 관리자 인증 기업
                       </div>
                       <div style={{ fontSize: "1.1rem", fontWeight: 850 }}>
-                        (주)미래비즈솔루션 (예시)
+                        (주)미래비즈솔루션 <span style={{ whiteSpace: "nowrap" }}>(예시)</span>
                       </div>
                       <div style={{ fontSize: "0.79rem", opacity: 0.88 }}>
                         데이터와 신뢰로 연결하는 B2B 클라우드 파트너

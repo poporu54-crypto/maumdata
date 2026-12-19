@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
+
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
 import type { LayoutElement, FormField } from "../templatesData";
@@ -1535,13 +1537,13 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const container = previewScaleContainerRef.current;
     if (!container || typeof ResizeObserver === "undefined") return;
     const updateScale = () => {
       const w = container.clientWidth;
       if (w > 0) {
-        const nextScale = w < 804 ? Math.max(0.38, Math.min(1, (w - 8) / 794)) : 1;
+        const nextScale = w < 804 ? Math.max(0.3, Math.min(1, (w - 8) / 794)) : 1;
         setA4Scale(nextScale);
       }
       if (printAreaRef.current) {
@@ -2596,7 +2598,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                 key={i}
                 style={{
                   display: "grid",
-                  gridTemplateColumns: subFields.length >= 4 ? "repeat(auto-fit, minmax(92px, 1fr)) auto" : `repeat(${subFields.length}, minmax(0, 1fr)) auto`,
+                  gridTemplateColumns: "minmax(0, 1fr) auto",
                   gap: "6px",
                   alignItems: "center",
                   padding: "6px",
@@ -2605,6 +2607,17 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                   border: "1px solid var(--color-border)",
                 }}
               >
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns:
+                      subFields.length >= 4
+                        ? "repeat(auto-fit, minmax(min(100%, 110px), 1fr))"
+                        : `repeat(${subFields.length}, minmax(0, 1fr))`,
+                    gap: "6px",
+                    minWidth: 0,
+                  }}
+                >
                 {subFields.map((sf: any) => (
                   <input
                     key={sf.key}
@@ -2663,6 +2676,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                     }}
                   />
                 ))}
+                </div>
                 <button
                   type="button"
                   aria-label="행 삭제"
@@ -2714,7 +2728,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
   };
 
   return (
-    <div className="container" style={{ padding: "24px 20px", maxWidth: "1400px" }}>
+    <div className="container" style={{ paddingTop: "24px", paddingBottom: "24px", maxWidth: "1400px" }}>
       {/* 모바일(<=1024px) 전환 탭 바 */}
       <div className="mobile-editor-tabs no-print" role="tablist" aria-label="모바일 작성 화면 전환">
         <button

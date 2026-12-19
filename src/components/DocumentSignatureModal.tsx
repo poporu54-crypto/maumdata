@@ -290,7 +290,7 @@ export default function DocumentSignatureModal({
         bottom: 0,
         backgroundColor: "rgba(15, 23, 42, 0.65)",
         backdropFilter: "blur(4px)",
-        zIndex: 10000,
+        zIndex: 10020,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -304,8 +304,10 @@ export default function DocumentSignatureModal({
           color: "#0f172a",
           width: "100%",
           maxWidth: "500px",
+          maxHeight: "90dvh",
+          overflowY: "auto",
           borderRadius: "20px",
-          padding: "24px",
+          padding: "20px 16px",
           boxShadow: "0 20px 50px rgba(0,0,0,0.35)",
           border: "1px solid #e2e8f0",
           display: "flex",
@@ -343,7 +345,7 @@ export default function DocumentSignatureModal({
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "1.2fr 1fr 1fr",
+            gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
             backgroundColor: "#f1f5f9",
             borderRadius: "12px",
             padding: "4px",
@@ -357,18 +359,19 @@ export default function DocumentSignatureModal({
               setActiveTab("upload");
             }}
             style={{
-              padding: "9px 6px",
+              padding: "9px 4px",
               borderRadius: "8px",
               border: "none",
               fontWeight: 800,
-              fontSize: "0.82rem",
+              fontSize: "0.78rem",
+              whiteSpace: "nowrap",
               cursor: "pointer",
               backgroundColor: activeTab === "upload" ? "#dc2626" : "transparent",
               color: activeTab === "upload" ? "#ffffff" : "#475569",
               transition: "all 0.15s ease",
             }}
           >
-            📷 도장 사진 불러오기
+            📷 도장 사진
           </button>
           <button
             type="button"
@@ -377,18 +380,19 @@ export default function DocumentSignatureModal({
               setActiveTab("stamp");
             }}
             style={{
-              padding: "9px 6px",
+              padding: "9px 4px",
               borderRadius: "8px",
               border: "none",
               fontWeight: 800,
-              fontSize: "0.82rem",
+              fontSize: "0.78rem",
+              whiteSpace: "nowrap",
               cursor: "pointer",
               backgroundColor: activeTab === "stamp" ? "#dc2626" : "transparent",
               color: activeTab === "stamp" ? "#ffffff" : "#475569",
               transition: "all 0.15s ease",
             }}
           >
-            🔴 디지털 도장 생성
+            🔴 디지털 인감
           </button>
           <button
             type="button"
@@ -397,18 +401,19 @@ export default function DocumentSignatureModal({
               setActiveTab("draw");
             }}
             style={{
-              padding: "9px 6px",
+              padding: "9px 4px",
               borderRadius: "8px",
               border: "none",
               fontWeight: 800,
-              fontSize: "0.82rem",
+              fontSize: "0.78rem",
+              whiteSpace: "nowrap",
               cursor: "pointer",
               backgroundColor: activeTab === "draw" ? "#2563eb" : "transparent",
               color: activeTab === "draw" ? "#ffffff" : "#475569",
               transition: "all 0.15s ease",
             }}
           >
-            ✍️ 터치 자필 서명
+            ✍️ 자필 서명
           </button>
         </div>
 

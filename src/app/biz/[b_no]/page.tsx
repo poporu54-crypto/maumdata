@@ -1290,45 +1290,45 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                   실시간 기업 납세 상태 지표
                 </h2>
                 <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                    <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>현재 사업자 상태</span>
-                    <span style={{ fontWeight: 700, color: "var(--color-text-main)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                    <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>현재 사업자 상태</span>
+                    <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right", minWidth: 0 }}>
                       {isNew ? "불러오는 중..." : (apiStatus?.b_stt || "계속사업자")}
                     </span>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                    <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>현재 과세 유형</span>
-                    <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                    <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>현재 과세 유형</span>
+                    <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right", minWidth: 0 }}>
                       {isNew ? "불러오는 중..." : (apiStatus?.tax_type || "일반과세자")}
                     </span>
                   </div>
                   {!isNew && isClosedBusiness && resolvedNtsCloseDateDot && (
-                    <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>폐업일자</span>
-                      <span style={{ fontWeight: 700, color: "var(--color-danger)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>폐업일자</span>
+                      <span style={{ fontWeight: 700, color: "var(--color-danger)", textAlign: "right", minWidth: 0 }}>
                         {resolvedNtsCloseDateDot}
                       </span>
                     </div>
                   )}
                   {!isNew && resolvedRbfTaxType && (
-                    <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>직전 과세 유형</span>
-                      <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>직전 과세 유형</span>
+                      <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right", minWidth: 0 }}>
                         {resolvedRbfTaxType}
                       </span>
                     </div>
                   )}
                   {!isNew && resolvedTaxTypeChangeDtDot && (
-                    <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>과세유형 전환일자</span>
-                      <span style={{ fontWeight: 700, color: "var(--color-text-main)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>과세유형 전환일자</span>
+                      <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right", minWidth: 0 }}>
                         {resolvedTaxTypeChangeDtDot}
                       </span>
                     </div>
                   )}
-                  <div style={{ display: "flex", justifyContent: "space-between", paddingBottom: "2px" }}>
-                    <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>검증 시각</span>
-                    <span style={{ fontWeight: 600, color: "var(--color-text-desc)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", paddingBottom: "2px" }}>
+                    <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>검증 시각</span>
+                    <span style={{ fontWeight: 600, color: "var(--color-text-desc)", textAlign: "right", minWidth: 0 }}>
                       {isNew ? "불러오는 중..." : (business ? formatSyncTime(business.ntsLastSyncAt) : "공공데이터 공시 기준")}
                     </span>
                   </div>
@@ -1465,40 +1465,40 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                   연계 기관 상세 정보 및 실시간 연동 지표
                 </h2>
                 <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                    <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>결산월</span>
-                    <span style={{ fontWeight: 700, color: "var(--color-text-main)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                    <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>결산월</span>
+                    <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right", minWidth: 0 }}>
                       {isNew ? "불러오는 중..." : (business?.enpStacNm || "-")}
                     </span>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                    <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>대표 전화번호</span>
-                    <span style={{ fontWeight: 700, color: "var(--color-text-main)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                    <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>대표 전화번호</span>
+                    <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right", minWidth: 0 }}>
                       {isNew ? "불러오는 중..." : formatKoreanPhone(effectivePhoneRaw)}
                     </span>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                    <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>팩스 번호</span>
-                    <span style={{ fontWeight: 700, color: "var(--color-text-main)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                    <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>팩스 번호</span>
+                    <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right", minWidth: 0 }}>
                       {isNew ? "불러오는 중..." : formatKoreanPhone(business?.enpFxno)}
                     </span>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                    <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>우편번호</span>
-                    <span style={{ fontWeight: 700, color: "var(--color-text-main)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                    <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>우편번호</span>
+                    <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right", minWidth: 0 }}>
                       {isNew ? "불러오는 중..." : (business?.enpPncd || business?.zipCd || "-")}
                     </span>
                   </div>
                   {!isNew && business?.enpMainBizNm && (
-                    <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>주요 사업 내용</span>
-                      <span style={{ fontWeight: 600, color: "var(--color-text-main)", textAlign: "right", maxWidth: "360px", wordBreak: "break-all" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>주요 사업 내용</span>
+                      <span style={{ fontWeight: 600, color: "var(--color-text-main)", textAlign: "right", minWidth: 0, wordBreak: "keep-all" }}>
                         {business.enpMainBizNm}
                       </span>
                     </div>
                   )}
-                  <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px", alignItems: "center" }}>
-                    <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>종업원 수</span>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px", alignItems: "center" }}>
+                    <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>종업원 수</span>
                     <div style={{ display: "flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap", flexShrink: 0 }}>
                       <span style={{ fontWeight: 700, color: "var(--color-primary)", whiteSpace: "nowrap" }}>
                         {isNew
@@ -1539,33 +1539,33 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                     </div>
                   </div>
                   {!isNew && latestEmployees > 0 && resolvedFscEmployees && (
-                    <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px", alignItems: "center" }}>
-                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>금융위 공시 임직원</span>
-                      <span style={{ fontWeight: 700, color: "var(--color-text-main)", fontVariantNumeric: "tabular-nums" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px", alignItems: "center" }}>
+                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>금융위 공시 임직원</span>
+                      <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right", minWidth: 0, fontVariantNumeric: "tabular-nums" }}>
                         {resolvedFscEmployees.toLocaleString("ko-KR")}명
                       </span>
                     </div>
                   )}
                   {!isNew && business?.npsLinked && (
                     <>
-                      <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                        <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>당월 국민연금 신규 취득</span>
-                        <span style={{ fontWeight: 700, color: "var(--color-success-text)" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                        <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>당월 국민연금 신규 취득</span>
+                        <span style={{ fontWeight: 700, color: "var(--color-success-text)", textAlign: "right", minWidth: 0 }}>
                           +{business.newAcqsNmps?.toLocaleString() || 0}명
                         </span>
                       </div>
-                      <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                        <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>당월 국민연금 상실</span>
-                        <span style={{ fontWeight: 700, color: "var(--color-danger-text)" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                        <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>당월 국민연금 상실</span>
+                        <span style={{ fontWeight: 700, color: "var(--color-danger-text)", textAlign: "right", minWidth: 0 }}>
                           -{business.lossSbscrbNmps?.toLocaleString() || 0}명
                         </span>
                       </div>
                     </>
                   )}
                   {!isNew && business?.basDt && (
-                    <div style={{ display: "flex", justifyContent: "space-between", paddingBottom: "2px" }}>
-                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>공공 데이터 기준일자</span>
-                      <span style={{ fontWeight: 600, color: "var(--color-text-desc)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", paddingBottom: "2px" }}>
+                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>공공 데이터 기준일자</span>
+                      <span style={{ fontWeight: 600, color: "var(--color-text-desc)", textAlign: "right", minWidth: 0 }}>
                         {formatDate(business.basDt)}
                       </span>
                     </div>
@@ -1580,58 +1580,58 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                     통신판매업 신고 상세 정보
                   </h2>
                   <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>통신판매번호</span>
-                      <span style={{ fontWeight: 700, color: "var(--color-text-main)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>통신판매번호</span>
+                      <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right", minWidth: 0 }}>
                         {business.mailOrderNo}
                       </span>
                     </div>
-                    <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>신고 기관</span>
-                      <span style={{ fontWeight: 700, color: "var(--color-text-main)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>신고 기관</span>
+                      <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right", minWidth: 0 }}>
                         {business.declareOrg || "-"}
                       </span>
                     </div>
-                    <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>취급 품목</span>
-                      <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>취급 품목</span>
+                      <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right", minWidth: 0 }}>
                         {decodedGoodsType || "-"}
                       </span>
                     </div>
-                    <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>판매 방식</span>
-                      <span style={{ fontWeight: 700, color: "var(--color-text-main)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>판매 방식</span>
+                      <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right", minWidth: 0 }}>
                         {decodedSellType || "-"}
                       </span>
                     </div>
                     {maskRepresentativeEmail(business.repEmail) && (
-                      <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                        <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>대표 이메일</span>
-                        <span style={{ fontWeight: 700, color: "var(--color-text-main)", wordBreak: "break-all" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                        <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>대표 이메일</span>
+                        <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right", minWidth: 0, wordBreak: "break-all" }}>
                           {maskRepresentativeEmail(business.repEmail)}
                         </span>
                       </div>
                     )}
                     {resolvedFtcChangeHistory && (
                       <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px", gap: "12px" }}>
-                        <span style={{ color: "var(--color-text-sub)", fontWeight: 500, whiteSpace: "nowrap" }}>신고 변경이력</span>
-                        <span style={{ fontWeight: 600, color: "var(--color-text-main)", textAlign: "right", fontSize: "0.86rem", wordBreak: "keep-all" }}>
+                        <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>신고 변경이력</span>
+                        <span style={{ fontWeight: 600, color: "var(--color-text-main)", textAlign: "right", minWidth: 0, fontSize: "0.86rem", wordBreak: "keep-all" }}>
                           {resolvedFtcChangeHistory}
                         </span>
                       </div>
                     )}
                     {resolvedFtcModifiedDate && (
-                      <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                        <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>최종 정보 갱신일</span>
-                        <span style={{ fontWeight: 600, color: "var(--color-text-desc)" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                        <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>최종 정보 갱신일</span>
+                        <span style={{ fontWeight: 600, color: "var(--color-text-desc)", textAlign: "right", minWidth: 0 }}>
                           {formatDate(resolvedFtcModifiedDate.replace(/[^0-9]/g, "") || resolvedFtcModifiedDate)}
                         </span>
                       </div>
                     )}
                     {business.closeDate && business.closeDate !== "-" && (
-                      <div style={{ display: "flex", justifyContent: "space-between", paddingBottom: "2px" }}>
-                        <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>통신판매 폐업일</span>
-                        <span style={{ fontWeight: 700, color: "var(--color-danger)" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", paddingBottom: "2px" }}>
+                        <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>통신판매 폐업일</span>
+                        <span style={{ fontWeight: 700, color: "var(--color-danger)", textAlign: "right", minWidth: 0 }}>
                           {formatDate(business.closeDate)}
                         </span>
                       </div>
@@ -1644,35 +1644,37 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                     기업 신용 평가 및 시장 지표
                   </h2>
                   <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>기업 신용등급</span>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>기업 신용등급</span>
                       <span style={{
                         fontWeight: 700,
+                        textAlign: "right",
+                        minWidth: 0,
                         color: !isNew && business?.credit_rating && business.credit_rating !== "-" ? "var(--color-primary)" : "var(--color-text-desc)"
                       }}>
                         {isNew ? "불러오는 중..." : (business?.credit_rating && business.credit_rating !== "-" ? business.credit_rating : "평가 보류/일반 관리")}
                       </span>
                     </div>
-                    <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>업계 시장 점유율</span>
-                      <span style={{ fontWeight: 700, color: "var(--color-text-main)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>업계 시장 점유율</span>
+                      <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right", minWidth: 0 }}>
                         {isNew ? "불러오는 중..." : (business?.industry_rank && business.industry_rank !== "-" ? business.industry_rank : "순위 정보 없음")}
                       </span>
                     </div>
-                    <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
-                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>외부 감사 여부</span>
-                      <span style={{ fontWeight: 700, color: "var(--color-text-main)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
+                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>외부 감사 여부</span>
+                      <span style={{ fontWeight: 700, color: "var(--color-text-main)", textAlign: "right", minWidth: 0 }}>
                         {isNew ? "불러오는 중..." : (business?.is_audited ? "외부감사 대상 법인 (외감)" : "일반 관리 대상")}
                       </span>
                     </div>
                     <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", borderBottom: "1px solid var(--color-border)", paddingBottom: "10px" }}>
                       <span style={{ color: "var(--color-text-sub)", fontWeight: 500, whiteSpace: "nowrap", flexShrink: 0 }}>국내 증시 상장 구분</span>
-                      <span style={{ fontWeight: 700, color: !isNew && listingInfo.isHistoricalDelisted ? "var(--color-text-desc)" : "var(--color-text-main)", textAlign: "right" }}>
+                      <span style={{ fontWeight: 700, color: !isNew && listingInfo.isHistoricalDelisted ? "var(--color-text-desc)" : "var(--color-text-main)", textAlign: "right", minWidth: 0 }}>
                         {isNew ? "불러오는 중..." : listingInfo.displayLabel}
                       </span>
                     </div>
-                    <div style={{ display: "flex", justifyContent: "space-between", paddingBottom: "2px" }}>
-                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500 }}>정합성 상태</span>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", paddingBottom: "2px" }}>
+                      <span style={{ color: "var(--color-text-sub)", fontWeight: 500, flexShrink: 0, whiteSpace: "nowrap" }}>정합성 상태</span>
                       <span style={{
                         fontWeight: 700,
                         color: isNew ? "var(--color-warning-text)" : "var(--color-success-text)",
@@ -1680,7 +1682,9 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                         border: `1px solid ${isNew ? "var(--color-warning-border)" : "var(--color-success-border)"}`,
                         padding: "2px 6px",
                         borderRadius: "4px",
-                        fontSize: "0.78rem"
+                        fontSize: "0.78rem",
+                        whiteSpace: "nowrap",
+                        flexShrink: 0,
                       }}>
                         {isNew ? "실시간 연동 중..." : "실시간 검증 완료"}
                       </span>

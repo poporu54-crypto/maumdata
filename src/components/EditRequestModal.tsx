@@ -154,7 +154,7 @@ export default function EditRequestModal({
       left: 0,
       width: "100vw",
       height: "100vh",
-      zIndex: 2000,
+      zIndex: 10020,
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
@@ -162,13 +162,13 @@ export default function EditRequestModal({
       backdropFilter: "blur(6px)"
     }}>
       <div style={{
-        width: "90%",
+        width: "92%",
         maxWidth: "600px",
-        maxHeight: "90vh",
+        maxHeight: "90dvh",
         backgroundColor: "var(--bg-color-card)",
         border: "1px solid var(--color-border)",
         borderRadius: "20px",
-        padding: "32px",
+        padding: "24px 20px",
         boxShadow: "0 20px 40px rgba(0, 0, 0, 0.4)",
         overflowY: "auto",
         display: "flex",

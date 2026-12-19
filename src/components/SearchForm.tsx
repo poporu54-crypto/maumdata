@@ -156,7 +156,7 @@ export default function SearchForm({ initialQuery = "" }: { initialQuery?: strin
             transition: "all 0.25s ease",
           }}
         >
-          <div style={{ fontSize: "1.3rem", marginRight: "12px", color: "var(--color-primary)", display: "flex", alignItems: "center" }}>
+          <div className="search-icon-wrap" style={{ fontSize: "1.3rem", marginRight: "12px", color: "var(--color-primary)", display: "flex", alignItems: "center" }}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="11" cy="11" r="8" />
               <line x1="21" y1="21" x2="16.65" y2="16.65" />
@@ -184,6 +184,7 @@ export default function SearchForm({ initialQuery = "" }: { initialQuery?: strin
           {query && (
             <button
               type="button"
+              className="search-clear-btn"
               onClick={() => { setQuery(""); setError(""); }}
               style={{
                 background: "transparent",
@@ -204,9 +205,10 @@ export default function SearchForm({ initialQuery = "" }: { initialQuery?: strin
           )}
 
           {/* 명함/사업자등록증 카메라 스캔 및 조회 버튼 그룹 */}
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+          <div className="search-action-group" style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
             <button
               type="button"
+              className="search-scan-btn"
               onClick={() => {
                 vibrateDevice(30);
                 setIsScannerOpen(true);
@@ -246,13 +248,13 @@ export default function SearchForm({ initialQuery = "" }: { initialQuery?: strin
                 <path d="M8 21H6a2 2 0 0 1-2-2v-2" />
                 <circle cx="12" cy="12" r="3" />
               </svg>
-              <span>스캔</span>
+              <span className="search-scan-label">스캔</span>
             </button>
 
             <button
               type="submit"
               disabled={isPending}
-              className="btn-primary"
+              className="btn-primary search-submit-btn"
               style={{
                 height: "44px",
                 borderRadius: "12px",

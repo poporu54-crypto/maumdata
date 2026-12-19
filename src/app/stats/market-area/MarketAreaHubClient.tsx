@@ -156,7 +156,7 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
       <div style={{ maxWidth: "680px", margin: "0 0 36px 0" }}>
         <form onSubmit={handleSearchSubmit}>
           <div
-            className="card"
+            className="card card-flush market-search-bar"
             style={{
               padding: "8px 8px 8px 20px",
               borderRadius: "20px",
@@ -169,6 +169,7 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
             }}
           >
             <div
+              className="market-search-icon"
               aria-hidden="true"
               style={{
                 color: "var(--color-primary)",
@@ -204,7 +205,7 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
             />
             <button
               type="submit"
-              className="btn-primary"
+              className="btn-primary market-search-btn"
               style={{
                 borderRadius: "14px",
                 height: "44px",

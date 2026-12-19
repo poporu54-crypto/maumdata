@@ -318,7 +318,7 @@ export async function BidsSection({
                 <div style={{ color: "var(--color-text-desc)" }}>
                   공고 등록일: <strong style={{ color: "var(--color-text-sub)" }}>{bid.bidNtceDt}</strong>
                 </div>
-                <div style={{ color: "var(--color-text-desc)", gridColumn: "span 2" }}>
+                <div style={{ color: "var(--color-text-desc)", gridColumn: "1 / -1" }}>
                   추정사업금액: <strong style={{ color: "var(--color-primary)" }}>{bid.presmptPrce.toLocaleString()}원</strong>
                 </div>
               </div>

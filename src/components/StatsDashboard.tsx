@@ -346,25 +346,26 @@ export default function StatsDashboard({ summary, macroRatios }: StatsDashboardP
                 <div
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "1fr 1fr",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 155px), 1fr))",
                     gap: "14px 20px",
-                    minWidth: "240px",
+                    minWidth: 0,
+                    width: "100%",
                   }}
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.88rem", fontWeight: 600 }}>
-                    <div style={{ width: "12px", height: "12px", borderRadius: "3px", backgroundColor: "var(--color-primary)" }}></div>
+                    <div style={{ width: "12px", height: "12px", borderRadius: "3px", flexShrink: 0, backgroundColor: "var(--color-primary)" }}></div>
                     <span style={{ color: "var(--color-text-sub)" }}>금융·전문서비스 ({financeServices}%)</span>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.88rem", fontWeight: 600 }}>
-                    <div style={{ width: "12px", height: "12px", borderRadius: "3px", backgroundColor: "#10b981" }}></div>
+                    <div style={{ width: "12px", height: "12px", borderRadius: "3px", flexShrink: 0, backgroundColor: "#10b981" }}></div>
                     <span style={{ color: "var(--color-text-sub)" }}>건설·부동산 ({constructionRealEstate}%)</span>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.88rem", fontWeight: 600 }}>
-                    <div style={{ width: "12px", height: "12px", borderRadius: "3px", backgroundColor: "#fbbf24" }}></div>
+                    <div style={{ width: "12px", height: "12px", borderRadius: "3px", flexShrink: 0, backgroundColor: "#fbbf24" }}></div>
                     <span style={{ color: "var(--color-text-sub)" }}>제조·엔지니어링 ({manufacturing}%)</span>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.88rem", fontWeight: 600 }}>
-                    <div style={{ width: "12px", height: "12px", borderRadius: "3px", backgroundColor: "#a855f7" }}></div>
+                    <div style={{ width: "12px", height: "12px", borderRadius: "3px", flexShrink: 0, backgroundColor: "#a855f7" }}></div>
                     <span style={{ color: "var(--color-text-sub)" }}>IT·유통·물류 ({ictCommerce}%)</span>
                   </div>
                 </div>

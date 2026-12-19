@@ -948,7 +948,7 @@ export default function BulkCheckClient() {
               }}
             >
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", flexWrap: "wrap" }}>
-                <div style={{ flex: "1 1 320px" }}>
+                <div style={{ flex: "1 1 320px", minWidth: 0 }}>
                   <div
                     style={{
                       fontSize: "0.95rem",

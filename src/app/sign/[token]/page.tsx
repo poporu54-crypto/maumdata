@@ -671,6 +671,7 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
         {/* 계약서 본문 페이퍼 카드 */}
         <div
           id="contract-paper-area"
+          className="sign-contract-paper"
           style={{
             backgroundColor: "#ffffff",
             borderRadius: "16px",
@@ -693,7 +694,7 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
           </div>
 
           {/* 당사자 개요 표 */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "16px", marginBottom: "28px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "16px", marginBottom: "28px" }}>
             <div style={{ border: "1px solid #cbd5e1", borderRadius: "10px", padding: "14px", backgroundColor: "#f8fafc" }}>
               <div style={{ fontSize: "0.85rem", fontWeight: 800, color: "#2563eb", marginBottom: "6px" }}>
                 [갑] 의뢰인 / 사용자 / 공급자
@@ -719,6 +720,7 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
           <div style={{ marginBottom: "32px" }}>
             {isLegacyTemplate && !preferDynamicLayout ? (
               <div
+                className="sign-legacy-wrap"
                 style={{
                   pointerEvents: "none",
                   userSelect: "text",
@@ -727,6 +729,8 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
                   padding: "24px",
                   backgroundColor: "#ffffff",
                   color: "#0f172a",
+                  overflowX: "auto",
+                  WebkitOverflowScrolling: "touch",
                 }}
               >
                 <LegacyTemplateRenderer
@@ -788,13 +792,12 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
                   }
                   if (el.type === "table" && Array.isArray(el.rows)) {
                     return (
+                      <div key={idx} style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch", margin: "8px 0 14px 0" }}>
                       <table
-                        key={idx}
                         style={{
                           width: "100%",
                           borderCollapse: "collapse",
                           border: "1px solid #cbd5e1",
-                          margin: "8px 0 14px 0",
                           fontSize: "0.88rem",
                         }}
                       >
@@ -868,6 +871,7 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
                           })}
                         </tbody>
                       </table>
+                      </div>
                     );
                   }
                   return null;
@@ -878,6 +882,7 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
                 <h2 style={{ fontSize: "1.05rem", fontWeight: 800, borderLeft: "4px solid #1d4ed8", paddingLeft: "10px", marginBottom: "14px" }}>
                   주요 계약 조건 및 약정 내역
                 </h2>
+                <div style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.88rem", border: "1px solid #e2e8f0" }}>
                   <tbody>
                     {Object.entries(formData)
@@ -898,6 +903,7 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
                             </td>
                             <td style={{ padding: "10px 14px", color: "#0f172a", whiteSpace: "pre-wrap" }}>
                               {Array.isArray(value) ? (
+                                <div style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
                                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
                                   <tbody>
                                     {value.map((rowObj: any, rIdx: number) => (
@@ -918,6 +924,7 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
                                     ))}
                                   </tbody>
                                 </table>
+                                </div>
                               ) : (
                                 String(value)
                               )}
@@ -927,6 +934,7 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
                       })}
                   </tbody>
                 </table>
+                </div>
               </>
             )}
           </div>

@@ -105,7 +105,7 @@ export default function FeedbackModal({
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        zIndex: 9999,
+        zIndex: 10020,
         padding: "16px",
       }}
       onClick={(e) => {
@@ -117,6 +117,7 @@ export default function FeedbackModal({
         style={{
           width: "100%",
           maxWidth: "480px",
+          maxHeight: "90dvh",
           backgroundColor: "var(--bg-color-card)",
           borderRadius: "20px",
           border: "1px solid var(--color-border)",
@@ -134,6 +135,7 @@ export default function FeedbackModal({
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
+            flexShrink: 0,
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -160,7 +162,7 @@ export default function FeedbackModal({
         </div>
 
         {/* 바디 */}
-        <div style={{ padding: "24px" }}>
+        <div style={{ padding: "20px 22px", overflowY: "auto" }}>
           {isSuccess ? (
             <div style={{ textAlign: "center", padding: "24px 8px" }}>
               <div style={{ fontSize: "3rem", marginBottom: "16px" }}>🎉</div>

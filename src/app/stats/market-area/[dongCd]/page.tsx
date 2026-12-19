@@ -252,8 +252,8 @@ export default async function MarketAreaPage({ params }: PageProps) {
               </span>
             )}
           </div>
-          <div style={{ display: "flex", alignItems: "baseline", gap: "12px" }}>
-            <span style={{ fontSize: "2.8rem", fontWeight: 800, color: "var(--color-text-main)" }}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: "10px 12px", flexWrap: "wrap" }}>
+            <span style={{ fontSize: "clamp(1.9rem, 6vw, 2.8rem)", fontWeight: 800, color: "var(--color-text-main)" }}>
               {totalCount > 0 ? `${totalCount.toLocaleString()}개소` : "-"}
             </span>
             <span style={{

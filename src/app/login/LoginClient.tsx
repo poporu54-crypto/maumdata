@@ -430,7 +430,7 @@ export default function LoginClient() {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(310px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 310px), 1fr))",
               gap: "24px",
               alignItems: "stretch",
             }}
@@ -547,7 +547,7 @@ export default function LoginClient() {
 
             {/* 오른쪽: 공식 소셜 보안 로그인 카드 */}
             <div
-              className="card"
+              className="card login-auth-card"
               style={{
                 borderRadius: "22px",
                 padding: "32px 28px",

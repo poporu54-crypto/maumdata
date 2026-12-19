@@ -102,6 +102,7 @@ function CompanySearchSlot({
     <div
       style={{
         flex: "1 1 280px",
+        minWidth: 0,
         padding: "18px",
         borderRadius: "16px",
         border: selected ? `2px solid ${accentColor}` : "1.5px solid var(--color-border)",

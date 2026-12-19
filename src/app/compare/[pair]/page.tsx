@@ -160,6 +160,7 @@ function DualBarRow({
       }}
     >
       <div
+        className="compare-dual-row"
         style={{
           display: "grid",
           gridTemplateColumns: "1fr auto 1fr",
@@ -179,6 +180,7 @@ function DualBarRow({
         </div>
 
         <div
+          className="compare-dual-label"
           style={{
             fontSize: "0.8rem",
             fontWeight: 800,
@@ -1085,26 +1087,29 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
                 </span>
               </div>
 
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
+              <div style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
                 <tbody>
                   {hasKrxStockPrice && (
                     <tr style={{ borderTop: "1px solid var(--color-border)" }}>
-                      <td style={{ padding: "10px 6px", width: "38%", textAlign: "left" }}>
+                      <td style={{ padding: "9px 4px", width: "36%", textAlign: "left" }}>
                         {renderKrxPriceCell(a.stockPrice, a.stockPriceChangeRate, "left")}
                       </td>
                       <td
                         style={{
-                          padding: "10px 6px",
-                          width: "24%",
+                          padding: "9px 4px",
+                          width: "28%",
                           textAlign: "center",
                           fontWeight: 800,
                           color: "var(--color-text-desc)",
-                          fontSize: "0.77rem",
+                          fontSize: "0.75rem",
+                          wordBreak: "keep-all",
+                          whiteSpace: "nowrap",
                         }}
                       >
                         기준 종가
                       </td>
-                      <td style={{ padding: "10px 6px", width: "38%", textAlign: "right" }}>
+                      <td style={{ padding: "9px 4px", width: "36%", textAlign: "right" }}>
                         {renderKrxPriceCell(b.stockPrice, b.stockPriceChangeRate, "right")}
                       </td>
                     </tr>
@@ -1113,8 +1118,8 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
                     <tr style={{ borderTop: "1px solid var(--color-border)" }}>
                       <td
                         style={{
-                          padding: "10px 6px",
-                          width: "38%",
+                          padding: "9px 4px",
+                          width: "36%",
                           fontWeight: 700,
                           fontVariantNumeric: "tabular-nums",
                           color: a.per !== null ? "var(--color-text-main)" : "var(--color-text-desc)",
@@ -1124,20 +1129,22 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
                       </td>
                       <td
                         style={{
-                          padding: "10px 6px",
-                          width: "24%",
+                          padding: "9px 4px",
+                          width: "28%",
                           textAlign: "center",
                           fontWeight: 800,
                           color: "var(--color-text-desc)",
-                          fontSize: "0.77rem",
+                          fontSize: "0.75rem",
+                          wordBreak: "keep-all",
+                          whiteSpace: "nowrap",
                         }}
                       >
-                        PER (주가수익비율)
+                        PER
                       </td>
                       <td
                         style={{
-                          padding: "10px 6px",
-                          width: "38%",
+                          padding: "9px 4px",
+                          width: "36%",
                           textAlign: "right",
                           fontWeight: 700,
                           fontVariantNumeric: "tabular-nums",
@@ -1152,8 +1159,8 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
                     <tr style={{ borderTop: "1px solid var(--color-border)" }}>
                       <td
                         style={{
-                          padding: "10px 6px",
-                          width: "38%",
+                          padding: "9px 4px",
+                          width: "36%",
                           fontWeight: 700,
                           fontVariantNumeric: "tabular-nums",
                           color: a.pbr !== null ? "var(--color-text-main)" : "var(--color-text-desc)",
@@ -1163,20 +1170,22 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
                       </td>
                       <td
                         style={{
-                          padding: "10px 6px",
-                          width: "24%",
+                          padding: "9px 4px",
+                          width: "28%",
                           textAlign: "center",
                           fontWeight: 800,
                           color: "var(--color-text-desc)",
-                          fontSize: "0.77rem",
+                          fontSize: "0.75rem",
+                          wordBreak: "keep-all",
+                          whiteSpace: "nowrap",
                         }}
                       >
-                        PBR (주가순자산비율)
+                        PBR
                       </td>
                       <td
                         style={{
-                          padding: "10px 6px",
-                          width: "38%",
+                          padding: "9px 4px",
+                          width: "36%",
                           textAlign: "right",
                           fontWeight: 700,
                           fontVariantNumeric: "tabular-nums",
@@ -1189,6 +1198,7 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
                   )}
                 </tbody>
               </table>
+              </div>
             </div>
           )}
 
