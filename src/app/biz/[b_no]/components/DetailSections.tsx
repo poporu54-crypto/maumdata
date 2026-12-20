@@ -698,32 +698,172 @@ export async function PatentsSection({
 }
 
 // 4. DART 실시간 공시 목록 컴포넌트
-export async function DartDisclosuresSection({ dartCode }: { dartCode: string }) {
+export async function DartDisclosuresSection({
+  dartCode,
+  relatedDartBizName,
+}: {
+  dartCode: string;
+  relatedDartBizName?: string | null;
+}) {
   const disclosures = await getRecentDisclosures(dartCode);
+  if (!disclosures || disclosures.length === 0) return null;
   return (
-    <>
-      {disclosures && disclosures.length > 0 ? (
-        <div style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch", border: "1px solid var(--color-border)", borderRadius: "14px" }}>
-          <table style={{
-            width: "100%",
-            minWidth: "560px",
-            borderCollapse: "collapse",
-            textAlign: "left",
-            fontSize: "0.88rem",
-            backgroundColor: "var(--bg-color-card)"
-          }}>
-            <thead>
-              <tr style={{ backgroundColor: "var(--bg-color-main)", borderBottom: "1px solid var(--color-border)" }}>
-                <th style={{ padding: "14px 16px", color: "var(--color-text-sub)", fontWeight: 700 }}>보고서 명칭</th>
-                <th style={{ padding: "14px 16px", color: "var(--color-text-sub)", fontWeight: 700 }}>공시 제출인</th>
-                <th style={{ padding: "14px 16px", color: "var(--color-text-sub)", fontWeight: 700 }}>접수일자</th>
-                <th style={{ padding: "14px 16px", color: "var(--color-text-sub)", fontWeight: 700, textAlign: "right" }}>원문 보기</th>
+    <div id="dart-disclosures-section" style={{ marginTop: "24px", marginBottom: "12px", scrollMarginTop: "136px" }}>
+      <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
+        금융감독원 DART 실시간 공시 내역
+        {relatedDartBizName && (
+          <span style={{ fontSize: "0.85rem", fontWeight: 500, color: "var(--color-text-desc)", marginLeft: "8px" }}>
+            - 관련사업자 ({relatedDartBizName}) 기준
+          </span>
+        )}
+      </h2>
+      <div style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch", border: "1px solid var(--color-border)", borderRadius: "14px" }}>
+        <table style={{
+          width: "100%",
+          minWidth: "560px",
+          borderCollapse: "collapse",
+          textAlign: "left",
+          fontSize: "0.88rem",
+          backgroundColor: "var(--bg-color-card)"
+        }}>
+          <thead>
+            <tr style={{ backgroundColor: "var(--bg-color-main)", borderBottom: "1px solid var(--color-border)" }}>
+              <th style={{ padding: "14px 16px", color: "var(--color-text-sub)", fontWeight: 700 }}>보고서 명칭</th>
+              <th style={{ padding: "14px 16px", color: "var(--color-text-sub)", fontWeight: 700 }}>공시 제출인</th>
+              <th style={{ padding: "14px 16px", color: "var(--color-text-sub)", fontWeight: 700 }}>접수일자</th>
+              <th style={{ padding: "14px 16px", color: "var(--color-text-sub)", fontWeight: 700, textAlign: "right" }}>원문 보기</th>
+            </tr>
+          </thead>
+          <tbody>
+            {disclosures.map((disc) => (
+              <tr key={disc.rceptNo} style={{ borderBottom: "1px solid var(--color-border)" }}>
+                <td style={{ padding: "14px 16px", fontWeight: 600, color: "var(--color-text-main)", maxWidth: "340px", wordBreak: "break-word" }}>
+                  <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px", lineHeight: 1.45 }}>
+                    <span>{disc.reportNm}</span>
+                    {disc.rm && (
+                      <span style={{
+                        backgroundColor: "rgba(49, 130, 246, 0.1)",
+                        color: "var(--color-primary)",
+                        fontSize: "0.72rem",
+                        padding: "2px 7px",
+                        borderRadius: "4px",
+                        fontWeight: 700,
+                        whiteSpace: "nowrap",
+                        flexShrink: 0,
+                      }}>
+                        {disc.rm}
+                      </span>
+                    )}
+                  </div>
+                </td>
+                <td style={{ padding: "14px 16px", color: "var(--color-text-sub)", whiteSpace: "nowrap" }}>
+                  {disc.flrNm}
+                </td>
+                <td style={{ padding: "14px 16px", color: "var(--color-text-desc)", whiteSpace: "nowrap" }}>
+                  {disc.rceptDt}
+                </td>
+                <td style={{ padding: "14px 16px", textAlign: "right", whiteSpace: "nowrap" }}>
+                  <a 
+                    href={disc.detailUrl} 
+                    target="_blank" 
+                    rel="noopener noreferrer" 
+                    style={{
+                      color: "var(--color-primary)",
+                      fontWeight: 700,
+                      textDecoration: "underline"
+                    }}
+                  >
+                    열람 ➔
+                  </a>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {disclosures.map((disc) => (
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// 5. DART 주요 실적/정기 보고서 컴포넌트
+export async function DartKeyDisclosuresSection({
+  dartCode,
+  relatedDartBizName,
+}: {
+  dartCode: string;
+  relatedDartBizName?: string | null;
+}) {
+  const keyDisclosures = await getRecentKeyDisclosures(dartCode);
+  if (!keyDisclosures || keyDisclosures.length === 0) return null;
+  return (
+    <div style={{ marginTop: "16px", marginBottom: "12px" }}>
+      <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
+        금융감독원 DART 분기별 실적/정기 보고서
+        {relatedDartBizName && (
+          <span style={{ fontSize: "0.85rem", fontWeight: 500, color: "var(--color-text-desc)", marginLeft: "8px" }}>
+            - 관련사업자 ({relatedDartBizName}) 기준
+          </span>
+        )}
+      </h2>
+      <div style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch", border: "1px solid var(--color-border)", borderRadius: "14px" }}>
+        <table style={{
+          width: "100%",
+          minWidth: "560px",
+          borderCollapse: "collapse",
+          textAlign: "left",
+          fontSize: "0.88rem",
+          backgroundColor: "var(--bg-color-card)"
+        }}>
+          <thead>
+            <tr style={{ backgroundColor: "var(--bg-color-main)", borderBottom: "1px solid var(--color-border)" }}>
+              <th style={{ padding: "14px 16px", color: "var(--color-text-sub)", fontWeight: 700 }}>보고서 구분</th>
+              <th style={{ padding: "14px 16px", color: "var(--color-text-sub)", fontWeight: 700 }}>보고서 명칭</th>
+              <th style={{ padding: "14px 16px", color: "var(--color-text-sub)", fontWeight: 700 }}>접수일자</th>
+              <th style={{ padding: "14px 16px", color: "var(--color-text-sub)", fontWeight: 700, textAlign: "right" }}>공시 열람</th>
+            </tr>
+          </thead>
+          <tbody>
+            {keyDisclosures.map((disc) => {
+              let typeText = "정기공시";
+              let typeColor = "var(--color-info-text)";
+              let typeBg = "var(--color-info-bg)";
+              let typeBorder = "var(--color-info-border)";
+              
+              if (disc.reportNm.includes("사업보고서")) {
+                typeText = "사업보고서 (연간)";
+                typeColor = "var(--color-danger-text)";
+                typeBg = "var(--color-danger-bg)";
+                typeBorder = "var(--color-danger-border)";
+              } else if (disc.reportNm.includes("반기보고서")) {
+                typeText = "반기보고서";
+                typeColor = "var(--color-warning-text)";
+                typeBg = "var(--color-warning-bg)";
+                typeBorder = "var(--color-warning-border)";
+              } else if (disc.reportNm.includes("분기보고서")) {
+                typeText = "분기보고서";
+                typeColor = "var(--color-success-text)";
+                typeBg = "var(--color-success-bg)";
+                typeBorder = "var(--color-success-border)";
+              }
+
+              return (
                 <tr key={disc.rceptNo} style={{ borderBottom: "1px solid var(--color-border)" }}>
-                  <td style={{ padding: "14px 16px", fontWeight: 600, color: "var(--color-text-main)", maxWidth: "340px", wordBreak: "break-word" }}>
+                  <td style={{ padding: "14px 16px", whiteSpace: "nowrap" }}>
+                    <span style={{
+                      display: "inline-block",
+                      backgroundColor: typeBg,
+                      color: typeColor,
+                      fontSize: "0.75rem",
+                      padding: "4px 8px",
+                      borderRadius: "6px",
+                      fontWeight: 700,
+                      border: `1px solid ${typeBorder}`,
+                      whiteSpace: "nowrap",
+                    }}>
+                      {typeText}
+                    </span>
+                  </td>
+                  <td style={{ padding: "14px 16px", fontWeight: 700, color: "var(--color-text-main)", maxWidth: "320px", wordBreak: "break-word" }}>
                     <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px", lineHeight: 1.45 }}>
                       <span>{disc.reportNm}</span>
                       {disc.rm && (
@@ -742,10 +882,7 @@ export async function DartDisclosuresSection({ dartCode }: { dartCode: string })
                       )}
                     </div>
                   </td>
-                  <td style={{ padding: "14px 16px", color: "var(--color-text-sub)", whiteSpace: "nowrap" }}>
-                    {disc.flrNm}
-                  </td>
-                  <td style={{ padding: "14px 16px", color: "var(--color-text-desc)", whiteSpace: "nowrap" }}>
+                  <td style={{ padding: "14px 16px", color: "var(--color-text-desc)", fontWeight: 600, whiteSpace: "nowrap" }}>
                     {disc.rceptDt}
                   </td>
                   <td style={{ padding: "14px 16px", textAlign: "right", whiteSpace: "nowrap" }}>
@@ -759,151 +896,16 @@ export async function DartDisclosuresSection({ dartCode }: { dartCode: string })
                         textDecoration: "underline"
                       }}
                     >
-                      열람 ➔
+                      원문 보기 ➔
                     </a>
                   </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <div style={{
-          padding: "24px",
-          borderRadius: "14px",
-          border: "1px solid var(--color-border)",
-          backgroundColor: "var(--bg-color-main)",
-          textAlign: "center",
-          fontSize: "0.88rem",
-          color: "var(--color-text-desc)"
-        }}>
-          최근 3년 내에 DART에 공시된 보고서 내역이 없거나 임시 점검 중입니다.
-        </div>
-      )}
-    </>
-  );
-}
-
-// 5. DART 주요 실적/정기 보고서 컴포넌트
-export async function DartKeyDisclosuresSection({ dartCode }: { dartCode: string }) {
-  const keyDisclosures = await getRecentKeyDisclosures(dartCode);
-  return (
-    <>
-      {keyDisclosures && keyDisclosures.length > 0 ? (
-        <div style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch", border: "1px solid var(--color-border)", borderRadius: "14px" }}>
-          <table style={{
-            width: "100%",
-            minWidth: "560px",
-            borderCollapse: "collapse",
-            textAlign: "left",
-            fontSize: "0.88rem",
-            backgroundColor: "var(--bg-color-card)"
-          }}>
-            <thead>
-              <tr style={{ backgroundColor: "var(--bg-color-main)", borderBottom: "1px solid var(--color-border)" }}>
-                <th style={{ padding: "14px 16px", color: "var(--color-text-sub)", fontWeight: 700 }}>보고서 구분</th>
-                <th style={{ padding: "14px 16px", color: "var(--color-text-sub)", fontWeight: 700 }}>보고서 명칭</th>
-                <th style={{ padding: "14px 16px", color: "var(--color-text-sub)", fontWeight: 700 }}>접수일자</th>
-                <th style={{ padding: "14px 16px", color: "var(--color-text-sub)", fontWeight: 700, textAlign: "right" }}>공시 열람</th>
-              </tr>
-            </thead>
-            <tbody>
-              {keyDisclosures.map((disc) => {
-                let typeText = "정기공시";
-                let typeColor = "var(--color-info-text)";
-                let typeBg = "var(--color-info-bg)";
-                let typeBorder = "var(--color-info-border)";
-                
-                if (disc.reportNm.includes("사업보고서")) {
-                  typeText = "사업보고서 (연간)";
-                  typeColor = "var(--color-danger-text)";
-                  typeBg = "var(--color-danger-bg)";
-                  typeBorder = "var(--color-danger-border)";
-                } else if (disc.reportNm.includes("반기보고서")) {
-                  typeText = "반기보고서";
-                  typeColor = "var(--color-warning-text)";
-                  typeBg = "var(--color-warning-bg)";
-                  typeBorder = "var(--color-warning-border)";
-                } else if (disc.reportNm.includes("분기보고서")) {
-                  typeText = "분기보고서";
-                  typeColor = "var(--color-success-text)";
-                  typeBg = "var(--color-success-bg)";
-                  typeBorder = "var(--color-success-border)";
-                }
-
-                return (
-                  <tr key={disc.rceptNo} style={{ borderBottom: "1px solid var(--color-border)" }}>
-                    <td style={{ padding: "14px 16px", whiteSpace: "nowrap" }}>
-                      <span style={{
-                        display: "inline-block",
-                        backgroundColor: typeBg,
-                        color: typeColor,
-                        fontSize: "0.75rem",
-                        padding: "4px 8px",
-                        borderRadius: "6px",
-                        fontWeight: 700,
-                        border: `1px solid ${typeBorder}`,
-                        whiteSpace: "nowrap",
-                      }}>
-                        {typeText}
-                      </span>
-                    </td>
-                    <td style={{ padding: "14px 16px", fontWeight: 700, color: "var(--color-text-main)", maxWidth: "320px", wordBreak: "break-word" }}>
-                      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px", lineHeight: 1.45 }}>
-                        <span>{disc.reportNm}</span>
-                        {disc.rm && (
-                          <span style={{
-                            backgroundColor: "rgba(49, 130, 246, 0.1)",
-                            color: "var(--color-primary)",
-                            fontSize: "0.72rem",
-                            padding: "2px 7px",
-                            borderRadius: "4px",
-                            fontWeight: 700,
-                            whiteSpace: "nowrap",
-                            flexShrink: 0,
-                          }}>
-                            {disc.rm}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td style={{ padding: "14px 16px", color: "var(--color-text-desc)", fontWeight: 600, whiteSpace: "nowrap" }}>
-                      {disc.rceptDt}
-                    </td>
-                    <td style={{ padding: "14px 16px", textAlign: "right", whiteSpace: "nowrap" }}>
-                      <a 
-                        href={disc.detailUrl} 
-                        target="_blank" 
-                        rel="noopener noreferrer" 
-                        style={{
-                          color: "var(--color-primary)",
-                          fontWeight: 700,
-                          textDecoration: "underline"
-                        }}
-                      >
-                        원문 보기 ➔
-                      </a>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <div style={{
-          padding: "24px",
-          borderRadius: "14px",
-          border: "1px solid var(--color-border)",
-          backgroundColor: "var(--bg-color-main)",
-          textAlign: "center",
-          fontSize: "0.88rem",
-          color: "var(--color-text-desc)"
-        }}>
-          최근 3년 간의 사업/반기/분기보고서 공시 내역이 존재하지 않습니다.
-        </div>
-      )}
-    </>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 

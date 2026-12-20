@@ -354,18 +354,24 @@ export default function B2BColorStatus({
         flexDirection: "column",
         gap: "4px"
       }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <span aria-hidden="true" style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#10b981", display: "inline-block", flexShrink: 0 }} />
-          <span><strong>정상</strong>: 계속사업 상태로 부도/폐업 우려가 낮아 정상 여신 한도 내 거래가 권장됩니다.</span>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <span aria-hidden="true" style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#f59e0b", display: "inline-block", flexShrink: 0 }} />
-          <span><strong>주의</strong>: 휴업 중이거나 세법상 특이 관리 과세 유형이 확인되어 추가 재무 실사가 요망됩니다.</span>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <span aria-hidden="true" style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#ef4444", display: "inline-block", flexShrink: 0 }} />
-          <span><strong>위험</strong>: 폐업했거나 비정상 사업자 번호로 확인되어 대금 회수 불능 리스크가 극도로 높습니다.</span>
-        </div>
+        {riskLevel === "GREEN" && (
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <span aria-hidden="true" style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#10b981", display: "inline-block", flexShrink: 0 }} />
+            <span><strong>정상</strong>: 계속사업 상태로 부도/폐업 우려가 낮아 정상 여신 한도 내 거래가 권장됩니다.</span>
+          </div>
+        )}
+        {riskLevel === "YELLOW" && (
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <span aria-hidden="true" style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#f59e0b", display: "inline-block", flexShrink: 0 }} />
+            <span><strong>주의</strong>: 휴업 중이거나 세법상 특이 관리 과세 유형이 확인되어 추가 재무 실사가 요망됩니다.</span>
+          </div>
+        )}
+        {riskLevel === "RED" && (
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <span aria-hidden="true" style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#ef4444", display: "inline-block", flexShrink: 0 }} />
+            <span><strong>위험</strong>: 폐업했거나 비정상 사업자 번호로 확인되어 대금 회수 불능 리스크가 극도로 높습니다.</span>
+          </div>
+        )}
       </div>
     </div>
   );

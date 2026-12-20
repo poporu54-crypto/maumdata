@@ -1,4 +1,4 @@
-import React, { Suspense, cache } from "react";
+import React, { cache } from "react";
 import { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import Link from "next/link";
@@ -28,7 +28,6 @@ import { FEATURED_RIVALRIES, isFeaturedRivalry } from "@/lib/compareConfig";
 import { 
   SectionSkeleton, 
   TableSkeleton, 
-  RecommendedSkeleton 
 } from "./components/Skeletons";
 import { 
   DartDisclosuresSection, 
@@ -524,15 +523,36 @@ export async function generateMetadata({ params }: { params: any }): Promise<Met
   let hasPatents = Boolean(business.patents && business.patents.length > 0);
   let hasPublicContracts = false;
 
+  const metaLifecycle = isInactiveOrBankruptBusiness(
+    apiStatus?.b_stt_cd || business.bSttCd,
+    status,
+    business.p_nm
+  );
+  const isVerifiedMetaCustom = Boolean(
+    customProfile?.isOfficialVerified && !metaLifecycle.blockExternalHomepage
+  );
+
+  const hasRealDisclosures = Boolean(business.hasDisclosures);
+  const hasFscEmployees = Boolean(business.fscEmployees && business.fscEmployees > 0);
+  const hasTotalPatents = Boolean(business.totalPatentCount && business.totalPatentCount > 0);
+  const hasFscGovernance = Boolean(
+    (business.auditorName && business.auditorName.trim()) ||
+    (business.auditOpinion && business.auditOpinion.trim()) ||
+    (business.fscAvgSalary && business.fscAvgSalary > 0)
+  );
+
   const passesFastGate =
     (business.npsSbscrbNmps || 0) > 0 ||
+    hasFscEmployees ||
     latestRev > 0 ||
     (business.marketCap || 0) > 0 ||
     isListed ||
-    Boolean(business.dart_code) ||
+    hasRealDisclosures ||
+    hasTotalPatents ||
+    hasFscGovernance ||
     hasBids ||
     hasPatents ||
-    (hasValidCrno && hasValidAddrFlag && hasValidSectorFlag);
+    isVerifiedMetaCustom;
 
   if (!isUnnamed && !passesFastGate && cleanBNo.length === 10) {
     const [bids, patents, contracts] = await Promise.all([
@@ -547,15 +567,6 @@ export async function generateMetadata({ params }: { params: any }): Promise<Met
 
   const passesQualityGate =
     !isUnnamed && (passesFastGate || hasBids || hasPatents || hasPublicContracts);
-
-  const metaLifecycle = isInactiveOrBankruptBusiness(
-    apiStatus?.b_stt_cd || business.bSttCd,
-    status,
-    business.p_nm
-  );
-  const isVerifiedMetaCustom = Boolean(
-    customProfile?.isOfficialVerified && !metaLifecycle.blockExternalHomepage
-  );
   const metaHideSalary = isVerifiedMetaCustom && Boolean(customProfile?.hideSalary);
   const metaHideFinancials = isVerifiedMetaCustom && Boolean(customProfile?.hideFinancials);
 
@@ -685,7 +696,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
         business.employmentHistory[business.employmentHistory.length - 1].employees > 0)
   );
   const hasFinanceData = Boolean(business?.history && business.history.length > 0);
-  const hasDartData = Boolean(dartCodeToUse);
+  const hasDartData = Boolean(business?.hasDisclosures);
   const hasValidSectorForAnalysis = isValidSector(business?.b_sector);
 
   const cleanFoundingDt = business?.start_dt ? business.start_dt.replace(/[^0-9]/g, "") : "";
@@ -945,7 +956,19 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
     }
   }
 
-  const publishedFaqs = bizFaqs.length >= 2 ? bizFaqs : [];
+  const hasSubstantiveFaqData = Boolean(
+    latestEmployees > 0 ||
+      (business &&
+        !hideFinancials &&
+        business.dataSource !== "estimated" &&
+        latestFinance &&
+        latestFinance.revenue > 0) ||
+      resolvedAuditOpinion ||
+      resolvedAuditorName ||
+      business?.hasDisclosures ||
+      listingInfo.isActiveListed
+  );
+  const publishedFaqs = bizFaqs.length >= 2 && hasSubstantiveFaqData ? bizFaqs : [];
 
   const jsonLd = buildBusinessDetailJsonLd({
     cleanBNo,
@@ -1815,39 +1838,37 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
               </section>
             )}
 
-            {/* B2B 거래처 실사 (Due Diligence) 실데이터 체크리스트 (Suspense 비블로킹 스트리밍) */}
+            {/* B2B 거래처 실사 (Due Diligence) 실데이터 체크리스트 */}
             {!isInvalid && !isNew && business && (
-              <Suspense fallback={<SectionSkeleton />}>
-                <B2BDueDiligenceSection
-                  bNo={cleanBNo}
-                  companyNm={business.b_nm || ""}
-                  pNm={business.p_nm || ""}
-                  companyName={business.b_nm || formattedBNo}
-                  bStt={apiStatus?.b_stt || business.bStt}
-                  bSttCd={apiStatus?.b_stt_cd || business.bSttCd}
-                  ntsCloseDate={
-                    business.ntsCloseDate ||
-                    apiStatus?.end_dt ||
-                    (isClosedBusiness ? business.closeDate : null)
-                  }
-                  taxType={apiStatus?.tax_type || business.taxType}
-                  rbfTaxType={resolvedRbfTaxType}
-                  taxTypeChangeDt={business.taxTypeChangeDt || apiStatus?.tax_type_change_dt}
-                  auditOpinion={resolvedAuditOpinion}
-                  auditorName={resolvedAuditorName}
-                  dataSource={business.dataSource}
-                  latestFinance={hideFinancials ? null : latestFinance}
-                  npsLinked={business.npsLinked}
-                  npsSbscrbNmps={business.npsSbscrbNmps}
-                  newAcqsNmps={business.newAcqsNmps}
-                  lossSbscrbNmps={business.lossSbscrbNmps}
-                  npsChrgAmt={hideSalary ? 0 : business.npsChrgAmt}
-                  fscAvgSalaryLabel={hideSalary ? null : resolvedFscAvgSalaryLabel}
-                  fscEmployees={resolvedFscEmployees}
-                  totalPatentCount={business.totalPatentCount}
-                  marketCap={hideValuation || hideFinancials ? null : business.marketCap}
-                />
-              </Suspense>
+              <B2BDueDiligenceSection
+                bNo={cleanBNo}
+                companyNm={business.b_nm || ""}
+                pNm={business.p_nm || ""}
+                companyName={business.b_nm || formattedBNo}
+                bStt={apiStatus?.b_stt || business.bStt}
+                bSttCd={apiStatus?.b_stt_cd || business.bSttCd}
+                ntsCloseDate={
+                  business.ntsCloseDate ||
+                  apiStatus?.end_dt ||
+                  (isClosedBusiness ? business.closeDate : null)
+                }
+                taxType={apiStatus?.tax_type || business.taxType}
+                rbfTaxType={resolvedRbfTaxType}
+                taxTypeChangeDt={business.taxTypeChangeDt || apiStatus?.tax_type_change_dt}
+                auditOpinion={resolvedAuditOpinion}
+                auditorName={resolvedAuditorName}
+                dataSource={business.dataSource}
+                latestFinance={hideFinancials ? null : latestFinance}
+                npsLinked={business.npsLinked}
+                npsSbscrbNmps={business.npsSbscrbNmps}
+                newAcqsNmps={business.newAcqsNmps}
+                lossSbscrbNmps={business.lossSbscrbNmps}
+                npsChrgAmt={hideSalary ? 0 : business.npsChrgAmt}
+                fscAvgSalaryLabel={hideSalary ? null : resolvedFscAvgSalaryLabel}
+                fscEmployees={resolvedFscEmployees}
+                totalPatentCount={business.totalPatentCount}
+                marketCap={hideValuation || hideFinancials ? null : business.marketCap}
+              />
             )}
 
             <AdBanner />
@@ -1935,27 +1956,25 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                 )}
 
                 {business && hasValidSectorForAnalysis && (
-                  <Suspense fallback={<SectionSkeleton />}>
-                    <IndustrySection
-                      bSector={business.b_sector}
-                      bNo={cleanBNo}
-                      employees={latestEmployees}
-                      latestFinanceYear={hideFinancials ? null : (latestFinance?.year ?? null)}
-                      hasFinanceData={hideFinancials ? false : hasFinanceData}
-                      preloaded={{
-                        bNm: business.b_nm,
-                        bSector: business.b_sector,
-                        mainBiz: business.main_biz,
-                        industryHubSlug: industrySlug,
-                        npsSbscrbNmps: business.npsSbscrbNmps ?? null,
-                        latestRevenue: hideFinancials ? null : (latestPositiveFinance?.revenue ?? null),
-                        latestOpIncome: hideFinancials ? null : (latestPositiveFinance?.operatingIncome ?? null),
-                        latestAssets: hideFinancials ? null : (latestPositiveFinance?.totalAssets ?? null),
-                        latestLiabilities: hideFinancials ? null : (latestPositiveFinance?.totalLiabilities ?? null),
-                        latestEquity: hideFinancials ? null : (latestPositiveFinance?.totalEquity ?? null),
-                      }}
-                    />
-                  </Suspense>
+                  <IndustrySection
+                    bSector={business.b_sector}
+                    bNo={cleanBNo}
+                    employees={latestEmployees}
+                    latestFinanceYear={hideFinancials ? null : (latestFinance?.year ?? null)}
+                    hasFinanceData={hideFinancials ? false : hasFinanceData}
+                    preloaded={{
+                      bNm: business.b_nm,
+                      bSector: business.b_sector,
+                      mainBiz: business.main_biz,
+                      industryHubSlug: industrySlug,
+                      npsSbscrbNmps: business.npsSbscrbNmps ?? null,
+                      latestRevenue: hideFinancials ? null : (latestPositiveFinance?.revenue ?? null),
+                      latestOpIncome: hideFinancials ? null : (latestPositiveFinance?.operatingIncome ?? null),
+                      latestAssets: hideFinancials ? null : (latestPositiveFinance?.totalAssets ?? null),
+                      latestLiabilities: hideFinancials ? null : (latestPositiveFinance?.totalLiabilities ?? null),
+                      latestEquity: hideFinancials ? null : (latestPositiveFinance?.totalEquity ?? null),
+                    }}
+                  />
                 )}
 
                 {/* B2C 소비재·유통·뷰티·가전·식품 브랜드 실시간 가격 변동·최저가 추이 연동 (쿠스피 · 마음픽) */}
@@ -2101,52 +2120,31 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                   />
                 )}
 
-                {/* 금융감독원 DART 실시간 공시 및 정기 보고서 (DART 고유번호 연동 시) */}
-                {dartCodeToUse && (
+                {/* 금융감독원 DART 실시간 공시 및 정기 보고서 (실제 공시 존재 또는 관련 사업자 기준일 때만 노출) */}
+                {dartCodeToUse && (business?.hasDisclosures !== false || Boolean(relatedDartBizName)) && (
                   <>
-                    <div id="dart-disclosures-section" style={{ marginTop: "24px", marginBottom: "12px", scrollMarginTop: "136px" }}>
-                      <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
-                        금융감독원 DART 실시간 공시 내역
-                        {relatedDartBizName && (
-                          <span style={{ fontSize: "0.85rem", fontWeight: 500, color: "var(--color-text-desc)", marginLeft: "8px" }}>
-                            - 관련사업자 ({relatedDartBizName}) 기준
-                          </span>
-                        )}
-                      </h2>
-                      <Suspense fallback={<TableSkeleton />}>
-                        <DartDisclosuresSection dartCode={dartCodeToUse} />
-                      </Suspense>
-                    </div>
-
-                    <div style={{ marginTop: "16px", marginBottom: "12px" }}>
-                      <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
-                        금융감독원 DART 분기별 실적/정기 보고서
-                        {relatedDartBizName && (
-                          <span style={{ fontSize: "0.85rem", fontWeight: 500, color: "var(--color-text-desc)", marginLeft: "8px" }}>
-                            - 관련사업자 ({relatedDartBizName}) 기준
-                          </span>
-                        )}
-                      </h2>
-                      <Suspense fallback={<TableSkeleton />}>
-                        <DartKeyDisclosuresSection dartCode={dartCodeToUse} />
-                      </Suspense>
-                    </div>
+                    <DartDisclosuresSection
+                      dartCode={dartCodeToUse}
+                      relatedDartBizName={relatedDartBizName}
+                    />
+                    <DartKeyDisclosuresSection
+                      dartCode={dartCodeToUse}
+                      relatedDartBizName={relatedDartBizName}
+                    />
                   </>
                 )}
 
                 {/* 조달청 입찰 · 특허(IP) (데이터 존재 시 상세 노출) + 미제공 공공데이터 통합 컴팩트 요약 */}
                 {business && (
-                  <Suspense fallback={<SectionSkeleton />}>
-                    <PublicRecordsAndSummarySection
-                      companyNm={business.b_nm || ""}
-                      pNm={business.p_nm || ""}
-                      bNo={cleanBNo}
-                      hasNpsData={hasNpsData}
-                      hasFinanceData={hasFinanceData}
-                      hasDartData={hasDartData}
-                      totalPatentCount={business.totalPatentCount}
-                    />
-                  </Suspense>
+                  <PublicRecordsAndSummarySection
+                    companyNm={business.b_nm || ""}
+                    pNm={business.p_nm || ""}
+                    bNo={cleanBNo}
+                    hasNpsData={hasNpsData}
+                    hasFinanceData={hasFinanceData}
+                    hasDartData={hasDartData}
+                    totalPatentCount={business.totalPatentCount}
+                  />
                 )}
 
                 {/* 기업 연혁 및 상호 변경 히스토리 */}
@@ -2168,30 +2166,26 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                   );
                 })()}
 
-                {/* 기업 주변 도보권 점심 맛집 · 비즈니스 미팅 카페 지도 (7일 unstable_cache + 1시간 ISR) */}
+                {/* 기업 주변 도보권 점심 맛집 · 비즈니스 미팅 카페 지도 (7일 unstable_cache + 7일 ISR) */}
                 {isValidAddr(business?.b_adr) && (
-                  <Suspense fallback={<SectionSkeleton />}>
-                    <NearbyDiningMapSection
-                      targetAddress={business!.b_adr}
-                      anchorTitle={business?.b_nm || "사업장"}
-                      radiusMeters={550}
-                      variant="company"
-                    />
-                  </Suspense>
+                  <NearbyDiningMapSection
+                    targetAddress={business!.b_adr}
+                    anchorTitle={business?.b_nm || "사업장"}
+                    radiusMeters={550}
+                    variant="company"
+                  />
                 )}
 
-                {/* 동일 지역·업종 주요 기업 1:1 비교 바로가기 (Suspense 비블로킹 스트리밍) */}
+                {/* 동일 지역·업종 주요 기업 1:1 비교 바로가기 */}
                 {business && isActiveBiz && regionSlug && industrySlug && (
-                  <Suspense fallback={<SectionSkeleton />}>
-                    <PeerCompetitorsSection
-                      cleanBNo={cleanBNo}
-                      companyName={business.b_nm || formattedBNo}
-                      regionSlug={regionSlug}
-                      industrySlug={industrySlug}
-                      employees={latestEmployees > 0 ? latestEmployees : null}
-                      revenue={!hideFinancials && latestFinance && latestFinance.revenue > 0 ? latestFinance.revenue : null}
-                    />
-                  </Suspense>
+                  <PeerCompetitorsSection
+                    cleanBNo={cleanBNo}
+                    companyName={business.b_nm || formattedBNo}
+                    regionSlug={regionSlug}
+                    industrySlug={industrySlug}
+                    employees={latestEmployees > 0 ? latestEmployees : null}
+                    revenue={!hideFinancials && latestFinance && latestFinance.revenue > 0 ? latestFinance.revenue : null}
+                  />
                 )}
 
                 {/* 실제 검증 데이터 기반 자주 묻는 질문 (FAQPage JSON-LD 1:1 일치) */}
@@ -2560,14 +2554,12 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                   }}>
                     주변 기업 및 추천 관련 사업자
                   </h2>
-                  <Suspense fallback={<RecommendedSkeleton />}>
-                    <RecommendedSection
-                      cleanBNo={cleanBNo}
-                      bAdr={business?.b_adr || ""}
-                      bSector={business?.b_sector || ""}
-                      isSme={business?.is_sme || ""}
-                    />
-                  </Suspense>
+                  <RecommendedSection
+                    cleanBNo={cleanBNo}
+                    bAdr={business?.b_adr || ""}
+                    bSector={business?.b_sector || ""}
+                    isSme={business?.is_sme || ""}
+                  />
                 </div>
               </>
             )}

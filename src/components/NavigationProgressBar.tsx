@@ -21,11 +21,16 @@ function RouteChangeCompleteListener({ onRouteSettled }: { onRouteSettled: () =>
 }
 
 export default function NavigationProgressBar() {
+  const [mounted, setMounted] = useState(false);
   const [visible, setVisible] = useState(false);
   const [progress, setProgress] = useState(0);
   const trickleTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const finishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const safetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const clearTimers = useCallback(() => {
     if (trickleTimerRef.current) {
@@ -136,9 +141,11 @@ export default function NavigationProgressBar() {
 
   return (
     <>
-      <Suspense fallback={null}>
-        <RouteChangeCompleteListener onRouteSettled={completeProgress} />
-      </Suspense>
+      {mounted && (
+        <Suspense fallback={null}>
+          <RouteChangeCompleteListener onRouteSettled={completeProgress} />
+        </Suspense>
+      )}
       {visible && (
         <div
           aria-hidden="true"

@@ -1,4 +1,4 @@
-import React, { Suspense, cache } from "react";
+import React, { cache } from "react";
 import { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -439,21 +439,13 @@ export default async function MarketAreaPage({ params }: PageProps) {
           </div>
         </div>
 
-        {/* 카카오 로컬 실측 식음료(F&B) 맛집·카페 지도 & StayChart 출장 숙소 시너지 (Suspense 비블로킹 스트리밍) */}
-        <Suspense
-          fallback={
-            <div className="card" style={{ padding: "24px", minHeight: "320px", marginBottom: "24px" }}>
-              주변 상권 지도를 불러오는 중입니다...
-            </div>
-          }
-        >
-          <NearbyDiningMapSection
-            targetAddress={dongInfo.fullName}
-            anchorTitle={dongInfo.fullName}
-            radiusMeters={850}
-            variant="district"
-          />
-        </Suspense>
+        {/* 카카오 로컬 실측 식음료(F&B) 맛집·카페 지도 & StayChart 출장 숙소 시너지 */}
+        <NearbyDiningMapSection
+          targetAddress={dongInfo.fullName}
+          anchorTitle={dongInfo.fullName}
+          radiusMeters={850}
+          variant="district"
+        />
 
         {/* 창업 · 매장 운영자 실무 시너지 도구 (마음픽 B2B 도매 발주 · 상가 권리금 서식) */}
         <section

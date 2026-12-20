@@ -186,6 +186,11 @@ export async function IndustrySection({
     return null;
   }
 
+  const hasCompanyMetric = Boolean(hasFinanceData || (employees && employees > 0));
+  if (!hasCompanyMetric) {
+    return null;
+  }
+
   const getPositionText = (pct: number) => {
     if (pct >= 85) return "최상위";
     if (pct >= 55) return "상위";

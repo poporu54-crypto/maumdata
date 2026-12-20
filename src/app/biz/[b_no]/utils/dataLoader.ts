@@ -130,6 +130,7 @@ export interface BusinessData {
   stockTradeVolume?: number | null;
   stockListedShares?: number | null;
   stockPriceDate?: string | null;
+  hasDisclosures?: boolean;
 }
 
 function parsePositiveFinite(val: unknown): number | null {

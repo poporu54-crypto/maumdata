@@ -141,6 +141,17 @@ export default function RootLayout({
                         </ul>
                       </div>
                       <div>
+                        <div style={{ fontWeight: 600, color: "var(--color-text-sub)", marginBottom: "8px" }}>인기 무료 서식</div>
+                        <ul style={{ listStyle: "none", display: "flex", flexDirection: "column", gap: "6px" }}>
+                          <li><Link href="/form/estimate" prefetch={false} className="footer-link">표준 견적서</Link></li>
+                          <li><Link href="/form/order" prefetch={false} className="footer-link">발주서</Link></li>
+                          <li><Link href="/form/contract" prefetch={false} className="footer-link">표준 근로계약서</Link></li>
+                          <li><Link href="/form/resignation" prefetch={false} className="footer-link">사직서</Link></li>
+                          <li><Link href="/form/resume" prefetch={false} className="footer-link">표준 이력서</Link></li>
+                          <li><Link href="/form/iou" prefetch={false} className="footer-link">금전차용증</Link></li>
+                        </ul>
+                      </div>
+                      <div>
                         <div style={{ fontWeight: 600, color: "var(--color-text-sub)", marginBottom: "8px" }}>법적 고지</div>
                         <ul style={{ listStyle: "none", display: "flex", flexDirection: "column", gap: "6px" }}>
                           <li><Link href="/terms" prefetch={false} className="footer-link">이용약관</Link></li>

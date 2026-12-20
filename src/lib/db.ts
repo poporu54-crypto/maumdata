@@ -117,6 +117,7 @@ export interface BusinessRecord {
   totalPatentCount?: number | null;
   ftcChangeHistory?: string | null;
   ftcModifiedDate?: string | null;
+  hasDisclosures?: boolean;
   historyTimeline: Array<{
     eventDate: string;
     eventTitle: string;
@@ -285,6 +286,7 @@ export async function getBusinessByBNo(bNo: string): Promise<BusinessRecord | nu
     totalPatentCount: parseOptionalBigInt(business.total_patent_count),
     ftcChangeHistory: business.ftc_change_history || null,
     ftcModifiedDate: business.ftc_modified_date || null,
+    hasDisclosures: Boolean(business.has_disclosures),
     historyTimeline: timelineResult.rows.map((r: any) => ({
       eventDate: r.eventDate,
       eventTitle: r.eventTitle,

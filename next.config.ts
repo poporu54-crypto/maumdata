@@ -2,8 +2,17 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  htmlLimitedBots: /.*/,
   images: {
     formats: ["image/avif", "image/webp"],
+  },
+  async rewrites() {
+    return [
+      {
+        source: "/apple-app-site-association",
+        destination: "/.well-known/apple-app-site-association",
+      },
+    ];
   },
   async headers() {
     return [
@@ -86,6 +95,19 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "Content-Type", value: "application/json; charset=utf-8" },
           { key: "Cache-Control", value: "public, max-age=3600" },
+        ],
+      },
+      {
+        source: "/apple-app-site-association",
+        headers: [
+          { key: "Content-Type", value: "application/json; charset=utf-8" },
+          { key: "Cache-Control", value: "public, max-age=3600" },
+        ],
+      },
+      {
+        source: "/robots.txt",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800" },
         ],
       },
       {

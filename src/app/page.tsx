@@ -580,6 +580,151 @@ export default async function MainPage() {
           </Link>
         </section>
 
+        {/* 인기 무료 표준 서식 · 전자계약 바로가기 (검색 유입 핵심 내부 링크망) */}
+        <section
+          aria-label="인기 무료 표준 서식 및 전자계약 바로가기"
+          className="card"
+          style={{
+            padding: "24px",
+            border: "1px solid var(--color-border)",
+            backgroundColor: "var(--bg-color-card)",
+            marginBottom: "32px",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "8px",
+              marginBottom: "14px",
+            }}
+          >
+            <div>
+              <h2 style={{ fontSize: "1.1rem", fontWeight: 850, color: "var(--color-text-main)", margin: "0 0 4px 0" }}>
+                인기 무료 표준 서식 · 전자계약 바로가기
+              </h2>
+              <p style={{ fontSize: "0.82rem", color: "var(--color-text-desc)", margin: 0 }}>
+                회원가입 없이 웹에서 바로 작성·자동 계산하고 A4 PDF 인쇄 및 비대면 전자서명까지 완료하세요.
+              </p>
+            </div>
+            <Link
+              href="/form"
+              prefetch={false}
+              style={{
+                fontSize: "0.84rem",
+                fontWeight: 800,
+                color: "var(--color-primary)",
+                textDecoration: "none",
+              }}
+            >
+              전체 무료 서식 센터 보기 ➔
+            </Link>
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
+              gap: "10px",
+            }}
+          >
+            {[
+              { href: "/form/estimate", label: "표준 견적서", cat: "재무" },
+              { href: "/form/order", label: "발주서", cat: "재무" },
+              { href: "/form/contract", label: "표준 근로계약서", cat: "노무" },
+              { href: "/form/resignation", label: "사직서", cat: "노무" },
+              { href: "/form/resume", label: "표준 이력서", cat: "노무" },
+              { href: "/form/iou", label: "금전차용증", cat: "계약" },
+              { href: "/form/leave", label: "연차 휴가 신청서", cat: "노무" },
+              { href: "/form/approval", label: "품의서", cat: "행정" },
+              { href: "/form/payment", label: "지출결의서", cat: "재무" },
+              { href: "/form/meeting", label: "회의록", cat: "행정" },
+              { href: "/form/generic_employment_cert", label: "재직증명서", cat: "노무" },
+              { href: "/form/generic_career_cert", label: "경력증명서", cat: "노무" },
+            ].map((form) => (
+              <Link
+                key={form.href}
+                href={form.href}
+                prefetch={false}
+                className="related-card"
+                style={{
+                  padding: "12px 14px",
+                  borderRadius: "12px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--bg-color-main)",
+                  textDecoration: "none",
+                  color: "inherit",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "8px",
+                }}
+              >
+                <span style={{ fontSize: "0.86rem", fontWeight: 700, color: "var(--color-text-main)", wordBreak: "keep-all" }}>
+                  {form.label}
+                </span>
+                <span
+                  style={{
+                    fontSize: "0.7rem",
+                    fontWeight: 700,
+                    padding: "2px 7px",
+                    borderRadius: "999px",
+                    backgroundColor: "var(--bg-color-card)",
+                    border: "1px solid var(--color-border)",
+                    color: "var(--color-text-desc)",
+                    whiteSpace: "nowrap",
+                    flexShrink: 0,
+                  }}
+                >
+                  {form.cat}
+                </span>
+              </Link>
+            ))}
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: "8px",
+              marginTop: "14px",
+              paddingTop: "14px",
+              borderTop: "1px solid var(--color-border)",
+            }}
+          >
+            <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-text-desc)" }}>
+              인기 분류:
+            </span>
+            {[
+              { href: "/form/tag/%EA%B7%BC%EB%A1%9C%EA%B3%84%EC%95%BD%EC%84%9C", label: "#근로계약서" },
+              { href: "/form/tag/%EA%B2%AC%EC%A0%81%EC%84%9C", label: "#견적서" },
+              { href: "/form/tag/%EC%82%AC%EC%A7%81%EC%84%9C", label: "#사직서" },
+              { href: "/form/tag/%EC%B0%A8%EC%9A%A9%EC%A6%9D", label: "#차용증" },
+            ].map((tag) => (
+              <Link
+                key={tag.href}
+                href={tag.href}
+                prefetch={false}
+                style={{
+                  padding: "5px 11px",
+                  borderRadius: "999px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--bg-color-main)",
+                  color: "var(--color-text-sub)",
+                  fontSize: "0.78rem",
+                  fontWeight: 700,
+                  textDecoration: "none",
+                }}
+              >
+                {tag.label}
+              </Link>
+            ))}
+          </div>
+        </section>
+
         {/* 포털 요약 지표 카드 & 실시간 상세 대시보드 */}
         <StatsDashboard summary={stats.summary} macroRatios={stats.macroRatios} />
 
