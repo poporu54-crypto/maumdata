@@ -817,13 +817,17 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
   const decodedSellType = decodeFtcCodeText(business?.sellType, FTC_SELL_TYPE_MAP);
 
   const canClaimFscPublicDesc = Boolean(
-    business && (business.dataSource === "public" || hasDartData || hasFinanceData)
+    business && (business.dataSource === "public" || hasDartData || hasFinanceData || Boolean(business.hasDisclosures))
   );
   const heroDescription = (() => {
     if (!business) return "";
     if (isNew) return formatJosa(business.description);
     const rawDesc = formatJosa(business.description || "").trim();
-    if (rawDesc.includes("금융위원회 공시 정보가 등록된") && !canClaimFscPublicDesc) {
+    if (
+      (rawDesc.includes("금융위원회 공시 정보가 등록된") ||
+        rawDesc.includes("금융감독원 DART 공시 정보가 등록된")) &&
+      !canClaimFscPublicDesc
+    ) {
       return "국세청 실시간 검증이 완료된 대한민국 사업자입니다.";
     }
     if (!rawDesc) {

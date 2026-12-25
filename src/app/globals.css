@@ -4028,3 +4028,103 @@ body[data-admin-standalone="true"] {
   border-color: var(--color-primary);
   box-shadow: var(--shadow-md);
 }
+
+/* ==========================================================================
+   SEO & UX Overhaul (2026-12): Home 4x3 Popular Forms, Mobile A4 Fit,
+   Mobile Floating Feedback Guard & Bulk-Check Print Evidence
+   ========================================================================== */
+.home-popular-forms-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 960px) {
+  .home-popular-forms-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .home-popular-forms-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 350px) {
+  .home-popular-forms-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.editor-preview-panel {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.a4-scale-container {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.a4-scale-container.is-zoom-full {
+  overflow-x: auto;
+  align-items: flex-start;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mobile-zoom-toggle {
+  display: none;
+}
+
+@media (max-width: 1024px) {
+  .mobile-zoom-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border);
+    background-color: var(--bg-color-card);
+    color: var(--color-text-main);
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 768px) {
+  .feedback-floating-btn {
+    display: none !important;
+  }
+
+  .header-nav-scroll {
+    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
+    padding-right: 28px !important;
+  }
+}
+
+.bulk-print-only-header {
+  display: none;
+}
+
+@media print {
+  .bulk-print-only-header {
+    display: block !important;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 2px solid #0f172a;
+    color: #0f172a;
+  }
+  .bulk-print-hide {
+    display: none !important;
+  }
+}

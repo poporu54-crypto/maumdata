@@ -25,7 +25,7 @@ const MOBILE_MENU_SECTIONS = [
   {
     group: "비즈니스 문서 · 전자계약 · B2B",
     items: [
-      { href: "/form", icon: "🎁", label: "무료 서식 센터", desc: "300여 종 계약서·견적서·공문서" },
+      { href: "/form", icon: "🎁", label: "무료 서식 센터", desc: "480여 종 계약서·견적서·공문서" },
       { href: "/form/resume", icon: "📝", label: "표준 이력서 작성", desc: "즉시 PDF 저장 및 인쇄 지원" },
       { href: "/form/resignation", icon: "📄", label: "표준 사직서 작성", desc: "모바일 서명 날인 즉시 완성" },
       { href: "/contracts", icon: "📁", label: "내 영구 계약 보관함", desc: "체결 계약서 클라우드 영구 열람" },

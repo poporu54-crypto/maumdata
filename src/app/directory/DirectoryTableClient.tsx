@@ -6,6 +6,7 @@ import type { DirectoryCompanyItem } from "@/lib/directoryApi";
 import { formatBizNo, formatEokToKorean } from "@/lib/statFormatters";
 
 type SortKey = "default" | "employees" | "salary" | "revenue" | "hires";
+type SalaryTier = "all" | "5000" | "7000" | "10000";
 
 const INITIAL_VISIBLE = 50;
 
@@ -18,21 +19,40 @@ export default function DirectoryTableClient({
 }) {
   const [sortBy, setSortBy] = useState<SortKey>("default");
   const [keyword, setKeyword] = useState("");
+  const [onlyListed, setOnlyListed] = useState(false);
+  const [onlyHiring, setOnlyHiring] = useState(false);
+  const [salaryTier, setSalaryTier] = useState<SalaryTier>("all");
   const [showAll, setShowAll] = useState(false);
+
+  const hasActiveFilter =
+    Boolean(keyword.trim()) || onlyListed || onlyHiring || salaryTier !== "all";
+
+  const resetFilters = () => {
+    setKeyword("");
+    setOnlyListed(false);
+    setOnlyHiring(false);
+    setSalaryTier("all");
+    setSortBy("default");
+  };
 
   const filteredAndSorted = useMemo(() => {
     const q = keyword.trim().toLowerCase();
     const qDigits = q.replace(/[^0-9]/g, "");
-    const filtered = q
-      ? companies.filter(
-          (c) =>
-            c.name.toLowerCase().includes(q) ||
-            c.sector.toLowerCase().includes(q) ||
-            c.shortRegion.toLowerCase().includes(q) ||
-            c.representative.toLowerCase().includes(q) ||
-            (qDigits.length > 0 && c.bNo.includes(qDigits))
-        )
-      : companies;
+    const minSalary = salaryTier === "all" ? 0 : Number(salaryTier);
+
+    const filtered = companies.filter((c) => {
+      if (onlyListed && !c.marketBoard) return false;
+      if (onlyHiring && c.newHires <= 0) return false;
+      if (minSalary > 0 && (c.estimatedSalaryManwon || 0) < minSalary) return false;
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.sector.toLowerCase().includes(q) ||
+        c.shortRegion.toLowerCase().includes(q) ||
+        c.representative.toLowerCase().includes(q) ||
+        (qDigits.length > 0 && c.bNo.includes(qDigits))
+      );
+    });
 
     if (sortBy === "default") return filtered;
 
@@ -43,16 +63,16 @@ export default function DirectoryTableClient({
       if (sortBy === "hires") return b.newHires - a.newHires;
       return a.rank - b.rank;
     });
-  }, [companies, keyword, sortBy]);
+  }, [companies, keyword, onlyListed, onlyHiring, salaryTier, sortBy]);
 
   const visibleItems =
-    showAll || keyword.trim().length > 0
+    showAll || hasActiveFilter
       ? filteredAndSorted
       : filteredAndSorted.slice(0, INITIAL_VISIBLE);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-      {/* 검색 & 정렬 컨트롤 바 */}
+      {/* 검색 & 정렬 · 고급 필터 컨트롤 바 */}
       <div
         className="card"
         style={{
@@ -60,64 +80,175 @@ export default function DirectoryTableClient({
           border: "1px solid var(--color-border)",
           backgroundColor: "var(--bg-color-card)",
           display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          justifyContent: "space-between",
+          flexDirection: "column",
           gap: "12px",
         }}
       >
-        <div style={{ position: "relative", flex: "1 1 240px", maxWidth: "380px" }}>
-          <input
-            type="text"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            placeholder="목록 내 기업명 · 업종 · 대표자 빠른 필터"
-            aria-label="목록 내 기업 검색"
-            style={{
-              width: "100%",
-              padding: "10px 14px",
-              borderRadius: "10px",
-              border: "1px solid var(--color-border)",
-              backgroundColor: "var(--bg-color-main)",
-              color: "var(--color-text-main)",
-              fontSize: "0.88rem",
-              outline: "none",
-            }}
-          />
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "12px",
+          }}
+        >
+          <div style={{ position: "relative", flex: "1 1 240px", maxWidth: "380px" }}>
+            <input
+              type="text"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              placeholder="목록 내 기업명 · 업종 · 대표자 빠른 필터"
+              aria-label="목록 내 기업 검색"
+              style={{
+                width: "100%",
+                padding: "10px 14px",
+                borderRadius: "10px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--bg-color-main)",
+                color: "var(--color-text-main)",
+                fontSize: "0.88rem",
+                outline: "none",
+              }}
+            />
+          </div>
+
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+            {(
+              [
+                { key: "default", label: `기본 (${defaultSortHint})` },
+                { key: "employees", label: "임직원순" },
+                { key: "salary", label: "추정연봉순" },
+                { key: "revenue", label: "매출액순" },
+                { key: "hires", label: "신규채용순" },
+              ] as const
+            ).map((opt) => {
+              const active = sortBy === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setSortBy(opt.key)}
+                  style={{
+                    padding: "7px 12px",
+                    borderRadius: "999px",
+                    fontSize: "0.8rem",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    border: active ? "1px solid var(--color-primary)" : "1px solid var(--color-border)",
+                    backgroundColor: active ? "var(--color-primary)" : "var(--bg-color-main)",
+                    color: active ? "#ffffff" : "var(--color-text-main)",
+                    transition: "all 0.15s ease",
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-          {(
-            [
-              { key: "default", label: `기본 (${defaultSortHint})` },
-              { key: "employees", label: "임직원순" },
-              { key: "salary", label: "추정연봉순" },
-              { key: "revenue", label: "매출액순" },
-              { key: "hires", label: "신규채용순" },
-            ] as const
-          ).map((opt) => {
-            const active = sortBy === opt.key;
-            return (
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "10px",
+            paddingTop: "10px",
+            borderTop: "1px solid var(--color-border)",
+          }}
+        >
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px" }}>
+            <button
+              type="button"
+              onClick={() => setOnlyListed((v) => !v)}
+              style={{
+                padding: "5px 11px",
+                borderRadius: "999px",
+                fontSize: "0.78rem",
+                fontWeight: 700,
+                cursor: "pointer",
+                border: onlyListed ? "1px solid var(--color-info-border)" : "1px solid var(--color-border)",
+                backgroundColor: onlyListed ? "var(--color-info-bg)" : "var(--bg-color-main)",
+                color: onlyListed ? "var(--color-info-text)" : "var(--color-text-sub)",
+              }}
+            >
+              🏛️ 상장사만
+            </button>
+            <button
+              type="button"
+              onClick={() => setOnlyHiring((v) => !v)}
+              style={{
+                padding: "5px 11px",
+                borderRadius: "999px",
+                fontSize: "0.78rem",
+                fontWeight: 700,
+                cursor: "pointer",
+                border: onlyHiring ? "1px solid var(--color-success-border)" : "1px solid var(--color-border)",
+                backgroundColor: onlyHiring ? "var(--color-success-bg)" : "var(--bg-color-main)",
+                color: onlyHiring ? "var(--color-success-text)" : "var(--color-text-sub)",
+              }}
+            >
+              ⚡ 당월 채용중
+            </button>
+            <span style={{ fontSize: "0.74rem", color: "var(--color-text-desc)", marginLeft: "6px", fontWeight: 700 }}>
+              연봉:
+            </span>
+            {(
+              [
+                { key: "all", label: "전체" },
+                { key: "5000", label: "5,000만+" },
+                { key: "7000", label: "7,000만+" },
+                { key: "10000", label: "1억+" },
+              ] as const
+            ).map((tier) => {
+              const active = salaryTier === tier.key;
+              return (
+                <button
+                  key={tier.key}
+                  type="button"
+                  onClick={() => setSalaryTier(tier.key)}
+                  style={{
+                    padding: "5px 10px",
+                    borderRadius: "8px",
+                    fontSize: "0.76rem",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    border: active ? "1px solid var(--color-primary)" : "1px solid var(--color-border)",
+                    backgroundColor: active ? "var(--color-primary-light)" : "transparent",
+                    color: active ? "var(--color-primary)" : "var(--color-text-sub)",
+                  }}
+                >
+                  {tier.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.78rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
+            <span>
+              {filteredAndSorted.length.toLocaleString("ko-KR")} / {companies.length.toLocaleString("ko-KR")}개사
+            </span>
+            {hasActiveFilter && (
               <button
-                key={opt.key}
                 type="button"
-                onClick={() => setSortBy(opt.key)}
+                onClick={resetFilters}
                 style={{
-                  padding: "7px 12px",
-                  borderRadius: "999px",
-                  fontSize: "0.8rem",
+                  background: "transparent",
+                  border: "none",
+                  color: "var(--color-primary)",
+                  fontSize: "0.78rem",
                   fontWeight: 700,
                   cursor: "pointer",
-                  border: active ? "1px solid var(--color-primary)" : "1px solid var(--color-border)",
-                  backgroundColor: active ? "var(--color-primary)" : "var(--bg-color-main)",
-                  color: active ? "#ffffff" : "var(--color-text-main)",
-                  transition: "all 0.15s ease",
+                  textDecoration: "underline",
+                  padding: 0,
                 }}
               >
-                {opt.label}
+                초기화
               </button>
-            );
-          })}
+            )}
+          </div>
         </div>
       </div>
 

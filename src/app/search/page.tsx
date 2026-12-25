@@ -5,6 +5,7 @@ import SearchForm from "@/components/SearchForm";
 import { searchCorpOutline, getCorpBasicOutline, CorpBasicOutline } from "@/lib/corpApi";
 import { searchBusinesses, getPopularQuickLinks } from "@/lib/db";
 import { isBotOrPrefetchRequest } from "@/lib/botRequestUtils";
+import SearchResultsClient, { type UnifiedSearchResultItem } from "./SearchResultsClient";
 
 export const dynamic = "force-dynamic";
 
@@ -42,16 +43,7 @@ export async function generateMetadata({ searchParams }: SearchPageProps): Promi
   };
 }
 
-interface UnifiedSearchResult {
-  b_no: string;          // 사업자번호 (10자리)
-  b_nm: string;          // 상호명
-  p_nm: string;          // 대표자명
-  b_adr: string;         // 주소
-  b_sector: string;      // 주업종
-  dataSource: "local" | "public";
-  is_sme?: string;
-  listing_status?: string;
-}
+interface UnifiedSearchResult extends UnifiedSearchResultItem {}
 
 // 검색결과 로딩 시 시각적 CLS 및 체감 로딩 속도 완화를 위한 스켈레톤 로더 UI
 function SearchResultsSkeleton() {
@@ -168,7 +160,13 @@ async function SearchResultList({ searchQuery }: { searchQuery: string }) {
         b_sector: item.b_sector || "-",
         dataSource: "local",
         is_sme: item.is_sme,
-        listing_status: item.listing_status
+        listing_status: item.listing_status,
+        bStt: item.bStt,
+        bSttCd: item.bSttCd,
+        npsSbscrbNmps: item.npsSbscrbNmps || 0,
+        npsChrgAmt: item.npsChrgAmt || 0,
+        latestRevenue: item.latestRevenue || 0,
+        marketBoard: item.marketBoard || null,
       }));
     } catch (err) {
       console.error("Failed to read Neon DB for search:", err);
@@ -221,129 +219,7 @@ async function SearchResultList({ searchQuery }: { searchQuery: string }) {
   }
 
   if (results.length > 0) {
-    return (
-      <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-        <span style={{ fontSize: "0.9rem", color: "var(--color-text-desc)", fontWeight: 600 }}>
-          검색 완료 ({results.length}건의 기업 매칭)
-        </span>
-        {results.map((item) => (
-          <Link 
-            href={`/biz/${item.b_no}`} 
-            key={item.b_no}
-            prefetch={false}
-            style={{
-              display: "block",
-              padding: "24px",
-              borderRadius: "18px",
-              border: "1px solid var(--color-border)",
-              backgroundColor: "var(--bg-color-card)",
-              boxShadow: "var(--shadow-sm)",
-              transition: "var(--transition-smooth)",
-              wordBreak: "keep-all",
-            }}
-            className="related-card"
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "8px", flexWrap: "wrap", gap: "8px" }}>
-              <div>
-                <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0, wordBreak: "keep-all" }}>
-                  {item.b_nm}
-                </h2>
-                <span style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", fontWeight: 500 }}>
-                  대표자: {item.p_nm} | 사업자번호: {item.b_no.replace(/(\d{3})(\d{2})(\d{5})/, "$1-$2-$3")}
-                </span>
-              </div>
-              
-              {item.dataSource === "local" ? (
-                <span style={{
-                  backgroundColor: "var(--color-success-bg)",
-                  color: "var(--color-success-text)",
-                  border: "1px solid var(--color-success-border)",
-                  fontSize: "0.75rem",
-                  padding: "4px 10px",
-                  borderRadius: "20px",
-                  fontWeight: 700
-                }}>
-                  상세 분석 정보 제공
-                </span>
-              ) : (
-                <span style={{
-                  backgroundColor: "var(--bg-color-main)",
-                  color: "var(--color-text-desc)",
-                  fontSize: "0.75rem",
-                  padding: "4px 10px",
-                  borderRadius: "20px",
-                  fontWeight: 600
-                }}>
-                  공공 기본 정보
-                </span>
-              )}
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "0.88rem", color: "var(--color-text-sub)", wordBreak: "keep-all" }}>
-              {item.b_adr && item.b_adr.trim() !== "" && item.b_adr.trim() !== "-" && (
-                <div style={{ display: "flex", alignItems: "flex-start", gap: "6px" }}>
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                    style={{ flexShrink: 0, marginTop: "4px", color: "var(--color-text-desc)" }}
-                  >
-                    <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
-                    <circle cx="12" cy="10" r="3" />
-                  </svg>
-                  <span>{item.b_adr}</span>
-                </div>
-              )}
-              <div style={{ display: "flex", alignItems: "flex-start", gap: "6px" }}>
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                  style={{ flexShrink: 0, marginTop: "4px", color: "var(--color-text-desc)" }}
-                >
-                  <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" />
-                  <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
-                  <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" />
-                  <path d="M10 6h4" />
-                  <path d="M10 10h4" />
-                  <path d="M10 14h4" />
-                  <path d="M10 18h4" />
-                </svg>
-                <span>
-                  {[
-                    item.b_sector && item.b_sector.trim() !== "" && item.b_sector.trim() !== "-"
-                      ? item.b_sector.trim()
-                      : "업종 정보 확인 중",
-                    item.is_sme && item.is_sme.trim() !== "" && item.is_sme.trim() !== "-"
-                      ? item.is_sme.trim()
-                      : null,
-                    item.listing_status &&
-                    item.listing_status.trim() !== "" &&
-                    item.listing_status.trim() !== "-"
-                      ? item.listing_status.trim()
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" | ")}
-                </span>
-              </div>
-            </div>
-          </Link>
-        ))}
-      </div>
-    );
+    return <SearchResultsClient results={results} />;
   }
 
   return <NoSearchResultSection searchQuery={searchQuery} />;

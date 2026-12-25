@@ -246,7 +246,8 @@ export const getCompareMatchup = cache(
            listing_status, market_board, homepage,
            nps_sbscrb_nmps, new_acqs_nmps, loss_sbscrb_nmps, nps_chrg_amt,
            auditor_name, audit_opinion, main_bank, fsc_avg_salary, fsc_avg_tenure,
-           stock_code, market_cap, stock_price, stock_price_change_rate, stock_price_date
+           stock_code, market_cap, stock_price, stock_price_change_rate, stock_price_date,
+           total_patent_count
          FROM public.businesses
          WHERE b_no = ANY($1::varchar[])`,
         [pair]
@@ -416,7 +417,7 @@ export const getCompareMatchup = cache(
         latestFinance: latestFin,
         financeHistory: finList,
         disclosureCount: discMap.get(bNo) || 0,
-        patentCount: patMap.get(bNo) || 0,
+        patentCount: Math.max(Number(row.total_patent_count || 0), patMap.get(bNo) || 0),
         bidCount: bidMap.get(bNo) || 0,
         publicContractCount: contractMap.get(bNo) || 0,
         stockCode,

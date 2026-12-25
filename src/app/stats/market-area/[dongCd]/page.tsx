@@ -13,6 +13,9 @@ import NearbyDiningMapSection from "@/components/NearbyDiningMapSection";
 import JsonLd from "@/components/JsonLd";
 import { buildStatsDatasetJsonLd } from "@/lib/structuredData";
 import { buildPageMetadata } from "@/lib/seoMetadata";
+import { resolveRegionHubSlug } from "@/lib/directoryConfig";
+import { getDirectoryHubDetail } from "@/lib/directoryApi";
+import { formatEokToKorean } from "@/lib/statFormatters";
 
 export const revalidate = 86400;
 
@@ -90,9 +93,14 @@ export default async function MarketAreaPage({ params }: PageProps) {
   }
 
   const dongInfo = getDongName(dongCd);
+  const regionSlug = resolveRegionHubSlug(dongInfo.fullName);
 
-  // 1. 실시간 동별 상가 정보 수집 (React.cache로 generateMetadata와 1회 단일화)
-  const { stores: storeList, totalCount, stdrYm, apiError } = await loadDongStoreDataCached(dongCd);
+  // 1. 실시간 동별 상가 정보 + 해당 권역 본사 법인 Top 10 병렬 조회 (스냅샷/인덱스 ~1ms)
+  const [{ stores: storeList, totalCount, stdrYm, apiError }, regionHubData] = await Promise.all([
+    loadDongStoreDataCached(dongCd),
+    regionSlug ? getDirectoryHubDetail("region", regionSlug).catch(() => null) : Promise.resolve(null),
+  ]);
+  const topRegionCompanies = regionHubData?.companies?.slice(0, 10) || [];
 
   // 실시간 SEMAS API와 영구 스냅샷이 모두 불가한 경우 예외를 던져 error.tsx 경계로 전환:
   // Next.js ISR이 정상 24h 캐시를 HTTP 200 noindex 오류 화면으로 덮어쓰는 현상을 원천 차단합니다.
@@ -564,6 +572,134 @@ export default async function MarketAreaPage({ params }: PageProps) {
             </Link>
           </div>
         </section>
+
+        {/* 이 동네 본사 법인 · 평균연봉 Top 10 (지역 디렉토리 교차 SEO 위젯) */}
+        {regionSlug && topRegionCompanies.length > 0 && (
+          <section
+            aria-label={`${dongInfo.fullName} 소속 권역 주요 법인 및 평균연봉 순위`}
+            className="card"
+            style={{
+              padding: "24px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--bg-color-card)",
+              marginBottom: "24px",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: "8px",
+                marginBottom: "14px",
+              }}
+            >
+              <div>
+                <h2 style={{ fontSize: "1.08rem", fontWeight: 850, color: "var(--color-text-main)", margin: "0 0 4px 0" }}>
+                  🏢 {regionHubData?.meta?.shortTitle || dongInfo.fullName} 주요 본사 법인 · 평균연봉 Top {topRegionCompanies.length}
+                </h2>
+                <p style={{ fontSize: "0.82rem", color: "var(--color-text-desc)", margin: 0 }}>
+                  상권 배후 수요를 지탱하는 동일 권역 검증 계속사업자·국민연금 가입 상위 기업입니다.
+                </p>
+              </div>
+              <Link
+                href={`/directory/region/${regionSlug}`}
+                prefetch={false}
+                style={{
+                  fontSize: "0.83rem",
+                  fontWeight: 800,
+                  color: "var(--color-primary)",
+                  textDecoration: "none",
+                }}
+              >
+                권역 전체 기업 순위 보기 ➔
+              </Link>
+            </div>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))",
+                gap: "10px",
+              }}
+            >
+              {topRegionCompanies.map((corp, idx) => (
+                <Link
+                  key={corp.bNo}
+                  href={`/biz/${corp.bNo}`}
+                  prefetch={false}
+                  className="related-card"
+                  style={{
+                    padding: "13px 14px",
+                    borderRadius: "12px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-main)",
+                    textDecoration: "none",
+                    color: "inherit",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "10px",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+                    <span
+                      style={{
+                        width: "24px",
+                        height: "24px",
+                        borderRadius: "8px",
+                        backgroundColor: idx < 3 ? "var(--color-primary-light)" : "var(--bg-color-card)",
+                        color: idx < 3 ? "var(--color-primary)" : "var(--color-text-desc)",
+                        fontSize: "0.76rem",
+                        fontWeight: 900,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                      }}
+                    >
+                      {idx + 1}
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "5px", flexWrap: "wrap" }}>
+                        <strong style={{ fontSize: "0.86rem", fontWeight: 800, color: "var(--color-text-main)" }}>
+                          {corp.name}
+                        </strong>
+                        {corp.marketBoard && (
+                          <span
+                            style={{
+                              fontSize: "0.64rem",
+                              fontWeight: 800,
+                              padding: "1px 5px",
+                              borderRadius: "4px",
+                              backgroundColor: "var(--color-info-bg)",
+                              color: "var(--color-info-text)",
+                            }}
+                          >
+                            {corp.marketBoard}
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: "0.74rem", color: "var(--color-text-desc)", marginTop: "2px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {corp.sector}
+                        {corp.employees > 0 ? ` · ${corp.employees.toLocaleString("ko-KR")}명` : ""}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ textAlign: "right", flexShrink: 0 }}>
+                    <div style={{ fontSize: "0.8rem", fontWeight: 800, color: corp.estimatedSalaryLabel ? "var(--color-primary)" : "var(--color-text-desc)" }}>
+                      {corp.estimatedSalaryLabel || (corp.revenueEok && corp.revenueEok > 0 ? formatEokToKorean(corp.revenueEok) : "-")}
+                    </div>
+                    <div style={{ fontSize: "0.68rem", color: "var(--color-text-desc)" }}>
+                      {corp.estimatedSalaryLabel ? "추정 연봉" : corp.revenueEok && corp.revenueEok > 0 ? "결산 매출" : ""}
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* 전국 주요 핵심 상권 비교 내부 <a href> 연결망 */}
         <section

@@ -619,7 +619,18 @@ export default function LoginClient() {
                         gap: "8px",
                       }}
                     >
-                      <span>💬</span>
+                      <span>
+                        <svg
+                          width="18"
+                          height="18"
+                          viewBox="0 0 24 24"
+                          fill="#191919"
+                          aria-hidden="true"
+                          style={{ display: "block" }}
+                        >
+                          <path d="M12 3C6.477 3 2 6.463 2 10.737c0 2.752 1.844 5.166 4.621 6.535l-1.178 4.304a.5.5 0 0 0 .756.55l5.04-3.346c.25.02.504.031.761.031 5.523 0 10-3.463 10-7.737C22 6.463 17.523 3 12 3Z" />
+                        </svg>
+                      </span>
                       <span>카카오로 1초 시작하기</span>
                     </button>
 

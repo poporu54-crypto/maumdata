@@ -21,6 +21,15 @@ import {
   getTodayIsoDate,
 } from "@/lib/formLayoutEngine";
 import { resolveFormEditorCalcHint } from "@/lib/sisterSynergy";
+import {
+  loadMyCompanyProfile,
+  saveMyCompanyProfile,
+  type MyCompanyProfile,
+} from "@/lib/myCompanyProfile";
+import {
+  validateContractWage2026,
+  MIN_HOURLY_WAGE_2026,
+} from "@/lib/laborWageValidator";
 
 const NUMERIC_ARRAY_FIELD_RE =
   /^(qty|unitPrice|amount|price|supply|vat|total|bookVal|basePay|insDeduct|taxDeduct|netPay|prevBal|inAmt|outAmt|currBal|principal|interest|sumAmt|budget)$/i;
@@ -1372,6 +1381,8 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
   const [studioPopover, setStudioPopover] = useState<"none" | "design" | "more">("none");
   const studioBarRef = useRef<HTMLDivElement>(null);
   const [mobileTab, setMobileTab] = useState<"edit" | "preview">("edit");
+  const [mobileZoomMode, setMobileZoomMode] = useState<"fit" | "full">("fit");
+  const [savedMyCompany, setSavedMyCompany] = useState<MyCompanyProfile | null>(null);
   const previewScaleContainerRef = useRef<HTMLDivElement>(null);
   const printAreaRef = useRef<HTMLDivElement>(null);
   const [a4Scale, setA4Scale] = useState<number>(1);
@@ -1537,13 +1548,22 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  useEffect(() => {
+    setSavedMyCompany(loadMyCompanyProfile());
+  }, []);
+
   useIsomorphicLayoutEffect(() => {
     const container = previewScaleContainerRef.current;
     if (!container || typeof ResizeObserver === "undefined") return;
     const updateScale = () => {
-      const w = container.clientWidth;
-      if (w > 0) {
-        const nextScale = w < 804 ? Math.max(0.3, Math.min(1, (w - 8) / 794)) : 1;
+      if (mobileZoomMode === "full" && typeof window !== "undefined" && window.innerWidth <= 1024) {
+        setA4Scale(1);
+      } else {
+        const vw = typeof window !== "undefined" ? window.innerWidth : 1200;
+        const maxViewportW = vw <= 1024 ? Math.max(280, vw - 28) : 9999;
+        const measuredW = container.clientWidth > 0 ? container.clientWidth : maxViewportW;
+        const effectiveW = vw <= 1024 ? Math.min(measuredW, maxViewportW) : measuredW;
+        const nextScale = effectiveW < 804 ? Math.max(0.3, Math.min(1, (effectiveW - 8) / 794)) : 1;
         setA4Scale(nextScale);
       }
       if (printAreaRef.current) {
@@ -1552,11 +1572,17 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
       }
     };
     updateScale();
+    const rafId = typeof window !== "undefined" ? window.requestAnimationFrame(updateScale) : 0;
     const ro = new ResizeObserver(updateScale);
     ro.observe(container);
     if (printAreaRef.current) ro.observe(printAreaRef.current);
-    return () => ro.disconnect();
-  }, [loading, mobileTab, data, theme, currentSpacing]);
+    window.addEventListener("resize", updateScale);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", updateScale);
+      ro.disconnect();
+    };
+  }, [loading, mobileTab, mobileZoomMode, data, theme, currentSpacing]);
 
   // 텍스트 전용 임시저장 (이미지는 localStorage 저장 절대 금지, 30KB 상한)
   const draftStorageKey = `maumdata_form_draft_v1:${templateId}`;
@@ -1801,7 +1827,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
       // 기업 상세 또는 스캐너에서 전달된 기업 데이터 자동 주입 (클린 URL sessionStorage 및 쿼리 파라미터 모두 지원)
       let hadPrefill = false;
       if (typeof window !== "undefined") {
-        let sessionPrefill: Record<string, string> | null = null;
+        let sessionPrefill: any = null;
         try {
           const rawSession = window.sessionStorage.getItem("maumdata_prefill_partyB");
           if (rawSession) {
@@ -1818,6 +1844,12 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
         const partyBBno = urlParams.get("partyB_bno") || sessionPrefill?.partyB_bno || "";
         const partyBOwner = urlParams.get("partyB_owner") || sessionPrefill?.partyB_owner || "";
         const partyBAddress = urlParams.get("partyB_address") || sessionPrefill?.partyB_address || "";
+        const prefillDirection: "me_to_them" | "them_to_me" =
+          sessionPrefill?.direction === "them_to_me" ? "them_to_me" : "me_to_them";
+        const myCompanyInfo =
+          sessionPrefill?.myCompany && typeof sessionPrefill.myCompany === "object"
+            ? sessionPrefill.myCompany
+            : null;
 
         if (partyBName || partyBBno || partyBOwner || partyBAddress) {
           hadPrefill = true;
@@ -1826,14 +1858,62 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
             cleanPrefillBno.length === 10
               ? cleanPrefillBno.replace(/(\d{3})(\d{2})(\d{5})/, "$1-$2-$3")
               : partyBBno;
-          initData = applyCompanyToTemplateData(initData, tpl.fields, {
+
+          const targetCompanyInfo = {
             name: partyBName || undefined,
             bno: formattedPrefillBno || undefined,
             ceo: partyBOwner || undefined,
             address: partyBAddress || undefined,
-          });
+          };
+
+          const assignRole = (
+            side: "partyA" | "partyB",
+            info: { name?: string; bno?: string; ceo?: string; address?: string; phone?: string }
+          ) => {
+            const hasK = (k: string) =>
+              Object.prototype.hasOwnProperty.call(initData, k) ||
+              (Array.isArray(tpl.fields) && tpl.fields.some((f: any) => f.key === k));
+            const aKeys = {
+              name: ["supplierCompany", "supplier", "supplierName", "providerCompany", "partyACompany", "partyA_company", "partyA_name", "employerName", "employer", "companyName", "company"],
+              bno: ["supplierBizNum", "providerBizNum", "partyABizNum", "partyA_bno", "employerBizNum", "employerBno", "bizNum", "bizNo"],
+              ceo: ["supplierCEO", "providerCEO", "partyACEO", "partyA_owner", "employerCEO"],
+              address: ["supplierAddr", "providerAddr", "partyAAddr", "partyA_address", "employerAddr"],
+              phone: ["supplierPhone", "partyAPhone", "partyA_phone", "employerPhone"],
+            };
+            const bKeys = {
+              name: ["client", "client_name", "clientName", "customer", "customerName", "target_company", "receiver", "receiverName", "buyer", "buyerName", "partyBCompany", "partyB_company", "partyB_name"],
+              bno: ["client_bno", "clientBizNum", "customerBizNum", "buyerBizNum", "partyBBizNum", "partyB_bno"],
+              ceo: ["clientCEO", "customerCEO", "partyBCEO", "partyB_owner"],
+              address: ["clientAddr", "customerAddr", "buyerAddr", "partyBAddr", "partyB_address"],
+              phone: ["clientPhone", "partyBPhone", "partyB_phone"],
+            };
+            const map = side === "partyA" ? aKeys : bKeys;
+            if (info.name) map.name.forEach((k) => { if (hasK(k)) initData[k] = info.name; });
+            if (info.bno) map.bno.forEach((k) => { if (hasK(k)) initData[k] = info.bno; });
+            if (info.ceo) map.ceo.forEach((k) => { if (hasK(k)) initData[k] = info.ceo; });
+            if (info.address) map.address.forEach((k) => { if (hasK(k)) initData[k] = info.address; });
+            if (info.phone) map.phone.forEach((k) => { if (hasK(k)) initData[k] = info.phone; });
+          };
+
+          if (myCompanyInfo) {
+            // 양방향 자동 채움: 내 회사 + 거래처를 역할별로 동시 매핑
+            if (prefillDirection === "me_to_them") {
+              assignRole("partyA", myCompanyInfo);
+              assignRole("partyB", targetCompanyInfo);
+            } else {
+              assignRole("partyA", targetCompanyInfo);
+              assignRole("partyB", myCompanyInfo);
+            }
+          } else {
+            initData = applyCompanyToTemplateData(initData, tpl.fields, targetCompanyInfo);
+          }
+
           setPrefilledBanner({
-            name: partyBName || "선택 기업",
+            name: myCompanyInfo
+              ? prefillDirection === "me_to_them"
+                ? `${myCompanyInfo.name} → ${partyBName || "거래처"}`
+                : `${partyBName || "거래처"} → ${myCompanyInfo.name}`
+              : partyBName || "선택 기업",
             bno: formattedPrefillBno || "",
           });
         }
@@ -2787,6 +2867,151 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
             </p>
           </div>
 
+          {/* 근로계약서 전용 2026년 법정 최저임금 · 주휴수당 실시간 자동 검증 가드 */}
+          {(templateId === "contract" || templateId.startsWith("contract_")) && (() => {
+            const wageCheck = validateContractWage2026(data);
+            return (
+              <div
+                className="no-print"
+                role="status"
+                style={{
+                  padding: "13px 14px",
+                  borderRadius: "12px",
+                  border: `1.5px solid ${
+                    !wageCheck.applicable
+                      ? "var(--color-border)"
+                      : wageCheck.isCompliant
+                        ? "var(--color-success-border)"
+                        : "var(--color-danger-border)"
+                  }`,
+                  backgroundColor: !wageCheck.applicable
+                    ? "var(--bg-color-main)"
+                    : wageCheck.isCompliant
+                      ? "var(--color-success-bg)"
+                      : "var(--color-danger-bg)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "7px",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "6px" }}>
+                  <span
+                    style={{
+                      fontSize: "0.82rem",
+                      fontWeight: 800,
+                      color: !wageCheck.applicable
+                        ? "var(--color-text-main)"
+                        : wageCheck.isCompliant
+                          ? "var(--color-success-text)"
+                          : "var(--color-danger-text)",
+                    }}
+                  >
+                    ⚖️ 2026 법정 최저임금 · 주휴수당 검증
+                  </span>
+                  <span
+                    style={{
+                      fontSize: "0.7rem",
+                      fontWeight: 800,
+                      padding: "2px 8px",
+                      borderRadius: "999px",
+                      backgroundColor: !wageCheck.applicable
+                        ? "var(--bg-color-card)"
+                        : wageCheck.isCompliant
+                          ? "var(--color-success-text)"
+                          : "var(--color-danger-text)",
+                      color: !wageCheck.applicable ? "var(--color-text-desc)" : "#ffffff",
+                    }}
+                  >
+                    {!wageCheck.applicable
+                      ? `시급 ${MIN_HOURLY_WAGE_2026.toLocaleString("ko-KR")}원 기준`
+                      : wageCheck.isCompliant
+                        ? "✓ 적법 충족"
+                        : "⚠ 미달 주의"}
+                  </span>
+                </div>
+
+                <div
+                  style={{
+                    fontSize: "0.8rem",
+                    fontWeight: 700,
+                    color: !wageCheck.applicable
+                      ? "var(--color-text-sub)"
+                      : wageCheck.isCompliant
+                        ? "var(--color-success-text)"
+                        : "var(--color-danger-text)",
+                    lineHeight: 1.45,
+                  }}
+                >
+                  {wageCheck.statusMessage}
+                </div>
+
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "6px 12px",
+                    fontSize: "0.74rem",
+                    color: "var(--color-text-sub)",
+                  }}
+                >
+                  <span>1일 {wageCheck.dailyWorkHours}시간</span>
+                  <span>주 {wageCheck.weeklyWorkHours}시간</span>
+                  <span>
+                    {wageCheck.hasWeeklyHolidayAllowance
+                      ? `주휴 ${wageCheck.weeklyPaidHolidayHours}시간 포함 (월 ${wageCheck.monthlyPaidHours}시간)`
+                      : "주 15시간 미만 (주휴 비대상)"}
+                  </span>
+                  {!wageCheck.breakRuleOk && (
+                    <span style={{ color: "var(--color-danger-text)", fontWeight: 700 }}>
+                      휴게 {wageCheck.breakMinutes}분 (최소 {wageCheck.requiredBreakMinutes}분 권장)
+                    </span>
+                  )}
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", marginTop: "2px" }}>
+                  {wageCheck.applicable && !wageCheck.isCompliant ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleFieldChange(
+                          "salaryAmt",
+                          wageCheck.requiredMinAmount.toLocaleString("ko-KR")
+                        )
+                      }
+                      style={{
+                        padding: "5px 11px",
+                        borderRadius: "8px",
+                        border: "none",
+                        backgroundColor: "var(--color-danger-text)",
+                        color: "#ffffff",
+                        fontSize: "0.74rem",
+                        fontWeight: 800,
+                        cursor: "pointer",
+                      }}
+                    >
+                      법정 최소({wageCheck.requiredMinAmount.toLocaleString("ko-KR")}원)로 보정
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                  <a
+                    href="https://www.maumcalc.com"
+                    target="_blank"
+                    rel="noopener"
+                    style={{
+                      fontSize: "0.73rem",
+                      fontWeight: 700,
+                      color: "var(--color-primary)",
+                      textDecoration: "none",
+                    }}
+                  >
+                    4대보험 실수령액 계산 (마음계산기) ↗
+                  </a>
+                </div>
+              </div>
+            );
+          })()}
+
           {/* 빠른 액션 + 입력 진행률 바 */}
           <div className="form-quick-bar no-print">
             <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
@@ -3086,11 +3311,11 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                           void handleRunBizAutofill();
                         }
                       }}
-                      placeholder="사업자번호 10자리 (예: 124-81-00998)"
+                      placeholder="사업자번호 10자리"
                       aria-label="자동 채우기용 사업자등록번호 10자리"
                       style={{
-                        flex: "1 1 170px",
-                        minWidth: 0,
+                        flex: "1 1 160px",
+                        minWidth: "150px",
                         padding: "8px 11px",
                         borderRadius: "8px",
                         border: "1px solid var(--color-border)",
@@ -3142,6 +3367,97 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                       }}
                     >
                       {autofillLoading ? "조회 중..." : "불러오기"}
+                    </button>
+                  </div>
+
+                  {/* 내 회사 기본 공급자 빠른 적용 · 저장 */}
+                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
+                    {savedMyCompany && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = { ...data };
+                          const applyList = (keys: string[], val: string) => {
+                            if (!val) return;
+                            keys.forEach((k) => {
+                              if (Object.prototype.hasOwnProperty.call(next, k)) {
+                                next[k] = val;
+                              }
+                            });
+                          };
+                          applyList(
+                            ["supplierCompany", "supplier", "supplierName", "providerCompany", "partyACompany", "partyA_company", "partyA_name", "employerName", "employer", "companyName", "company"],
+                            savedMyCompany.companyName
+                          );
+                          applyList(
+                            ["supplierBizNum", "providerBizNum", "partyABizNum", "partyA_bno", "employerBizNum", "employerBno", "bizNum", "bizNo"],
+                            savedMyCompany.bizNo
+                          );
+                          applyList(
+                            ["supplierCEO", "providerCEO", "partyACEO", "partyA_owner", "employerCEO"],
+                            savedMyCompany.ownerName
+                          );
+                          applyList(
+                            ["supplierAddr", "providerAddr", "partyAAddr", "partyA_address", "employerAddr"],
+                            savedMyCompany.address
+                          );
+                          applyList(
+                            ["supplierPhone", "partyAPhone", "partyA_phone", "employerPhone"],
+                            savedMyCompany.phone
+                          );
+                          setData(next);
+                          showAppToast(`내 회사(${savedMyCompany.companyName}) 정보가 적용되었습니다.`);
+                        }}
+                        style={{
+                          padding: "5px 10px",
+                          borderRadius: "7px",
+                          border: "1px solid var(--color-info-border)",
+                          backgroundColor: "var(--color-info-bg)",
+                          color: "var(--color-info-text)",
+                          fontSize: "0.74rem",
+                          fontWeight: 700,
+                          cursor: "pointer",
+                        }}
+                      >
+                        🏢 내 회사 채우기 ({savedMyCompany.companyName})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const pick = (keys: string[]) =>
+                          keys.map((k) => String(data[k] || "").trim()).find(Boolean) || "";
+                        const name = pick(["supplierCompany", "supplier", "supplierName", "providerCompany", "partyACompany", "partyA_company", "employerName", "companyName"]);
+                        const bno = pick(["supplierBizNum", "providerBizNum", "partyABizNum", "partyA_bno", "employerBizNum", "bizNum", "bizNo"]);
+                        if (!name && !bno) {
+                          showAppToast("저장할 공급자/회사명을 먼저 입력해 주세요.");
+                          return;
+                        }
+                        const saved = saveMyCompanyProfile({
+                          companyName: name,
+                          bizNo: bno,
+                          ownerName: pick(["supplierCEO", "providerCEO", "partyACEO", "partyA_owner", "employerCEO"]),
+                          address: pick(["supplierAddr", "providerAddr", "partyAAddr", "partyA_address", "employerAddr"]),
+                          phone: pick(["supplierPhone", "partyAPhone", "partyA_phone", "employerPhone"]),
+                          sector: "",
+                        });
+                        if (saved) {
+                          setSavedMyCompany(saved);
+                          showAppToast(`'${saved.companyName}' 정보를 내 회사 기본 공급자로 저장했습니다.`);
+                        }
+                      }}
+                      style={{
+                        padding: "5px 10px",
+                        borderRadius: "7px",
+                        border: "1px solid var(--color-border)",
+                        backgroundColor: "var(--bg-color-card)",
+                        color: "var(--color-text-sub)",
+                        fontSize: "0.74rem",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      💾 현재 공급자를 내 회사로 저장
                     </button>
                   </div>
 
@@ -3413,6 +3729,16 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                     결재란 {data.useApproval ? "ON" : "OFF"}
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  className="mobile-zoom-toggle"
+                  onClick={() => setMobileZoomMode((m) => (m === "fit" ? "full" : "fit"))}
+                >
+                  {mobileZoomMode === "fit"
+                    ? `🔍 화면 맞춤 (${Math.round(a4Scale * 100)}%)`
+                    : "↔ 원본 100%"}
+                </button>
               </div>
 
               <div ref={actionsBarRef} style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
@@ -3716,8 +4042,15 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
               )}
             </div>
 
-            {/* 인쇄 및 캡처 전용 A4 도화지 (화면 너비에 맞춰 비례 자동 축소) */}
-            <div ref={previewScaleContainerRef} className="a4-scale-container">
+            {/* 인쇄 및 캡처 전용 A4 도화지 (화면 너비에 맞춰 비례 자동 축소 / 모바일 확대 토글) */}
+            <div
+              ref={previewScaleContainerRef}
+              className={
+                mobileZoomMode === "full"
+                  ? "a4-scale-container is-zoom-full"
+                  : "a4-scale-container"
+              }
+            >
               <div
                 className="a4-scale-inner"
                 style={

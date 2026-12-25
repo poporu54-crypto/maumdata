@@ -48,7 +48,7 @@ const EXTENSION_FEATURES = [
     iconKey: "contract",
     tag: "서식 · 전자계약 연동",
     title: "체크섬 판독 & 무료 서식 퀵 런처",
-    desc: "10자리 사업자번호의 국세청 가중치 유효성과 개인·영리법인·공공기관 구분을 즉시 판독하고, 비대면 전자계약·표준근로계약서·비밀유지계약서(NDA)·300+종 무료 서식 센터로 바로 연결됩니다.",
+    desc: "10자리 사업자번호의 국세청 가중치 유효성과 개인·영리법인·공공기관 구분을 즉시 판독하고, 비대면 전자계약·표준근로계약서·비밀유지계약서(NDA)·480+종 무료 서식 센터로 바로 연결됩니다.",
   },
 ] as const;
 
@@ -975,7 +975,7 @@ export default function ExtensionPage() {
                 무료 표준 서식 센터 ➔
               </strong>
               <span style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", lineHeight: 1.45, wordBreak: "keep-all" }}>
-                견적서·내용증명·근로계약서 등 300+종 웹 작성
+                견적서·내용증명·근로계약서 등 480+종 웹 작성
               </span>
             </Link>
             <Link

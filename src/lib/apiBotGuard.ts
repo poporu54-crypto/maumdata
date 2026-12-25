@@ -32,7 +32,7 @@ function isTrustedFirstPartyHost(hostname: string): boolean {
   if (FIRST_PARTY_HOST_RE.test(host)) return true;
   const ownVercelHost = (process.env.VERCEL_URL || "").trim().toLowerCase();
   if (ownVercelHost && host === ownVercelHost) return true;
-  if (process.env.NODE_ENV !== "production" && (host === "localhost" || host === "127.0.0.1")) {
+  if (!process.env.VERCEL && (host === "localhost" || host === "127.0.0.1")) {
     return true;
   }
   return false;

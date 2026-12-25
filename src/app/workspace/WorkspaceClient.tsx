@@ -26,6 +26,8 @@ import {
 import WorkspaceLandingShowcase from "./WorkspaceLandingShowcase";
 import ExecutiveOfficeBanner from "./ExecutiveOfficeBanner";
 import ExecutiveOfficeSideboard from "./ExecutiveOfficeSideboard";
+import { saveMyCompanyProfile } from "@/lib/myCompanyProfile";
+import { loadWatchlist, type WatchlistEntry } from "@/lib/watchlistStore";
 
 type WorkspaceTab = "overview" | "verify" | "studio";
 
@@ -199,6 +201,11 @@ export default function WorkspaceClient() {
   const [contractSummary, setContractSummary] =
     useState<WorkspaceContractSummary>(EMPTY_CONTRACT_SUMMARY);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("overview");
+  const [watchlistPreview, setWatchlistPreview] = useState<WatchlistEntry[]>([]);
+
+  useEffect(() => {
+    setWatchlistPreview(loadWatchlist());
+  }, []);
   const initialClaimHandledRef = useRef(false);
 
   // Tab 2: 기업 공식 인증 신청 상태
@@ -1351,6 +1358,36 @@ export default function WorkspaceClient() {
                             >
                               🔗 복사
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const saved = saveMyCompanyProfile({
+                                  companyName: biz.companyName || "",
+                                  bizNo: biz.bNo,
+                                  ownerName: biz.ceoName || "",
+                                  address: biz.address || "",
+                                  phone: biz.profile?.officialPhone || "",
+                                  sector: biz.sector || "",
+                                });
+                                if (saved) {
+                                  vibrateDevice(25);
+                                  showAppToast(`'${saved.companyName}'을(를) 서식 기본 공급자로 저장했습니다.`);
+                                }
+                              }}
+                              style={{
+                                width: "100%",
+                                padding: "8px 12px",
+                                borderRadius: "9px",
+                                border: "1px solid var(--color-info-border)",
+                                backgroundColor: "var(--color-info-bg)",
+                                color: "var(--color-info-text)",
+                                fontWeight: 700,
+                                fontSize: "0.79rem",
+                                cursor: "pointer",
+                              }}
+                            >
+                              📋 서식 기본 공급자로 저장 (원클릭 견적·계약)
+                            </button>
                           </div>
                         </div>
                       );
@@ -1593,6 +1630,50 @@ export default function WorkspaceClient() {
                     })}
                   </div>
                 )}
+              </section>
+
+              {/* 관심 거래처 워치리스트 요약 카드 */}
+              <section
+                className="card"
+                style={{
+                  padding: "20px 22px",
+                  borderRadius: "18px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--bg-color-card)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: "12px",
+                }}
+              >
+                <div style={{ minWidth: 0, flex: "1 1 260px" }}>
+                  <div style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--color-text-main)" }}>
+                    📌 관심 거래처 워치리스트 ({watchlistPreview.length}개사)
+                  </div>
+                  <p style={{ margin: "4px 0 0 0", fontSize: "0.82rem", color: "var(--color-text-desc)" }}>
+                    {watchlistPreview.length > 0
+                      ? `최근 변동 감지 ${watchlistPreview.filter((w) => w.statusChanged).length}건 · 위험 ${watchlistPreview.filter((w) => w.statusLevel === "danger").length}건`
+                      : "거래처 일괄 조회에서 주요 거래처를 저장해 두고 휴·폐업 변동을 한 번에 점검하세요."}
+                  </p>
+                </div>
+                <Link
+                  href="/bulk-check"
+                  prefetch={false}
+                  style={{
+                    padding: "9px 14px",
+                    borderRadius: "10px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-main)",
+                    color: "var(--color-primary)",
+                    fontWeight: 800,
+                    fontSize: "0.82rem",
+                    textDecoration: "none",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  일괄조회 · 재검증 열기 ➔
+                </Link>
               </section>
             </div>
 

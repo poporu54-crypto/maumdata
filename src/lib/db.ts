@@ -351,12 +351,27 @@ export async function searchBusinesses(q: string, limit: number = 60) {
       listing_status: row.listing_status,
       dataSource: row.data_source || "local",
       brand_name: row.brand_name || "",
+      bStt: row.b_stt || "계속사업자",
+      bSttCd: row.b_stt_cd || "01",
+      npsSbscrbNmps: Number(row.nps_sbscrb_nmps || 0),
+      npsChrgAmt: Number(row.nps_chrg_amt || 0),
+      latestRevenue:
+        row.latest_revenue !== null && row.latest_revenue !== undefined
+          ? Number(row.latest_revenue)
+          : 0,
+      marketBoard:
+        (row.market_board as "KOSPI" | "KOSDAQ" | null) ||
+        resolveMarketBoard(row.listing_status),
     }));
 
   // Case 1: 10자리 사업자등록번호 정확 조회 (PK Index Scan ~0.05ms)
   if (isPureNumeric && cleanQ.length === 10) {
     const result = await query(
-      `SELECT b_no, b_nm, p_nm, b_adr, b_sector, is_sme, listing_status, data_source, brand_name
+      `SELECT b_no, b_nm, p_nm, b_adr, b_sector, is_sme, listing_status, data_source, brand_name,
+              b_stt, b_stt_cd, COALESCE(nps_sbscrb_nmps, 0) AS nps_sbscrb_nmps,
+              COALESCE(nps_chrg_amt, 0) AS nps_chrg_amt,
+              COALESCE(latest_revenue, 0) AS latest_revenue,
+              market_board
        FROM businesses
        WHERE b_no = $1
          AND b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
@@ -371,16 +386,25 @@ export async function searchBusinesses(q: string, limit: number = 60) {
     const result = await query(
       `WITH matched AS (
          SELECT b_no, b_nm, p_nm, b_adr, b_sector, is_sme, listing_status, data_source, brand_name,
+                b_stt, b_stt_cd, COALESCE(nps_sbscrb_nmps, 0) AS nps_sbscrb_nmps,
+                COALESCE(nps_chrg_amt, 0) AS nps_chrg_amt,
+                COALESCE(latest_revenue, 0) AS latest_revenue,
+                market_board,
                 COALESCE(nps_sbscrb_nmps, 0) AS emp, COALESCE(view_count, 0) AS views
          FROM businesses
          WHERE crno IS NOT NULL AND crno <> '' AND REPLACE(crno, '-', '') = $1
          UNION
          SELECT b_no, b_nm, p_nm, b_adr, b_sector, is_sme, listing_status, data_source, brand_name,
+                b_stt, b_stt_cd, COALESCE(nps_sbscrb_nmps, 0) AS nps_sbscrb_nmps,
+                COALESCE(nps_chrg_amt, 0) AS nps_chrg_amt,
+                COALESCE(latest_revenue, 0) AS latest_revenue,
+                market_board,
                 COALESCE(nps_sbscrb_nmps, 0) AS emp, COALESCE(view_count, 0) AS views
          FROM businesses
          WHERE corp_no IS NOT NULL AND corp_no <> '' AND REPLACE(corp_no, '-', '') = $1
        )
-       SELECT b_no, b_nm, p_nm, b_adr, b_sector, is_sme, listing_status, data_source, brand_name
+       SELECT b_no, b_nm, p_nm, b_adr, b_sector, is_sme, listing_status, data_source, brand_name,
+              b_stt, b_stt_cd, nps_sbscrb_nmps, nps_chrg_amt, latest_revenue, market_board
        FROM matched
        WHERE b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
        ORDER BY emp DESC, views DESC
@@ -407,6 +431,10 @@ export async function searchBusinesses(q: string, limit: number = 60) {
     const result = await query(
       `WITH cands AS MATERIALIZED (
          SELECT b_no, b_nm, p_nm, b_adr, b_sector, is_sme, listing_status, data_source, brand_name,
+                b_stt, b_stt_cd, COALESCE(nps_sbscrb_nmps, 0) AS nps_sbscrb_nmps,
+                COALESCE(nps_chrg_amt, 0) AS nps_chrg_amt,
+                COALESCE(latest_revenue, 0) AS latest_revenue,
+                market_board,
                 COALESCE(nps_sbscrb_nmps, 0) AS emp, COALESCE(view_count, 0) AS views
          FROM businesses
          WHERE to_tsvector(
@@ -415,7 +443,8 @@ export async function searchBusinesses(q: string, limit: number = 60) {
                ) @@ to_tsquery('simple', $1)
          LIMIT 300
        )
-       SELECT b_no, b_nm, p_nm, b_adr, b_sector, is_sme, listing_status, data_source, brand_name
+       SELECT b_no, b_nm, p_nm, b_adr, b_sector, is_sme, listing_status, data_source, brand_name,
+              b_stt, b_stt_cd, nps_sbscrb_nmps, nps_chrg_amt, latest_revenue, market_board
        FROM cands
        WHERE b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
        ORDER BY
@@ -439,6 +468,10 @@ export async function searchBusinesses(q: string, limit: number = 60) {
   const result = await query(
     `WITH cands AS MATERIALIZED (
        SELECT b_no, b_nm, p_nm, b_adr, b_sector, is_sme, listing_status, data_source, brand_name,
+              b_stt, b_stt_cd, COALESCE(nps_sbscrb_nmps, 0) AS nps_sbscrb_nmps,
+              COALESCE(nps_chrg_amt, 0) AS nps_chrg_amt,
+              COALESCE(latest_revenue, 0) AS latest_revenue,
+              market_board,
               COALESCE(nps_sbscrb_nmps, 0) AS emp, COALESCE(view_count, 0) AS views
        FROM businesses
        WHERE b_nm ILIKE $1
@@ -447,7 +480,8 @@ export async function searchBusinesses(q: string, limit: number = 60) {
           OR b_adr ILIKE $1
        LIMIT 350
      )
-     SELECT b_no, b_nm, p_nm, b_adr, b_sector, is_sme, listing_status, data_source, brand_name
+     SELECT b_no, b_nm, p_nm, b_adr, b_sector, is_sme, listing_status, data_source, brand_name,
+            b_stt, b_stt_cd, nps_sbscrb_nmps, nps_chrg_amt, latest_revenue, market_board
      FROM cands
      WHERE b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
      ORDER BY

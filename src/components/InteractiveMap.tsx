@@ -88,72 +88,103 @@ export default function InteractiveMap({
     let loadTimeout: ReturnType<typeof setTimeout> | null = null;
 
     const loadLeaflet = () => {
+      const injectCss = (id: string, href: string) => {
+        if (!document.getElementById(id)) {
+          const link = document.createElement("link");
+          link.id = id;
+          link.rel = "stylesheet";
+          link.crossOrigin = "anonymous";
+          link.href = href;
+          document.head.appendChild(link);
+        }
+      };
+
+      const markLoaded = () => {
+        if (loadTimeout) {
+          clearTimeout(loadTimeout);
+          loadTimeout = null;
+        }
+        if (pollInterval) {
+          clearInterval(pollInterval);
+          pollInterval = null;
+        }
+        if (!cancelled && (window as any).L) {
+          setLoadError(false);
+          setLeafletLoaded(true);
+        }
+      };
+
+      const loadFallbackCdn = () => {
+        if (cancelled || (window as any).L) {
+          markLoaded();
+          return;
+        }
+        injectCss("leaflet-css-fallback", "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css");
+        const existingFallback = document.getElementById("leaflet-js-fallback") as HTMLScriptElement | null;
+        if (existingFallback) {
+          existingFallback.addEventListener("load", markLoaded, { once: true });
+          existingFallback.addEventListener("error", () => {
+            if (!cancelled) setLoadError(true);
+          }, { once: true });
+          return;
+        }
+        const fbScript = document.createElement("script");
+        fbScript.id = "leaflet-js-fallback";
+        fbScript.crossOrigin = "anonymous";
+        fbScript.src = "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js";
+        fbScript.onload = markLoaded;
+        fbScript.onerror = () => {
+          fbScript.dataset.loadFailed = "1";
+          if (!cancelled) setLoadError(true);
+        };
+        document.head.appendChild(fbScript);
+      };
+
       // 1. CSS Load
-      if (!document.getElementById("leaflet-css")) {
-        const link = document.createElement("link");
-        link.id = "leaflet-css";
-        link.rel = "stylesheet";
-        link.crossOrigin = "anonymous";
-        link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
-        document.head.appendChild(link);
-      }
+      injectCss("leaflet-css", "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css");
 
       // 2. JS Load
+      if ((window as any).L) {
+        markLoaded();
+        return;
+      }
+
       const existingScript = document.getElementById("leaflet-js") as HTMLScriptElement | null;
       if (!existingScript) {
         const script = document.createElement("script");
         script.id = "leaflet-js";
         script.crossOrigin = "anonymous";
         script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
-        script.onload = () => {
-          if (loadTimeout) {
-            clearTimeout(loadTimeout);
-            loadTimeout = null;
-          }
-          if (!cancelled) {
-            setLeafletLoaded(true);
-          }
-        };
+        script.onload = markLoaded;
         script.onerror = () => {
           script.dataset.loadFailed = "1";
-          if (loadTimeout) {
-            clearTimeout(loadTimeout);
-            loadTimeout = null;
-          }
-          if (!cancelled) {
-            setLoadError(true);
-          }
+          loadFallbackCdn();
         };
         loadTimeout = setTimeout(() => {
           if (!cancelled && !(window as any).L) {
-            setLoadError(true);
+            loadFallbackCdn();
           }
-        }, 8000);
+        }, 5000);
         document.head.appendChild(script);
-      } else if ((window as any).L) {
-        setLeafletLoaded(true);
       } else if (existingScript.dataset.loadFailed === "1") {
-        setLoadError(true);
+        loadFallbackCdn();
       } else {
-        // 50틱(5초) 상한 가드로 CDN 장애 시 무한 setInterval 누수 원천 차단
+        existingScript.addEventListener("load", markLoaded, { once: true });
+        existingScript.addEventListener("error", loadFallbackCdn, { once: true });
         let ticks = 0;
-        const MAX_TICKS = 50;
+        const MAX_TICKS = 40;
         pollInterval = setInterval(() => {
           ticks += 1;
           if ((window as any).L) {
-            if (!cancelled) setLeafletLoaded(true);
-            if (pollInterval) {
-              clearInterval(pollInterval);
-              pollInterval = null;
-            }
+            markLoaded();
             return;
           }
           if (existingScript.dataset.loadFailed === "1" || ticks >= MAX_TICKS) {
-            if (!cancelled) setLoadError(true);
             if (pollInterval) {
               clearInterval(pollInterval);
               pollInterval = null;
             }
+            loadFallbackCdn();
           }
         }, 100);
       }

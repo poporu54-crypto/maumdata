@@ -40,7 +40,7 @@ const QUICK_ROUTES = [
     href: "/form",
     icon: "📄",
     title: "무료 표준 서식 센터",
-    desc: "300+종 계약서·문서 웹 작성 및 인쇄",
+    desc: "480+종 계약서·문서 웹 작성 및 인쇄",
   },
   {
     href: "/contracts",

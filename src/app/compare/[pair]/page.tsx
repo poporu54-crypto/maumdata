@@ -6,6 +6,7 @@ import { FEATURED_RIVALRIES, parseComparePairSlug } from "@/lib/compareConfig";
 import { getCompareMatchup, type CompanyCompareProfile } from "@/lib/compareApi";
 import CompareSelectorClient from "../CompareSelectorClient";
 import CompareShareButton from "./CompareShareButton";
+import CompareShareCardClient from "./CompareShareCardClient";
 import AdBanner from "@/components/AdBanner";
 import StatsRelatedNav from "@/components/StatsRelatedNav";
 import JsonLd from "@/components/JsonLd";
@@ -1368,6 +1369,32 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
             </Link>
           </div>
         </div>
+
+        {/* 2026년 4대보험 기준 예상 세후 월 실수령액 비교 & PNG 스펙 비교 카드 저장 */}
+        <CompareShareCardClient
+          companyA={{
+            name: a.name,
+            bNo: a.bNo,
+            marketBoard: a.marketBoard,
+            employees: a.employees,
+            estimatedSalaryManwon: a.estimatedSalaryManwon,
+            estimatedSalaryLabel: a.estimatedSalaryLabel,
+            revenueLabel: a.latestFinance && a.latestFinance.revenueEok > 0 ? formatEokToKorean(a.latestFinance.revenueEok) : "-",
+            opMarginLabel: a.latestFinance && a.latestFinance.operatingMarginPct !== null ? `${a.latestFinance.operatingMarginPct}%` : "-",
+            patentLabel: a.patentCount > 0 ? `${a.patentCount.toLocaleString("ko-KR")}건` : "-",
+          }}
+          companyB={{
+            name: b.name,
+            bNo: b.bNo,
+            marketBoard: b.marketBoard,
+            employees: b.employees,
+            estimatedSalaryManwon: b.estimatedSalaryManwon,
+            estimatedSalaryLabel: b.estimatedSalaryLabel,
+            revenueLabel: b.latestFinance && b.latestFinance.revenueEok > 0 ? formatEokToKorean(b.latestFinance.revenueEok) : "-",
+            opMarginLabel: b.latestFinance && b.latestFinance.operatingMarginPct !== null ? `${b.latestFinance.operatingMarginPct}%` : "-",
+            patentLabel: b.patentCount > 0 ? `${b.patentCount.toLocaleString("ko-KR")}건` : "-",
+          }}
+        />
 
         {/* 거버넌스 · 공공신뢰 시그널 비교 카드 (실데이터 보유 항목만 노출) */}
         {governanceRows.length > 0 && (

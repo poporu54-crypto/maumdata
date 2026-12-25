@@ -81,6 +81,8 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
   });
   const [searchQuery, setSearchQuery] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [isSuggestOpen, setIsSuggestOpen] = useState(false);
+  const [activeSuggestIdx, setActiveSuggestIdx] = useState(-1);
   const router = useRouter();
 
   const activeRegion = regions.find((r) => r.id === selectedRegion) || regions[0];
@@ -94,6 +96,29 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
       regionId: region.id,
     }))
   );
+
+  const normalizeDongQuery = (raw: string) =>
+    raw
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, "")
+      .replace(/동$/, "");
+
+  const matchedDongs = (() => {
+    const qRaw = searchQuery.trim().toLowerCase();
+    const qNorm = normalizeDongQuery(searchQuery);
+    if (!qRaw || qRaw.length < 1) return [];
+    return allDongs
+      .filter((d) => {
+        const hay = `${d.regionName} ${d.regionFullName} ${d.gu} ${d.name} ${d.desc}`.toLowerCase();
+        const nameNorm = normalizeDongQuery(d.name);
+        return (
+          hay.includes(qRaw) ||
+          (qNorm.length >= 2 && (nameNorm.includes(qNorm) || hay.replace(/\s+/g, "").includes(qNorm)))
+        );
+      })
+      .slice(0, 8);
+  })();
 
   // 지도 마커 배열 생성 (실시간 소진공 API 연동 리포트로 직결)
   const mapMarkers = allDongs.map((d) => ({
@@ -131,17 +156,33 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
       return;
     }
 
-    // 스마트 동 매핑 및 부분 일치 검색
-    const foundDong = allDongs.find(
-      (d) =>
-        d.name.includes(query) ||
-        query.includes(d.name) ||
-        `${d.regionName} ${d.name}`.includes(query)
-    );
+    if (activeSuggestIdx >= 0 && matchedDongs[activeSuggestIdx]) {
+      setIsSuggestOpen(false);
+      router.push(`/stats/market-area/${matchedDongs[activeSuggestIdx].cd}`);
+      return;
+    }
+
+    const qNorm = normalizeDongQuery(query);
+    const qLower = query.toLowerCase();
+
+    // 스마트 동 매핑 및 구/별칭/부분 일치 검색
+    const foundDong = allDongs.find((d) => {
+      const nameLower = d.name.toLowerCase();
+      const nameNorm = normalizeDongQuery(d.name);
+      const hay = `${d.regionName} ${d.regionFullName} ${d.gu} ${d.name} ${d.desc}`.toLowerCase();
+      return (
+        nameLower.includes(qLower) ||
+        qLower.includes(nameLower) ||
+        (qNorm.length >= 2 && (nameNorm.includes(qNorm) || hay.replace(/\s+/g, "").includes(qNorm))) ||
+        `${d.regionName} ${d.name}`.toLowerCase().includes(qLower)
+      );
+    });
 
     if (foundDong) {
+      setIsSuggestOpen(false);
       router.push(`/stats/market-area/${foundDong.cd}`);
     } else if (/^\d{8,10}$/.test(query)) {
+      setIsSuggestOpen(false);
       router.push(`/stats/market-area/${query}`);
     } else {
       setErrorMsg(
@@ -152,8 +193,8 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
 
   return (
     <>
-      {/* 상권 전용 스마트 검색창 */}
-      <div style={{ maxWidth: "680px", margin: "0 0 36px 0" }}>
+      {/* 상권 전용 스마트 검색창 (메모리 기반 제로-API 자동완성 포함) */}
+      <div style={{ maxWidth: "680px", margin: "0 0 36px 0", position: "relative" }}>
         <form onSubmit={handleSearchSubmit}>
           <div
             className="card card-flush market-search-bar"
@@ -186,21 +227,44 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
             </div>
             <input
               type="text"
-              placeholder="동 이름 입력 (예: 역삼동, 삼평동)"
+              placeholder="동 이름 · 구 · 지역명 입력 (예: 역삼, 판교, 해운대)"
               value={searchQuery}
+              aria-label="상권 행정동 검색"
+              aria-expanded={isSuggestOpen && matchedDongs.length > 0}
+              aria-autocomplete="list"
+              onFocus={() => setIsSuggestOpen(true)}
+              onBlur={() => {
+                window.setTimeout(() => setIsSuggestOpen(false), 180);
+              }}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
                 setErrorMsg("");
+                setIsSuggestOpen(true);
+                setActiveSuggestIdx(-1);
+              }}
+              onKeyDown={(e) => {
+                if (!isSuggestOpen || matchedDongs.length === 0) return;
+                if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  setActiveSuggestIdx((prev) => (prev + 1) % matchedDongs.length);
+                } else if (e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setActiveSuggestIdx((prev) => (prev <= 0 ? matchedDongs.length - 1 : prev - 1));
+                } else if (e.key === "Escape") {
+                  setIsSuggestOpen(false);
+                  setActiveSuggestIdx(-1);
+                }
               }}
               style={{
                 flex: 1,
                 minWidth: 0,
                 border: "none",
                 background: "transparent",
-                fontSize: "1.15rem",
+                fontSize: "1.1rem",
                 fontWeight: 600,
                 color: "var(--color-text-main)",
                 padding: "12px 12px 12px 0",
+                outline: "none",
               }}
             />
             <button
@@ -219,6 +283,65 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
             </button>
           </div>
         </form>
+
+        {isSuggestOpen && matchedDongs.length > 0 && (
+          <div
+            role="listbox"
+            aria-label="상권 행정동 자동완성"
+            style={{
+              position: "absolute",
+              top: "68px",
+              left: 0,
+              right: 0,
+              zIndex: 60,
+              backgroundColor: "var(--bg-color-card)",
+              border: "1px solid var(--color-border)",
+              borderRadius: "16px",
+              boxShadow: "0 14px 36px rgba(15, 23, 42, 0.16)",
+              overflow: "hidden",
+              padding: "6px",
+            }}
+          >
+            {matchedDongs.map((dong, idx) => (
+              <Link
+                key={dong.cd}
+                href={`/stats/market-area/${dong.cd}`}
+                prefetch={false}
+                role="option"
+                aria-selected={idx === activeSuggestIdx}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setIsSuggestOpen(false);
+                  router.push(`/stats/market-area/${dong.cd}`);
+                }}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "12px",
+                  padding: "11px 14px",
+                  borderRadius: "10px",
+                  textDecoration: "none",
+                  backgroundColor:
+                    idx === activeSuggestIdx ? "var(--color-primary-light)" : "transparent",
+                  color: "var(--color-text-main)",
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: "0.92rem", fontWeight: 800 }}>
+                    📍 {dong.regionName} {dong.gu} {dong.name}
+                  </div>
+                  <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", marginTop: "2px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {dong.desc}
+                  </div>
+                </div>
+                <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--color-primary)", whiteSpace: "nowrap", flexShrink: 0 }}>
+                  분석 보기 ➔
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
         {errorMsg && (
           <p
             style={{

@@ -1,8 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { vibrateDevice, useAppModalBack } from "@/lib/appBridge";
+import {
+  loadMyCompanyProfile,
+  saveMyCompanyProfile,
+  formatBizNoDash,
+  type MyCompanyProfile,
+} from "@/lib/myCompanyProfile";
 
 interface QuickContractModalProps {
   business: {
@@ -152,23 +158,63 @@ const INLINE_QUICK_LINKS = [
 
 export default function QuickContractModal({ business }: QuickContractModalProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [direction, setDirection] = useState<"me_to_them" | "them_to_me">("me_to_them");
+  const [myCompany, setMyCompany] = useState<MyCompanyProfile | null>(null);
+  const [editingMyCompany, setEditingMyCompany] = useState(false);
+  const [draftName, setDraftName] = useState("");
+  const [draftBizNo, setDraftBizNo] = useState("");
+  const [draftOwner, setDraftOwner] = useState("");
+  const [draftAddress, setDraftAddress] = useState("");
+  const [draftPhone, setDraftPhone] = useState("");
 
   useAppModalBack(isOpen, () => setIsOpen(false));
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const saved = loadMyCompanyProfile();
+    setMyCompany(saved);
+    if (saved) {
+      setDraftName(saved.companyName);
+      setDraftBizNo(saved.bizNo);
+      setDraftOwner(saved.ownerName);
+      setDraftAddress(saved.address);
+      setDraftPhone(saved.phone);
+    }
+  }, [isOpen]);
 
   const handleOpen = () => {
     vibrateDevice(30);
     setIsOpen(true);
   };
 
+  const handleSaveMyCompany = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!draftName.trim() && !draftBizNo.trim()) return;
+    const saved = saveMyCompanyProfile({
+      companyName: draftName.trim(),
+      bizNo: formatBizNoDash(draftBizNo),
+      ownerName: draftOwner.trim(),
+      address: draftAddress.trim(),
+      phone: draftPhone.trim(),
+      sector: myCompany?.sector || "",
+    });
+    if (saved) {
+      setMyCompany(saved);
+      setEditingMyCompany(false);
+      vibrateDevice(25);
+    }
+  };
+
   /**
    * 표준 <a href="/form/[id]"> 정규 URL 구조를 그대로 유지하여 크롤링 효율을 극대화하면서,
-   * 실제 사용자 클릭 시에는 sessionStorage를 통해 해당 기업 정보를 즉시 자동 바인딩합니다.
+   * 실제 사용자 클릭 시에는 sessionStorage를 통해 거래처(+ 내 회사) 양방향 자동 바인딩을 수행합니다.
    */
   const handlePreparePrefill = () => {
     vibrateDevice(40);
     try {
       const cleanBNo = business.b_no.replace(/[^0-9]/g, "");
       const formattedBNo = cleanBNo.replace(/(\d{3})(\d{2})(\d{5})/, "$1-$2-$3");
+      const activeMyCompany = myCompany || loadMyCompanyProfile();
       window.sessionStorage.setItem(
         "maumdata_prefill_partyB",
         JSON.stringify({
@@ -177,6 +223,16 @@ export default function QuickContractModal({ business }: QuickContractModalProps
           partyB_owner: business.b_owner || "",
           partyB_address: business.b_adr || "",
           partyB_sector: business.b_sector || "",
+          direction,
+          myCompany: activeMyCompany
+            ? {
+                name: activeMyCompany.companyName,
+                bno: activeMyCompany.bizNo,
+                ceo: activeMyCompany.ownerName,
+                address: activeMyCompany.address,
+                phone: activeMyCompany.phone,
+              }
+            : null,
           ts: Date.now(),
         })
       );
@@ -363,7 +419,7 @@ export default function QuickContractModal({ business }: QuickContractModalProps
               <div style={{ width: "40px", height: "4px", borderRadius: "2px", backgroundColor: "var(--color-border)" }} />
             </div>
 
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "16px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "14px" }}>
               <div>
                 <span style={{ fontSize: "0.8rem", color: "var(--color-info-text)", fontWeight: 700, letterSpacing: "0.5px" }}>
                   SMART DOCUMENT AUTOMATION
@@ -372,12 +428,13 @@ export default function QuickContractModal({ business }: QuickContractModalProps
                   {business.b_nm} 관련 서식 선택
                 </h3>
                 <p style={{ margin: "4px 0 0 0", fontSize: "0.85rem", color: "var(--color-text-sub)" }}>
-                  선택 시 해당 기업의 인적사항 및 사업자 정보가 서식에 1초 만에 자동 기입됩니다.
+                  내 회사(공급자)와 거래처(수신처) 정보를 서식에 양방향으로 1초 자동 입력합니다.
                 </p>
               </div>
               <button
                 onClick={() => setIsOpen(false)}
                 type="button"
+                aria-label="모달 닫기"
                 style={{
                   background: "none",
                   border: "none",
@@ -389,6 +446,220 @@ export default function QuickContractModal({ business }: QuickContractModalProps
               >
                 ✕
               </button>
+            </div>
+
+            {/* 양방향 자동 채움 (우리 회사 ↔ 거래처) 컨트롤 바 */}
+            <div
+              style={{
+                marginBottom: "16px",
+                padding: "13px 14px",
+                borderRadius: "14px",
+                backgroundColor: "var(--bg-color-main)",
+                border: "1px solid var(--color-border)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "10px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
+                <span style={{ fontSize: "0.82rem", fontWeight: 800, color: "var(--color-text-main)" }}>
+                  ⚡ 양방향 자동 채움 방향
+                </span>
+                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    onClick={() => setDirection("me_to_them")}
+                    style={{
+                      padding: "5px 10px",
+                      borderRadius: "8px",
+                      fontSize: "0.75rem",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      border: direction === "me_to_them" ? "1px solid var(--color-primary)" : "1px solid var(--color-border)",
+                      backgroundColor: direction === "me_to_them" ? "var(--color-primary)" : "var(--bg-color-card)",
+                      color: direction === "me_to_them" ? "#ffffff" : "var(--color-text-sub)",
+                    }}
+                  >
+                    우리 회사 → 거래처(수신)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDirection("them_to_me")}
+                    style={{
+                      padding: "5px 10px",
+                      borderRadius: "8px",
+                      fontSize: "0.75rem",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      border: direction === "them_to_me" ? "1px solid var(--color-primary)" : "1px solid var(--color-border)",
+                      backgroundColor: direction === "them_to_me" ? "var(--color-primary)" : "var(--bg-color-card)",
+                      color: direction === "them_to_me" ? "#ffffff" : "var(--color-text-sub)",
+                    }}
+                  >
+                    거래처(공급) → 우리 회사
+                  </button>
+                </div>
+              </div>
+
+              {!editingMyCompany ? (
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", fontSize: "0.8rem" }}>
+                  <div style={{ color: "var(--color-text-sub)", minWidth: 0 }}>
+                    {myCompany ? (
+                      <>
+                        🏢 내 회사:{" "}
+                        <strong style={{ color: "var(--color-text-main)" }}>
+                          {myCompany.companyName}
+                        </strong>
+                        {myCompany.bizNo ? ` (${myCompany.bizNo})` : ""}
+                      </>
+                    ) : (
+                      <span>내 회사 기본 정보를 1회 저장하면 견적서·계약서가 3초 만에 완성됩니다.</span>
+                    )}
+                  </div>
+                  <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                    <button
+                      type="button"
+                      onClick={() => setEditingMyCompany(true)}
+                      style={{
+                        padding: "5px 10px",
+                        borderRadius: "8px",
+                        border: "1px solid var(--color-border)",
+                        backgroundColor: "var(--bg-color-card)",
+                        color: "var(--color-primary)",
+                        fontSize: "0.76rem",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {myCompany ? "수정" : "+ 내 회사 등록"}
+                    </button>
+                    <Link
+                      href="/workspace"
+                      prefetch={false}
+                      style={{
+                        fontSize: "0.75rem",
+                        fontWeight: 700,
+                        color: "var(--color-text-desc)",
+                        textDecoration: "underline",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      공식 인증
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <form
+                  onSubmit={handleSaveMyCompany}
+                  style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "7px" }}
+                >
+                  <input
+                    type="text"
+                    placeholder="우리 회사명"
+                    value={draftName}
+                    onChange={(e) => setDraftName(e.target.value)}
+                    style={{
+                      padding: "7px 10px",
+                      borderRadius: "8px",
+                      border: "1px solid var(--color-border)",
+                      backgroundColor: "var(--bg-color-card)",
+                      color: "var(--color-text-main)",
+                      fontSize: "0.8rem",
+                    }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="사업자번호"
+                    value={draftBizNo}
+                    onChange={(e) => setDraftBizNo(e.target.value)}
+                    style={{
+                      padding: "7px 10px",
+                      borderRadius: "8px",
+                      border: "1px solid var(--color-border)",
+                      backgroundColor: "var(--bg-color-card)",
+                      color: "var(--color-text-main)",
+                      fontSize: "0.8rem",
+                    }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="대표자명"
+                    value={draftOwner}
+                    onChange={(e) => setDraftOwner(e.target.value)}
+                    style={{
+                      padding: "7px 10px",
+                      borderRadius: "8px",
+                      border: "1px solid var(--color-border)",
+                      backgroundColor: "var(--bg-color-card)",
+                      color: "var(--color-text-main)",
+                      fontSize: "0.8rem",
+                    }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="연락처"
+                    value={draftPhone}
+                    onChange={(e) => setDraftPhone(e.target.value)}
+                    style={{
+                      padding: "7px 10px",
+                      borderRadius: "8px",
+                      border: "1px solid var(--color-border)",
+                      backgroundColor: "var(--bg-color-card)",
+                      color: "var(--color-text-main)",
+                      fontSize: "0.8rem",
+                    }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="사업장 주소"
+                    value={draftAddress}
+                    onChange={(e) => setDraftAddress(e.target.value)}
+                    style={{
+                      gridColumn: "1 / -1",
+                      padding: "7px 10px",
+                      borderRadius: "8px",
+                      border: "1px solid var(--color-border)",
+                      backgroundColor: "var(--bg-color-card)",
+                      color: "var(--color-text-main)",
+                      fontSize: "0.8rem",
+                    }}
+                  />
+                  <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end", gap: "6px" }}>
+                    <button
+                      type="button"
+                      onClick={() => setEditingMyCompany(false)}
+                      style={{
+                        padding: "6px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid var(--color-border)",
+                        backgroundColor: "var(--bg-color-card)",
+                        color: "var(--color-text-sub)",
+                        fontSize: "0.78rem",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      취소
+                    </button>
+                    <button
+                      type="submit"
+                      style={{
+                        padding: "6px 12px",
+                        borderRadius: "8px",
+                        border: "none",
+                        backgroundColor: "var(--color-primary)",
+                        color: "#ffffff",
+                        fontSize: "0.78rem",
+                        fontWeight: 800,
+                        cursor: "pointer",
+                      }}
+                    >
+                      저장
+                    </button>
+                  </div>
+                </form>
+              )}
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
@@ -488,7 +759,7 @@ export default function QuickContractModal({ business }: QuickContractModalProps
                   textDecoration: "underline",
                 }}
               >
-                전체 300여 개 서식 보러가기
+                전체 480여 개 서식 보러가기
               </Link>
             </div>
           </div>

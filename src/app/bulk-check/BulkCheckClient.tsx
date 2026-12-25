@@ -1,10 +1,16 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { BulkCheckResultItem } from "@/app/api/biz/bulk-status/route";
-import { notifyAppAhaMoment, saveOrDownloadBlob, vibrateDevice } from "@/lib/appBridge";
+import { notifyAppAhaMoment, saveOrDownloadBlob, showAppToast, vibrateDevice } from "@/lib/appBridge";
 import { validateBizrNo } from "@/lib/bizValidation";
+import {
+  loadWatchlist,
+  removeWatchlistEntry,
+  upsertWatchlistEntries,
+  type WatchlistEntry,
+} from "@/lib/watchlistStore";
 
 const MAX_BULK_COUNT = 100;
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024; // 2MB
@@ -31,7 +37,7 @@ const SAMPLE_PRESET_TEXT = [
  * 엑셀 복붙(상호명 + 탭 + 사업자번호), 줄바꿈, 쉼표, 하이픈 유무와 무관하게
  * 텍스트에서 10자리 사업자등록번호 후보를 순서대로 최대 100개 추출합니다.
  */
-function extractBizNumbersFromRawText(raw: string): string[] {
+function extractAllBizNumbersFromRawText(raw: string): string[] {
   if (!raw) return [];
   const regex = /(?:^|[^\d])(\d{3}-\d{2}-\d{5}|\d{10})(?=$|[^\d])/g;
   const seen = new Set<string>();
@@ -44,22 +50,23 @@ function extractBizNumbersFromRawText(raw: string): string[] {
     if (seen.has(digits)) continue;
     seen.add(digits);
     out.push(digits);
-    if (out.length >= MAX_BULK_COUNT) break;
   }
 
-  // 만약 공백/하이픈 형식이 비정형인 줄 단위 숫자만 입력된 경우 보조 추출
   if (out.length === 0) {
     for (const line of raw.split(/[\r\n,;]+/)) {
       const digits = line.replace(/[^0-9]/g, "");
       if (digits.length === 10 && !seen.has(digits)) {
         seen.add(digits);
         out.push(digits);
-        if (out.length >= MAX_BULK_COUNT) break;
       }
     }
   }
 
   return out;
+}
+
+function extractBizNumbersFromRawText(raw: string): string[] {
+  return extractAllBizNumbersFromRawText(raw).slice(0, MAX_BULK_COUNT);
 }
 
 function formatBizNo10(digits: string): string {
@@ -171,14 +178,29 @@ export default function BulkCheckClient() {
   const [copiedRiskSummary, setCopiedRiskSummary] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [uploadNotice, setUploadNotice] = useState<UploadNotice | null>(null);
+  const [pinRiskTop, setPinRiskTop] = useState(true);
+  const [batchQueue, setBatchQueue] = useState<string[]>([]);
+  const [batchCursor, setBatchCursor] = useState(0);
+  const [watchlist, setWatchlist] = useState<WatchlistEntry[]>([]);
+  const [watchlistLoading, setWatchlistLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const detectedBNos = useMemo(() => extractBizNumbersFromRawText(rawInput), [rawInput]);
+  useEffect(() => {
+    setWatchlist(loadWatchlist());
+  }, []);
+
+  const allDetectedBNos = useMemo(() => extractAllBizNumbersFromRawText(rawInput), [rawInput]);
+  const detectedBNos = useMemo(() => allDetectedBNos.slice(0, MAX_BULK_COUNT), [allDetectedBNos]);
+  const remainingQueueCount = Math.max(0, batchQueue.length - batchCursor);
 
   const filteredResults = useMemo(() => {
-    if (filterTab === "all") return results;
-    return results.filter((r) => r.statusLevel === filterTab);
-  }, [results, filterTab]);
+    const base =
+      filterTab === "all" ? results : results.filter((r) => r.statusLevel === filterTab);
+    if (!pinRiskTop) return base;
+    const rank = (lvl: BulkCheckResultItem["statusLevel"]) =>
+      lvl === "danger" ? 0 : lvl === "caution" ? 1 : 2;
+    return [...base].sort((a, b) => rank(a.statusLevel) - rank(b.statusLevel));
+  }, [results, filterTab, pinRiskTop]);
 
   const riskStats = useMemo(() => {
     let closedCount = 0;
@@ -283,15 +305,24 @@ export default function BulkCheckClient() {
     void handleFileUpload(file);
   };
 
-  const runCheck = async (targetBNos: string[]) => {
+  const recomputeSummary = (rows: BulkCheckResultItem[]) => ({
+    total: rows.length,
+    safeCount: rows.filter((r) => r.statusLevel === "safe").length,
+    cautionCount: rows.filter((r) => r.statusLevel === "caution").length,
+    dangerCount: rows.filter((r) => r.statusLevel === "danger").length,
+    invalidChecksumCount: rows.filter((r) => !r.checksumValid).length,
+  });
+
+  const runCheck = async (targetBNos: string[], options?: { append?: boolean; fullQueue?: string[]; nextCursor?: number }) => {
     if (targetBNos.length === 0) {
       setErrorMsg("10자리 사업자등록번호가 인식되지 않았습니다. 번호를 붙여넣어 주세요.");
       return;
     }
 
+    const isAppend = Boolean(options?.append);
     setLoading(true);
     setErrorMsg("");
-    setFilterTab("all");
+    if (!isAppend) setFilterTab("all");
     vibrateDevice(20);
 
     try {
@@ -304,16 +335,105 @@ export default function BulkCheckClient() {
       if (!res.ok || !json.success) {
         throw new Error(json.error || "상태 조회 요청 처리에 실패했습니다.");
       }
-      setResults(json.results || []);
-      setSummary(json.summary || null);
+      const fetched: BulkCheckResultItem[] = Array.isArray(json.results) ? json.results : [];
+      if (isAppend) {
+        const mergedMap = new Map<string, BulkCheckResultItem>();
+        for (const r of results) mergedMap.set(r.bNo, r);
+        for (const r of fetched) mergedMap.set(r.bNo, r);
+        const merged = Array.from(mergedMap.values());
+        setResults(merged);
+        setSummary(recomputeSummary(merged));
+      } else {
+        setResults(fetched);
+        setSummary(json.summary || recomputeSummary(fetched));
+        if (allDetectedBNos.length > MAX_BULK_COUNT && !options?.fullQueue) {
+          setBatchQueue(allDetectedBNos);
+          setBatchCursor(Math.min(MAX_BULK_COUNT, allDetectedBNos.length));
+        } else if (!options?.fullQueue) {
+          setBatchQueue([]);
+          setBatchCursor(0);
+        }
+      }
+      if (options?.fullQueue) {
+        setBatchQueue(options.fullQueue);
+        setBatchCursor(options.nextCursor ?? options.fullQueue.length);
+      }
       setCheckedAt(json.checkedAt || new Date().toISOString());
-      if (Array.isArray(json.results) && json.results.length > 0) {
+      if (fetched.length > 0) {
         notifyAppAhaMoment("bulk_check", 1500);
       }
     } catch (err: any) {
       setErrorMsg(err.message || "네트워크 오류가 발생했습니다. 다시 시도해 주세요.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleContinueNextBatch = () => {
+    if (remainingQueueCount <= 0 || loading) return;
+    const nextChunk = batchQueue.slice(batchCursor, batchCursor + MAX_BULK_COUNT);
+    const nextCursor = batchCursor + nextChunk.length;
+    void runCheck(nextChunk, { append: true, fullQueue: batchQueue, nextCursor });
+  };
+
+  const handleSaveToWatchlist = () => {
+    if (results.length === 0) return;
+    const { entries, addedCount, changedCount } = upsertWatchlistEntries(
+      results.map((r) => ({
+        bNo: r.bNo,
+        companyName: r.companyName,
+        bStt: r.bStt,
+        bSttCd: r.bSttCd,
+        taxType: r.taxType,
+        statusLevel: r.statusLevel,
+      })),
+      checkedAt || undefined
+    );
+    setWatchlist(entries);
+    vibrateDevice(20);
+    showAppToast(
+      changedCount > 0
+        ? `워치리스트 저장 완료 (신규 ${addedCount}건 · 변동 감지 ${changedCount}건)`
+        : `워치리스트에 저장했습니다 (총 ${entries.length}개사 관리 중)`
+    );
+  };
+
+  const handleRecheckWatchlist = async () => {
+    if (watchlist.length === 0 || watchlistLoading) return;
+    setWatchlistLoading(true);
+    try {
+      const target = watchlist.slice(0, MAX_BULK_COUNT).map((w) => w.bNo);
+      const res = await fetch("/api/biz/bulk-status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bNos: target }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "재검증에 실패했습니다.");
+      }
+      const fetched: BulkCheckResultItem[] = Array.isArray(json.results) ? json.results : [];
+      const { entries, changedCount } = upsertWatchlistEntries(
+        fetched.map((r) => ({
+          bNo: r.bNo,
+          companyName: r.companyName,
+          bStt: r.bStt,
+          bSttCd: r.bSttCd,
+          taxType: r.taxType,
+          statusLevel: r.statusLevel,
+        })),
+        json.checkedAt || new Date().toISOString()
+      );
+      setWatchlist(entries);
+      showAppToast(
+        changedCount > 0
+          ? `재검증 완료: ${changedCount}개 거래처의 상태 변동이 감지되었습니다!`
+          : `워치리스트 ${fetched.length}건 재검증 완료 (변동 없음)`
+      );
+    } catch (err: any) {
+      showAppToast(err?.message || "워치리스트 재검증 중 오류가 발생했습니다.");
+    } finally {
+      setWatchlistLoading(false);
     }
   };
 
@@ -829,6 +949,66 @@ export default function BulkCheckClient() {
       {/* 검증 결과 요약 & 표 */}
       {summary && results.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+          {/* 인쇄/PDF 전용 공식 세무 증빙 헤더 */}
+          <div className="bulk-print-only-header">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "12px" }}>
+              <div>
+                <div style={{ fontSize: "0.75rem", fontWeight: 800, color: "#1d4ed8" }}>
+                  MAUMDATA B2B TAX &amp; RISK VERIFICATION REPORT
+                </div>
+                <h2 style={{ margin: "4px 0 0 0", fontSize: "1.35rem", fontWeight: 900 }}>
+                  거래처 휴·폐업 및 과세유형 일괄 검증 증빙서
+                </h2>
+              </div>
+              <div style={{ textAlign: "right", fontSize: "0.78rem", lineHeight: 1.5 }}>
+                <div>검증 일시: {checkedAt ? new Date(checkedAt).toLocaleString("ko-KR") : new Date().toLocaleString("ko-KR")}</div>
+                <div>총 {summary.total}건 (정상 {summary.safeCount} · 주의 {summary.cautionCount} · 위험 {summary.dangerCount})</div>
+                <div>발행처: 마음데이타 (maumdata.com)</div>
+              </div>
+            </div>
+          </div>
+
+          {remainingQueueCount > 0 && (
+            <div
+              className="card bulk-print-hide"
+              style={{
+                padding: "14px 18px",
+                border: "1.5px solid var(--color-info-border)",
+                backgroundColor: "var(--color-info-bg)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                flexWrap: "wrap",
+                gap: "10px",
+              }}
+            >
+              <div style={{ fontSize: "0.84rem", fontWeight: 700, color: "var(--color-info-text)" }}>
+                총 {batchQueue.length}건 중 {batchCursor}건 검증 완료 · 잔여{" "}
+                <strong>{remainingQueueCount}건</strong>이 대기 중입니다.
+              </div>
+              <button
+                type="button"
+                onClick={handleContinueNextBatch}
+                disabled={loading}
+                style={{
+                  padding: "8px 14px",
+                  borderRadius: "10px",
+                  border: "none",
+                  backgroundColor: "var(--color-primary)",
+                  color: "#ffffff",
+                  fontSize: "0.82rem",
+                  fontWeight: 800,
+                  cursor: loading ? "wait" : "pointer",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {loading
+                  ? "조회 중..."
+                  : `⏭️ 다음 ${Math.min(MAX_BULK_COUNT, remainingQueueCount)}건 이어서 조회 (${batchCursor + 1}~${Math.min(batchQueue.length, batchCursor + MAX_BULK_COUNT)}번)`}
+              </button>
+            </div>
+          )}
+
           {/* 4대 판정 요약 카드 */}
           <div
             style={{
@@ -1207,6 +1387,57 @@ export default function BulkCheckClient() {
 
               <button
                 type="button"
+                onClick={() => setPinRiskTop((v) => !v)}
+                style={{
+                  padding: "8px 12px",
+                  borderRadius: "10px",
+                  border: pinRiskTop ? "1px solid var(--color-danger-border)" : "1px solid var(--color-border)",
+                  backgroundColor: pinRiskTop ? "var(--color-danger-bg)" : "var(--bg-color-main)",
+                  color: pinRiskTop ? "var(--color-danger-text)" : "var(--color-text-sub)",
+                  fontSize: "0.8rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                {pinRiskTop ? "📌 위험 상단고정 ON" : "위험 상단고정 OFF"}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSaveToWatchlist}
+                style={{
+                  padding: "8px 13px",
+                  borderRadius: "10px",
+                  border: "1px solid var(--color-info-border)",
+                  backgroundColor: "var(--color-info-bg)",
+                  color: "var(--color-info-text)",
+                  fontSize: "0.8rem",
+                  fontWeight: 800,
+                  cursor: "pointer",
+                }}
+              >
+                ⭐ 워치리스트 저장 ({results.length}건)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => window.print()}
+                style={{
+                  padding: "8px 13px",
+                  borderRadius: "10px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--bg-color-card)",
+                  color: "var(--color-text-main)",
+                  fontSize: "0.8rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                🖨️ 증빙 리포트 PDF/인쇄
+              </button>
+
+              <button
+                type="button"
                 onClick={handleDownloadCsv}
                 style={{
                   padding: "8px 14px",
@@ -1365,6 +1596,138 @@ export default function BulkCheckClient() {
             </table>
           </div>
         </div>
+      )}
+
+      {/* 내 관심 거래처 워치리스트 & 정기 변동 추적 패널 */}
+      {watchlist.length > 0 && (
+        <section
+          className="card bulk-print-hide"
+          aria-label="내 관심 거래처 워치리스트"
+          style={{
+            marginTop: "24px",
+            padding: "22px",
+            border: "1px solid var(--color-border)",
+            backgroundColor: "var(--bg-color-card)",
+            display: "flex",
+            flexDirection: "column",
+            gap: "14px",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: "1.08rem", fontWeight: 850, color: "var(--color-text-main)" }}>
+                📌 내 관심 거래처 워치리스트 ({watchlist.length}개사)
+              </h2>
+              <p style={{ margin: "4px 0 0 0", fontSize: "0.8rem", color: "var(--color-text-desc)" }}>
+                저장된 거래처의 휴·폐업 및 과세유형 변동을 원클릭으로 재검증합니다.
+              </p>
+            </div>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={() => void handleRecheckWatchlist()}
+                disabled={watchlistLoading}
+                style={{
+                  padding: "8px 14px",
+                  borderRadius: "10px",
+                  border: "none",
+                  backgroundColor: "var(--color-primary)",
+                  color: "#ffffff",
+                  fontSize: "0.81rem",
+                  fontWeight: 800,
+                  cursor: watchlistLoading ? "wait" : "pointer",
+                }}
+              >
+                {watchlistLoading ? "재검증 중..." : "🔄 전체 최신 상태 재검증"}
+              </button>
+              <Link
+                href="/workspace"
+                prefetch={false}
+                style={{
+                  padding: "8px 13px",
+                  borderRadius: "10px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--bg-color-main)",
+                  color: "var(--color-text-main)",
+                  fontSize: "0.81rem",
+                  fontWeight: 700,
+                  textDecoration: "none",
+                }}
+              >
+                기업 관리 센터 ➔
+              </Link>
+            </div>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px" }}>
+            {watchlist.slice(0, 12).map((item) => (
+              <div
+                key={item.bNo}
+                style={{
+                  padding: "12px 14px",
+                  borderRadius: "12px",
+                  border: item.statusChanged
+                    ? "1.5px solid var(--color-danger-border)"
+                    : "1px solid var(--color-border)",
+                  backgroundColor: "var(--bg-color-main)",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "flex-start",
+                  gap: "10px",
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                    <Link
+                      href={`/biz/${item.bNo}`}
+                      prefetch={false}
+                      style={{ fontSize: "0.88rem", fontWeight: 800, color: "var(--color-text-main)", textDecoration: "none" }}
+                    >
+                      {item.companyName}
+                    </Link>
+                    {item.statusChanged && (
+                      <span
+                        style={{
+                          fontSize: "0.66rem",
+                          fontWeight: 800,
+                          padding: "1px 6px",
+                          borderRadius: "999px",
+                          backgroundColor: "var(--color-danger-bg)",
+                          color: "var(--color-danger-text)",
+                        }}
+                      >
+                        변동 감지
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: "0.75rem", color: "var(--color-text-desc)", marginTop: "3px" }}>
+                    {formatBizNo10(item.bNo)} · {item.bStt} ({item.taxType})
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWatchlist(removeWatchlistEntry(item.bNo))}
+                  aria-label={`${item.companyName} 워치리스트에서 제거`}
+                  style={{
+                    background: "transparent",
+                    border: "none",
+                    color: "var(--color-text-desc)",
+                    cursor: "pointer",
+                    fontSize: "0.9rem",
+                    padding: "2px 4px",
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+          {watchlist.length > 12 && (
+            <div style={{ fontSize: "0.76rem", color: "var(--color-text-desc)", textAlign: "right" }}>
+              외 {watchlist.length - 12}개사 저장됨 (재검증 시 상위 100건까지 자동 확인)
+            </div>
+          )}
+        </section>
       )}
     </div>
   );

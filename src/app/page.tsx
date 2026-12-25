@@ -24,14 +24,14 @@ export const metadata: Metadata = {
     absolute: "마음데이타 — 사업자등록번호 실시간 조회 · 기업 연봉·재무 분석 · 무료 서식",
   },
   description:
-    "국세청 실시간 사업자등록번호 휴·폐업 상태 조회, 국민연금 추정 평균연봉·고용 추이, DART 재무제표·전자공시 분석, 전국 상권 통계 및 300여 종 무료 표준 서식 작성 포털.",
+    "국세청 실시간 사업자등록번호 휴·폐업 상태 조회, 국민연금 추정 평균연봉·고용 추이, DART 재무제표·전자공시 분석, 전국 상권 통계 및 480여 종 무료 표준 서식 작성 포털.",
   alternates: {
     canonical: "/",
   },
   openGraph: {
     title: "마음데이타 — 사업자등록번호 실시간 조회 · 기업 연봉·재무 분석 · 무료 서식",
     description:
-      "국세청 실시간 사업자 상태 조회, 국민연금 추정 평균연봉·고용 분석, DART 재무제표 및 300여 종 무료 서식을 한 곳에서 확인하세요.",
+      "국세청 실시간 사업자 상태 조회, 국민연금 추정 평균연봉·고용 분석, DART 재무제표 및 480여 종 무료 서식을 한 곳에서 확인하세요.",
     url: "https://www.maumdata.com",
     siteName: "마음데이타",
     locale: "ko_KR",
@@ -49,7 +49,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "마음데이타 — 사업자등록번호 실시간 조회 · 기업 연봉·재무 분석 · 무료 서식",
     description:
-      "국세청 실시간 사업자 상태 조회, 국민연금 추정 평균연봉·고용 분석, DART 재무제표 및 300여 종 무료 서식.",
+      "국세청 실시간 사업자 상태 조회, 국민연금 추정 평균연봉·고용 분석, DART 재무제표 및 480여 종 무료 서식.",
     images: ["/og-image.png"],
   },
 };
@@ -181,7 +181,7 @@ export default async function MainPage() {
                   <span className="exec-bento-badge">전자계약</span>
                 </div>
                 <h3 className="exec-bento-title" style={{ marginTop: "14px" }}>
-                  무료 전자계약 · 300+종 서식
+                  무료 전자계약 · 480+종 서식
                 </h3>
                 <p className="exec-bento-desc">
                   근로·용역·NDA 작성, 비대면 서명 및 영구 보관
@@ -529,7 +529,7 @@ export default async function MainPage() {
             </div>
           )}
 
-          {/* 크롬 확장프로그램 v1.1.0 컴팩트 안내 배너 */}
+          {/* 크롬 확장프로그램 v1.2.0 컴팩트 안내 배너 */}
           <Link
             href="/extension"
             prefetch={false}
@@ -554,7 +554,7 @@ export default async function MainPage() {
               <div style={{ minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                   <strong style={{ fontSize: "0.86rem", fontWeight: 850, color: "var(--color-text-main)" }}>
-                    크롬 확장프로그램 v1.1.0
+                    크롬 확장프로그램 v1.2.0
                   </strong>
                   <span
                     style={{
@@ -623,13 +623,7 @@ export default async function MainPage() {
             </Link>
           </div>
 
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
-              gap: "10px",
-            }}
-          >
+          <div className="home-popular-forms-grid">
             {[
               { href: "/form/estimate", label: "표준 견적서", cat: "재무" },
               { href: "/form/order", label: "발주서", cat: "재무" },

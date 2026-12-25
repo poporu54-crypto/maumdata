@@ -160,7 +160,28 @@ export default function FormCatalogClient({
       })
       .catch((err) => {
         if (controller.signal.aborted || err?.name === "AbortError") return;
-        setLoadError("서식 목록을 불러오는 중 일시적인 오류가 발생했습니다. 다시 시도해 주세요.");
+        const pool = unfilteredLoadedRef.current;
+        const q = debouncedQuery.trim().toLowerCase();
+        const fallback = pool.filter((item) => {
+          if (selectedCategory && item.category !== selectedCategory) return false;
+          if (!q) return true;
+          return (
+            item.title.toLowerCase().includes(q) ||
+            (item.desc || "").toLowerCase().includes(q) ||
+            (Array.isArray(item.tags) && item.tags.some((t) => t.toLowerCase().includes(q)))
+          );
+        });
+        if (sortMode === "alpha") {
+          fallback.sort((a, b) => a.title.localeCompare(b.title, "ko"));
+        }
+        if (pool.length > 0) {
+          setDisplayedTemplates(fallback);
+          setMatchedTotal(fallback.length);
+          setHasMore(false);
+          setLoadError("서버 연결이 지연되어 현재 로드된 서식 목록에서 검색 결과를 표시합니다.");
+        } else {
+          setLoadError("서식 목록을 불러오는 중 일시적인 오류가 발생했습니다. 다시 시도해 주세요.");
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) {
