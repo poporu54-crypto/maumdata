@@ -4,6 +4,7 @@ import { getLocalBusiness, syncAndCacheBusinessData } from "@/app/biz/[b_no]/uti
 import { validateBizrNo } from "@/lib/bizValidation";
 import { guardApiRequest } from "@/lib/apiBotGuard";
 import { submitBizNosToIndexNow } from "@/lib/indexNow";
+import { purgeCloudflarePaths } from "@/lib/cloudflare-purge";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +44,7 @@ export async function POST(
       const lastSyncMs = new Date(rawLastSync).getTime();
       if (!Number.isNaN(lastSyncMs) && Date.now() - lastSyncMs < SYNC_COOLDOWN_MS) {
         revalidatePath(`/biz/${cleanBNo}`);
+        await purgeCloudflarePaths([`/biz/${cleanBNo}`]);
         return NextResponse.json({
           success: true,
           cached: true,
@@ -64,6 +66,7 @@ export async function POST(
 
     if (isInvalid) {
       revalidatePath(`/biz/${cleanBNo}`);
+      await purgeCloudflarePaths([`/biz/${cleanBNo}`]);
       console.log(`[Async Sync API] Invalid business number: ${cleanBNo}`);
       return NextResponse.json({
         success: true,
@@ -84,9 +87,10 @@ export async function POST(
     }
 
     revalidatePath(`/biz/${cleanBNo}`);
+    await purgeCloudflarePaths([`/biz/${cleanBNo}`]);
     console.log(`[Async Sync API] Successfully synced and cached: ${business.b_nm || cleanBNo}`);
 
-    // DB에 없던 신규 실존 기업(유효 상호명 보유)이 최초 등록된 경우 응답 지연 없이 IndexNow 즉시 색인 요청
+    // DB에 없던 신규 실존 기업(유효 상호명 보유)이 최초 등록된 경우 응답 지연 없이 IndexNow 즉시 색인 요청 + 사이트맵/RSS 퍼지
     const validName =
       business?.b_nm &&
       business.b_nm !== "상호 정보 없음" &&
@@ -94,10 +98,16 @@ export async function POST(
       business.b_nm !== "불러오는 중...";
     if (!existingBiz && validName) {
       after(async () => {
-        await submitBizNosToIndexNow([cleanBNo], {
-          source: "biz_sync_new",
-          timeoutMs: 4000,
-        });
+        await Promise.allSettled([
+          submitBizNosToIndexNow([cleanBNo], {
+            source: "biz_sync_new",
+            timeoutMs: 4000,
+          }),
+          purgeCloudflarePaths([], {
+            includeSitemaps: true,
+            includeRss: true,
+          }),
+        ]);
       });
     }
 

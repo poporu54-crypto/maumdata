@@ -3,6 +3,7 @@ import { getRealPortalStats } from "@/lib/statApi";
 import { getQualifyingRegionIndustryCombos } from "@/lib/directoryApi";
 import { getAllTemplateSummariesServer } from "@/lib/formSummaries";
 import { SITE_URL } from "@/lib/structuredData";
+import { isCloudflarePurgeConfigured } from "@/lib/cloudflare-purge";
 
 export const revalidate = 86400;
 
@@ -123,11 +124,18 @@ export async function GET() {
     ""
   );
 
+  const vercelCache = isCloudflarePurgeConfigured()
+    ? "no-store"
+    : "public, s-maxage=86400, stale-while-revalidate=86400";
+
   return new NextResponse(lines.join("\n"), {
     status: 200,
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800",
+      "Cloudflare-CDN-Cache-Control": "public, s-maxage=86400, stale-while-revalidate=86400",
+      "CDN-Cache-Control": "public, s-maxage=86400, stale-while-revalidate=86400",
+      "Vercel-CDN-Cache-Control": vercelCache,
     },
   });
 }

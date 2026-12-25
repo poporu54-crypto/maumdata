@@ -3,6 +3,7 @@ import { query, getAdminStats, getNoNameBusinesses, addInvalidBusiness } from "@
 import { getNtsCompanyStatus } from "@/lib/ntsApi";
 import { getFtcMailOrderInfo } from "@/lib/ftcApi";
 import { isAdminRequest, isTrustedAdminOrigin } from "@/lib/sessionAuth";
+import { purgeCloudflareBusinessesAsync } from "@/lib/cloudflare-purge";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +48,7 @@ export async function POST(req: NextRequest) {
     let successCount = 0;
     let deletedCount = 0;
     let unchangedCount = 0;
+    const changedBNos: string[] = [];
 
     for (let i = 0; i < targets.length; i++) {
       const bNo = targets[i];
@@ -74,6 +76,7 @@ export async function POST(req: NextRequest) {
             query("DELETE FROM business_disclosures WHERE b_no = $1", [bNo]),
           ]);
           deletedCount++;
+          changedBNos.push(bNo);
           continue;
         }
 
@@ -130,6 +133,7 @@ export async function POST(req: NextRequest) {
             ]
           );
           successCount++;
+          changedBNos.push(bNo);
         } else {
           await query(
             `UPDATE businesses
@@ -155,6 +159,13 @@ export async function POST(req: NextRequest) {
         console.error(`[Bulk Sync] Error processing target ${bNo}:`, innerErr);
         unchangedCount++;
       }
+    }
+
+    if (changedBNos.length > 0) {
+      purgeCloudflareBusinessesAsync(changedBNos, {
+        includeSitemaps: true,
+        includeCoreHubs: true,
+      });
     }
 
     const [latestStats, latestNoNameList] = await Promise.all([

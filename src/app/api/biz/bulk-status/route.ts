@@ -6,6 +6,7 @@ import { query } from "@/lib/db";
 import { ingestNewBusinessesFromBulkCheck } from "@/lib/newBizDiscoverer";
 import { consumeExternalApiBudget } from "@/lib/externalApiBudget";
 import { isAdminRequest } from "@/lib/sessionAuth";
+import { purgeCloudflarePaths } from "@/lib/cloudflare-purge";
 
 export const dynamic = "force-dynamic";
 
@@ -189,7 +190,7 @@ export async function POST(req: NextRequest) {
     const [ntsBatch, dbRowsRes] = await Promise.all([
       checksumValidList.length > 0 ? getNtsBatchCompanyStatus(checksumValidList) : Promise.resolve([]),
       query(
-        `SELECT b_no, b_nm, p_nm, b_sector
+        `SELECT b_no, b_nm, p_nm, b_sector, b_stt_cd, tax_type_cd
          FROM public.businesses
          WHERE b_no = ANY($1::varchar[])`,
         [orderedUnique]
@@ -209,12 +210,17 @@ export async function POST(req: NextRequest) {
       if (clean) ntsMap.set(clean, item);
     }
 
-    const dbMap = new Map<string, { b_nm: string; p_nm: string; b_sector: string }>();
+    const dbMap = new Map<
+      string,
+      { b_nm: string; p_nm: string; b_sector: string; b_stt_cd: string; tax_type_cd: string }
+    >();
     for (const r of dbRowsRes.rows) {
       dbMap.set(String(r.b_no), {
         b_nm: r.b_nm && r.b_nm !== "상호 정보 없음" && r.b_nm !== "상호 미등록 사업자" ? String(r.b_nm) : "",
         p_nm: r.p_nm && r.p_nm !== "-" ? String(r.p_nm) : "",
         b_sector: r.b_sector && r.b_sector !== "-" ? String(r.b_sector) : "",
+        b_stt_cd: r.b_stt_cd ? String(r.b_stt_cd).trim() : "",
+        tax_type_cd: r.tax_type_cd ? String(r.tax_type_cd).trim() : "",
       });
     }
 
@@ -224,16 +230,26 @@ export async function POST(req: NextRequest) {
     const toSyncSttCd: string[] = [];
     const toSyncTax: string[] = [];
     const toSyncTaxCd: string[] = [];
+    const changedStatusBNos: string[] = [];
     const newActiveCandidates: Array<{ bNo: string; nts: NtsCompanyStatus }> = [];
 
     for (const [bNo, nts] of ntsMap.entries()) {
-      if (dbMap.has(bNo) && nts.b_stt_cd) {
+      const existing = dbMap.get(bNo);
+      if (existing && nts.b_stt_cd) {
+        const nextSttCd = (nts.b_stt_cd || "").trim();
+        const nextTaxCd = (nts.tax_type_cd || "").trim();
+        if (
+          (nextSttCd && nextSttCd !== existing.b_stt_cd) ||
+          (nextTaxCd && nextTaxCd !== existing.tax_type_cd)
+        ) {
+          changedStatusBNos.push(bNo);
+        }
         toSyncBNos.push(bNo);
         toSyncStt.push(nts.b_stt || "");
         toSyncSttCd.push(nts.b_stt_cd || "");
         toSyncTax.push(nts.tax_type || "");
         toSyncTaxCd.push(nts.tax_type_cd || "");
-      } else if (!dbMap.has(bNo) && nts.b_stt_cd === "01" && newActiveCandidates.length < 5) {
+      } else if (!existing && nts.b_stt_cd === "01" && newActiveCandidates.length < 5) {
         newActiveCandidates.push({ bNo, nts });
       }
     }
@@ -259,6 +275,10 @@ export async function POST(req: NextRequest) {
              WHERE b.b_no = u.b_no`,
             [toSyncBNos, toSyncStt, toSyncSttCd, toSyncTax, toSyncTaxCd]
           ).catch((e) => console.warn("[bulk-status] Background NTS sync update failed:", e));
+
+          if (changedStatusBNos.length > 0) {
+            await purgeCloudflarePaths(changedStatusBNos.map((b) => `/biz/${b}`)).catch(() => {});
+          }
         }
 
         if (newActiveCandidates.length > 0) {

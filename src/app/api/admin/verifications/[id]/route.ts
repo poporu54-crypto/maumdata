@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { isAdminRequest, isTrustedAdminOrigin } from "@/lib/sessionAuth";
 import { reviewVerificationRequest } from "@/lib/businessOwnerDb";
+import { purgeCloudflarePathsAsync } from "@/lib/cloudflare-purge";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +61,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
 
     revalidatePath(`/biz/${result.bNo}`);
     revalidatePath("/workspace");
+    purgeCloudflarePathsAsync([`/biz/${result.bNo}`]);
 
     return NextResponse.json(
       {

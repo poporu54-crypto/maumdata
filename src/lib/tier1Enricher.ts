@@ -9,6 +9,7 @@ import {
 } from "@/lib/directoryConfig";
 import { rebuildAndSaveOverviewSnapshot } from "@/lib/directoryApi";
 import { submitBizNosToIndexNow } from "@/lib/indexNow";
+import { purgeCloudflarePaths } from "@/lib/cloudflare-purge";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -584,6 +585,14 @@ export async function runSafeTier1EnrichmentBatch(
   let indexNowSubmittedCount = 0;
   let indexNowStatus: number | null = null;
   if (updatedBNosForIndexNow.length > 0 && !isOverBudget()) {
+    const uniquePurgePaths = Array.from(new Set(updatedBNosForIndexNow)).map(
+      (bNo) => `/biz/${bNo}`
+    );
+    await purgeCloudflarePaths(uniquePurgePaths, {
+      includeCoreHubs:
+        financeEnrichedCount > 0 || npsEnrichedCount > 0 || closedMarkedCount > 0,
+      includeSitemaps: closedMarkedCount > 0 || financeEnrichedCount > 0,
+    }).catch(() => {});
     const idxRes = await submitBizNosToIndexNow(updatedBNosForIndexNow, {
       source: "cron_enrich_tier1",
       timeoutMs: 4000,

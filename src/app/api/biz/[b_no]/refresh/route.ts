@@ -7,6 +7,7 @@ import { validateBizrNo } from "@/lib/bizValidation";
 import { getCorpBasicOutline } from "@/lib/corpApi";
 import { getFtcMailOrderInfo } from "@/lib/ftcApi";
 import { isAdminRequest, isTrustedAdminOrigin } from "@/lib/sessionAuth";
+import { purgeCloudflarePathsAsync } from "@/lib/cloudflare-purge";
 
 export const dynamic = "force-dynamic";
 
@@ -224,6 +225,7 @@ export async function POST(
     }
 
     revalidatePath(`/biz/${cleanBNo}`);
+    purgeCloudflarePathsAsync([`/biz/${cleanBNo}`]);
 
     // 5. 최신 갱신 결과를 포함하여 로컬 DB 데이터 재조회 및 응답
     const updatedBiz = await getBusinessByBNo(cleanBNo);

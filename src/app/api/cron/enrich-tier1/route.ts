@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isAdminRequest, isTrustedAdminOrigin, safeStringEqual } from "@/lib/sessionAuth";
 import { runSafeTier1EnrichmentBatch } from "@/lib/tier1Enricher";
 import { syncAllListedStocksAndMarketCaps, type StockSyncReport } from "@/lib/stockApi";
+import { purgeCloudflarePaths } from "@/lib/cloudflare-purge";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -46,6 +47,18 @@ async function runTier1Enrichment(req: NextRequest) {
           console.error("[/api/cron/enrich-tier1] Stock sync failed:", err);
           return { error: "Stock sync failed" };
         });
+        if (
+          stockSync &&
+          "pricesUpdated" in stockSync &&
+          (stockSync.pricesUpdated > 0 || stockSync.codesUpdated > 0)
+        ) {
+          await purgeCloudflarePaths([
+            "/",
+            "/directory",
+            "/directory/ranking/kospi-leaders",
+            "/directory/ranking/kosdaq-leaders",
+          ]).catch(() => {});
+        }
       } else {
         stockSync = { skipped: true, reason: "insufficient remaining time budget" };
       }

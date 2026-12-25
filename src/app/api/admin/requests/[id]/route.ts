@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { getEditRequestById, updateEditRequestStatus, query } from "@/lib/db";
 import { isAdminRequest, isTrustedAdminOrigin, sanitizeHttpUrl } from "@/lib/sessionAuth";
+import { purgeCloudflarePathsAsync } from "@/lib/cloudflare-purge";
 
 function normalizeHomepageInput(raw: string | null | undefined): string | null {
   if (!raw || typeof raw !== "string") return null;
@@ -104,6 +106,8 @@ export async function POST(
     }
 
     await updateEditRequestStatus(requestId, "approved");
+    revalidatePath(`/biz/${reqData.b_no}`);
+    purgeCloudflarePathsAsync([`/biz/${reqData.b_no}`]);
 
     return NextResponse.json({
       success: true,

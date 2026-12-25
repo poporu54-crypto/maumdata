@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { guardApiRequest } from "@/lib/apiBotGuard";
+import { purgeCloudflarePathsAsync } from "@/lib/cloudflare-purge";
 import { getAuthenticatedContractUser, isAdminRequest } from "@/lib/sessionAuth";
 import { validateBizrNo } from "@/lib/bizValidation";
 import { getBusinessByBNo } from "@/lib/db";
@@ -284,6 +285,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
 
     revalidatePath(`/biz/${cleanBNo}`);
     revalidatePath("/workspace");
+    purgeCloudflarePathsAsync([`/biz/${cleanBNo}`]);
 
     return NextResponse.json(
       { success: true, profile: saved },

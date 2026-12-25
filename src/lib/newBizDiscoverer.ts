@@ -26,6 +26,7 @@ import {
 } from "@/lib/procurementApi";
 import { refreshRssFeedSnapshot } from "@/lib/seoFeeds";
 import { submitBizNosToIndexNow, submitUrlsToIndexNow } from "@/lib/indexNow";
+import { purgeCloudflarePaths } from "@/lib/cloudflare-purge";
 
 function getServiceKey(): string {
   return (process.env.DATA_PORTAL_SERVICE_KEY || "").trim();
@@ -1052,11 +1053,19 @@ export async function discoverAndStoreNewBusinesses(
     }
   }
 
-  // 신규 기업이 1건 이상 추가되었고 시간 여유가 있으면 RSS 스냅샷 갱신 + Tier-1 기업만 IndexNow 실시간 배치 색인 요청
+  // 신규 기업이 1건 이상 추가되었고 시간 여유가 있으면 RSS 스냅샷 갱신 + Cloudflare 엣지 퍼지 + Tier-1 기업만 IndexNow 실시간 배치 색인 요청
   let indexNowSubmittedCount = 0;
   let indexNowStatus: number | null = null;
   if (insertedBNosInRun.size > 0 && !isOverBudget()) {
     await withTimeout(refreshRssFeedSnapshot(), 4000, 0).catch(() => {});
+    const newlyInsertedPaths = Array.from(insertedBNosInRun)
+      .slice(0, 60)
+      .map((bNo) => `/biz/${bNo}`);
+    await purgeCloudflarePaths(newlyInsertedPaths, {
+      includeSitemaps: true,
+      includeRss: true,
+      includeCoreHubs: true,
+    }).catch(() => {});
     if (tier1BNosInRun.size > 0) {
       const urlsToPing = Array.from(tier1BNosInRun).map((bNo) => `/biz/${bNo}`);
       const idxRes = await submitUrlsToIndexNow(urlsToPing, {
@@ -1219,6 +1228,13 @@ export async function ingestNewBusinessesFromBulkCheck(
     } catch (err) {
       console.warn("[bulk-status ingest] Failed for", target.bNo, err);
     }
+  }
+
+  if (insertedBNos.length > 0) {
+    await purgeCloudflarePaths(
+      insertedBNos.map((bNo) => `/biz/${bNo}`),
+      { includeSitemaps: true }
+    ).catch(() => {});
   }
 
   if (tier1BNosForIndexNow.length > 0) {

@@ -7,6 +7,7 @@ import { validateBizrNo } from "@/lib/bizValidation";
 import { buildExtensionCorsHeaders, guardApiRequest } from "@/lib/apiBotGuard";
 import { consumeExternalApiBudget } from "@/lib/externalApiBudget";
 import { isAdminRequest } from "@/lib/sessionAuth";
+import { purgeCloudflarePathsAsync } from "@/lib/cloudflare-purge";
 
 export async function GET(
   request: NextRequest,
@@ -88,6 +89,7 @@ export async function GET(
           } catch {
             // 비캐시 컨텍스트 오류 안전 무시
           }
+          purgeCloudflarePathsAsync([`/biz/${bNo}`]);
         }
       } catch (syncErr) {
         console.warn(`[Extension API] Inline sync failed for ${bNo}:`, syncErr);

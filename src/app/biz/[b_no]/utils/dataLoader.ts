@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { revalidatePath } from "next/cache";
+import { purgeCloudflarePathsAsync } from "@/lib/cloudflare-purge";
 import { after } from "next/server";
 import { getNtsCompanyStatus, NtsCompanyStatus } from "@/lib/ntsApi";
 import { getCorpBasicOutline, getCorpFinanceInfo } from "@/lib/corpApi";
@@ -707,6 +708,7 @@ export async function triggerBackgroundBizMaintenance(bNo: string): Promise<bool
     } catch (err) {
       console.warn(`[Background Maintenance] revalidatePath failed for /biz/${cleanBNo}:`, err);
     }
+    purgeCloudflarePathsAsync([`/biz/${cleanBNo}`]);
   }
 
   return anyUpdated;
