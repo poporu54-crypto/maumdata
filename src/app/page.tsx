@@ -781,7 +781,7 @@ export default async function MainPage() {
                 <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
                   실시간 지역 상권 분석
                 </h3>
-                <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, margin: 0 }}>
+                <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, margin: 0, wordBreak: "keep-all" }}>
                   전국 수백만 상가업소의 업종분류, 가동 분포 및 활성화 지표를 실시간 분석합니다. 검색창에 동 이름을 입력해 보세요.
                 </p>
               </div>
@@ -842,13 +842,13 @@ export default async function MainPage() {
                   <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
                     공공 조달 및 입찰 매칭
                   </h3>
-                  <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, margin: 0 }}>
+                  <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, margin: 0, wordBreak: "keep-all" }}>
                     기업 정보와 연동된 최근 나라장터의 물품/용역 입찰공고 및 추정가격, 수요기관 정보를 실시간 매핑하여 제공합니다.
                   </p>
                 </div>
               </div>
-              <div style={{ fontSize: "0.85rem", color: "var(--color-primary)", fontWeight: 700 }}>
-                * 기업 상세페이지 하단에서 실시간 확인 가능
+              <div style={{ fontSize: "0.8rem", color: "var(--color-primary)", fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.4, wordBreak: "keep-all" }}>
+                * 기업 상세페이지 하단에서 실시간 확인
               </div>
             </div>
 
@@ -888,13 +888,13 @@ export default async function MainPage() {
                   <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
                     지식재산권(IP) 포트폴리오
                   </h3>
-                  <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, margin: 0 }}>
+                  <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, margin: 0, wordBreak: "keep-all" }}>
                     출원/보유하고 있는 특허 및 상표 자산을 실시간 추적하여 해당 기업의 기술 경쟁력 등급을 시각화합니다.
                   </p>
                 </div>
               </div>
-              <div style={{ fontSize: "0.85rem", color: "var(--color-primary)", fontWeight: 700 }}>
-                * 기업 상세페이지 하단에서 실시간 확인 가능
+              <div style={{ fontSize: "0.8rem", color: "var(--color-primary)", fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.4, wordBreak: "keep-all" }}>
+                * 기업 상세페이지 하단에서 실시간 확인
               </div>
             </div>
 
@@ -935,13 +935,13 @@ export default async function MainPage() {
                   <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
                     실시간 고용 트렌드 분석
                   </h3>
-                  <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, margin: 0 }}>
+                  <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, margin: 0, wordBreak: "keep-all" }}>
                     국민연금 실시간 가입 데이터를 연동하여 상시근로자 수 변화, 당월 신규 취득자(입사) 및 상실자(퇴사) 추이를 추적하고 인력 성장률을 분석합니다.
                   </p>
                 </div>
               </div>
-              <div style={{ fontSize: "0.85rem", color: "var(--color-primary)", fontWeight: 700 }}>
-                * 기업 상세페이지 하단에서 실시간 확인 가능
+              <div style={{ fontSize: "0.8rem", color: "var(--color-primary)", fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.4, wordBreak: "keep-all" }}>
+                * 기업 상세페이지 하단에서 실시간 확인
               </div>
             </div>
 
