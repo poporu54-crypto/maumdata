@@ -7,6 +7,7 @@ import FormCatalogClient from "./FormCatalogClient";
 import JsonLd from "@/components/JsonLd";
 import { buildFormCatalogJsonLd } from "@/lib/structuredData";
 import { buildPageMetadata } from "@/lib/seoMetadata";
+import { CONTRACT_VAULT_EVERYCONV_TIPS } from "@/lib/sisterSynergy";
 
 export const revalidate = 3600;
 
@@ -47,6 +48,57 @@ export default async function DocsPage() {
         totalTemplatesCount={summaries.length}
         categoryCounts={categoryCounts}
       />
+
+      <div className="container no-print" style={{ marginBottom: "24px" }}>
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "12px",
+            padding: "16px 20px",
+            borderRadius: "16px",
+            border: "1px solid var(--color-border)",
+            backgroundColor: "var(--bg-color-card)",
+          }}
+        >
+          <div
+            style={{
+              fontSize: "0.9rem",
+              fontWeight: 800,
+              color: "var(--color-text-main)",
+              wordBreak: "keep-all",
+            }}
+          >
+            📎 받은 한글(HWP) 서식 열기 · PDF 잠금 · 도장 20KB 압축 (에브리콘브 · 서버 미전송)
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+            {CONTRACT_VAULT_EVERYCONV_TIPS.map((tip) => (
+              <a
+                key={tip.href}
+                href={tip.href}
+                target="_blank"
+                rel="noopener"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  padding: "7px 13px",
+                  borderRadius: "999px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--bg-color-main)",
+                  color: "var(--color-primary)",
+                  fontSize: "0.81rem",
+                  fontWeight: 700,
+                  textDecoration: "none",
+                }}
+              >
+                <span>{tip.emoji}</span>
+                <span>{tip.label} ↗</span>
+              </a>
+            ))}
+          </div>
+        </div>
+      </div>
 
       {/* 검색엔진 크롤러 및 사용자를 위한 전체 무료 서식 표준 <a href> 디렉토리 (CSS 클래스 + content-visibility 최적화) */}
       <section

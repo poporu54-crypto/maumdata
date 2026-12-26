@@ -15,6 +15,7 @@ import {
   getContractAuthHeaders,
   ContractUser,
 } from "@/lib/contractStorage";
+import { SIGN_PAGE_EVERYCONV_TIPS } from "@/lib/sisterSynergy";
 
 const DocumentSignatureModal = dynamic(
   () => import("@/components/DocumentSignatureModal"),
@@ -1044,6 +1045,71 @@ export default function SignContractPage({ params }: { params: Promise<{ token: 
             <div>• 시점확인(Time-Stamp) 및 클라우드 원본 보존: 활성화 완료</div>
           </div>
         </div>
+
+        {/* 에브리콘브 문맥형 후처리 도구 팁 (인쇄 시 자동 숨김) */}
+        <section
+          aria-label="계약서 PDF 및 도장 이미지 무료 처리 도구"
+          className="no-print"
+          style={{
+            marginTop: "20px",
+            padding: "18px 20px",
+            borderRadius: "16px",
+            border: "1px solid var(--color-border)",
+            backgroundColor: "var(--bg-color-card)",
+          }}
+        >
+          <div style={{ marginBottom: "12px" }}>
+            <h2
+              style={{
+                margin: 0,
+                fontSize: "0.96rem",
+                fontWeight: 800,
+                color: "var(--color-text-main)",
+                wordBreak: "keep-all",
+              }}
+            >
+              {completed
+                ? "📎 체결 완료 계약서 PDF 잠금 · 서류 합치기 (에브리콘브 · 서버 미전송)"
+                : "📎 계약 서명 · 도장 · HWP 서식 무료 처리 팁 (에브리콘브 · 서버 미전송)"}
+            </h2>
+          </div>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+              gap: "10px",
+            }}
+          >
+            {(completed ? SIGN_PAGE_EVERYCONV_TIPS.completed : SIGN_PAGE_EVERYCONV_TIPS.pending).map(
+              (tip) => (
+                <a
+                  key={tip.href}
+                  href={tip.href}
+                  target="_blank"
+                  rel="noopener"
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "4px",
+                    padding: "12px 14px",
+                    borderRadius: "12px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-main)",
+                    textDecoration: "none",
+                    color: "inherit",
+                  }}
+                >
+                  <strong style={{ fontSize: "0.85rem", color: "var(--color-primary)" }}>
+                    {tip.emoji} {tip.label} ↗
+                  </strong>
+                  <span style={{ fontSize: "0.75rem", color: "var(--color-text-desc)", lineHeight: 1.45 }}>
+                    {tip.desc}
+                  </span>
+                </a>
+              )
+            )}
+          </div>
+        </section>
 
         {/* 하단 플로팅 서명 버튼 (미완료 시, 인쇄 시 숨김) */}
         {!completed && (

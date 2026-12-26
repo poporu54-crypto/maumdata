@@ -10,6 +10,7 @@ import JsonLd from "@/components/JsonLd";
 import { buildFormDetailJsonLd } from "@/lib/structuredData";
 import { buildPageMetadata } from "@/lib/seoMetadata";
 import { resolveFormPracticalGuide } from "@/lib/formGuides";
+import { resolveFormEveryConvTips } from "@/lib/sisterSynergy";
 
 export const revalidate = 3600;
 
@@ -87,6 +88,11 @@ export default async function Page(props: PageProps) {
     title: tpl.title,
     category,
     guideJson: (tpl as any).guideJson || null,
+  });
+  const docHelperTips = resolveFormEveryConvTips({
+    templateId,
+    title: tpl.title,
+    category,
   });
 
   const jsonLd = buildFormDetailJsonLd({
@@ -240,6 +246,56 @@ export default async function Page(props: PageProps) {
                   </Link>
                 )
               )}
+            </div>
+          </div>
+
+          {/* 2-b. 받은 HWP 열기 · PDF 암호화 · 도장 이미지 무료 도구 (에브리콘브) */}
+          <div style={{ borderTop: "1px solid var(--color-border)", paddingTop: "20px" }}>
+            <h3
+              style={{
+                fontSize: "0.98rem",
+                fontWeight: 800,
+                color: "var(--color-text-main)",
+                margin: "0 0 12px 0",
+                wordBreak: "keep-all",
+              }}
+            >
+              📎 받은 HWP 열기 · PDF 암호화 · 도장 이미지 무료 도구 (에브리콘브)
+            </h3>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                gap: "10px",
+              }}
+            >
+              {docHelperTips.map((tip) => (
+                <a
+                  key={tip.href}
+                  href={tip.href}
+                  target="_blank"
+                  rel="noopener"
+                  className="related-card"
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "4px",
+                    padding: "14px 16px",
+                    borderRadius: "14px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-main)",
+                    textDecoration: "none",
+                    color: "inherit",
+                  }}
+                >
+                  <strong style={{ fontSize: "0.88rem", color: "var(--color-primary)" }}>
+                    {tip.emoji} {tip.label} ↗
+                  </strong>
+                  <span style={{ fontSize: "0.77rem", color: "var(--color-text-desc)", lineHeight: 1.45 }}>
+                    {tip.desc}
+                  </span>
+                </a>
+              ))}
             </div>
           </div>
 

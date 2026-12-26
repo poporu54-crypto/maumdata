@@ -528,6 +528,28 @@ export default function DocumentSignatureModal({
               />
               <span>✨ 흰 종이 배경 자동 투명화 (글자 위에 도장만 선명하게 겹쳐 찍기)</span>
             </label>
+
+            <div
+              style={{
+                padding: "9px 12px",
+                borderRadius: "10px",
+                border: "1px solid #e2e8f0",
+                backgroundColor: "#f8fafc",
+                fontSize: "0.78rem",
+                color: "#475569",
+                lineHeight: 1.5,
+              }}
+            >
+              도장·서명 이미지 용량 제한(20KB)이 필요하신가요?{" "}
+              <a
+                href="https://www.everyconv.com/ko/tool/compress-image-to-20kb"
+                target="_blank"
+                rel="noopener"
+                style={{ color: "#2563eb", fontWeight: 700, textDecoration: "none" }}
+              >
+                도장 이미지 20KB 맞추기 (에브리콘브) ↗
+              </a>
+            </div>
           </div>
         )}
 

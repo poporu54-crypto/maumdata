@@ -10,6 +10,7 @@ import {
   getContractAuthHeaders,
   ContractUser,
 } from "@/lib/contractStorage";
+import { CONTRACT_VAULT_EVERYCONV_TIPS } from "@/lib/sisterSynergy";
 import { vibrateDevice, showAppToast } from "@/lib/appBridge";
 import dynamic from "next/dynamic";
 
@@ -776,9 +777,78 @@ export default function ContractsDashboardPage() {
           </div>
         )}
 
-        <div
+        <section
+          aria-label="계약서·HWP·도장 파일 무료 후처리 도구"
           style={{
             marginTop: "28px",
+            padding: "20px 22px",
+            borderRadius: "16px",
+            border: "1px solid var(--color-border)",
+            backgroundColor: "var(--bg-color-card)",
+          }}
+        >
+          <div style={{ marginBottom: "14px" }}>
+            <h2
+              style={{
+                margin: 0,
+                fontSize: "1rem",
+                fontWeight: 800,
+                color: "var(--color-text-main)",
+                wordBreak: "keep-all",
+              }}
+            >
+              📎 계약서·HWP·도장 파일 무료 후처리 (에브리콘브 · 서버 미전송)
+            </h2>
+            <p
+              style={{
+                margin: "4px 0 0 0",
+                fontSize: "0.81rem",
+                color: "var(--color-text-desc)",
+                wordBreak: "keep-all",
+              }}
+            >
+              파일이 외부 서버로 업로드되지 않고 브라우저에서 바로 처리됩니다.
+            </p>
+          </div>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+              gap: "10px",
+            }}
+          >
+            {CONTRACT_VAULT_EVERYCONV_TIPS.map((tip) => (
+              <a
+                key={tip.href}
+                href={tip.href}
+                target="_blank"
+                rel="noopener"
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "4px",
+                  padding: "13px 15px",
+                  borderRadius: "12px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--bg-color-main)",
+                  textDecoration: "none",
+                  color: "inherit",
+                }}
+              >
+                <strong style={{ fontSize: "0.86rem", color: "var(--color-primary)" }}>
+                  {tip.emoji} {tip.label} ↗
+                </strong>
+                <span style={{ fontSize: "0.76rem", color: "var(--color-text-desc)", lineHeight: 1.45 }}>
+                  {tip.desc}
+                </span>
+              </a>
+            ))}
+          </div>
+        </section>
+
+        <div
+          style={{
+            marginTop: "16px",
             padding: "16px 20px",
             borderRadius: "12px",
             border: "1px solid var(--color-border)",

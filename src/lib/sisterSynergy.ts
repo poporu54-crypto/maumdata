@@ -281,3 +281,118 @@ export function resolveCompactStayChartChip(address: string): CompactStayChartCh
     title: "국내 주요 출장지 숙소 90일 가격 변동 차트 확인",
   };
 }
+
+export interface EveryConvToolTip {
+  emoji: string;
+  label: string;
+  desc: string;
+  href: string;
+}
+
+export const EVERYCONV_HWP_VIEWER: EveryConvToolTip = {
+  emoji: "📄",
+  label: "받은 HWP 서식 한컴 없이 열기",
+  desc: "한글 프로그램 설치 없이 브라우저에서 HWP 문서 즉시 열람·텍스트 복사",
+  href: "https://www.everyconv.com/ko/tool/hwp-viewer",
+};
+
+export const EVERYCONV_HWP_TO_PDF: EveryConvToolTip = {
+  emoji: "🔁",
+  label: "HWP 서식 → PDF 무료 변환",
+  desc: "거래처·관공서에서 받은 HWP 양식을 제출용 PDF로 서버 전송 없이 변환",
+  href: "https://www.everyconv.com/ko/tool/hwp-to-pdf",
+};
+
+export const EVERYCONV_PROTECT_PDF: EveryConvToolTip = {
+  emoji: "🔒",
+  label: "계약서 PDF 비밀번호 잠금",
+  desc: "인쇄·저장한 계약서 PDF에 열람 암호를 걸어 안전하게 전달",
+  href: "https://www.everyconv.com/ko/tool/protect-pdf",
+};
+
+export const EVERYCONV_UNLOCK_PDF: EveryConvToolTip = {
+  emoji: "🔓",
+  label: "PDF 비밀번호 잠금 해제",
+  desc: "보안 암호가 걸린 계약서·증빙 PDF의 비밀번호를 로컬에서 즉시 해제",
+  href: "https://www.everyconv.com/ko/tool/unlock-pdf",
+};
+
+export const EVERYCONV_STAMP_20KB: EveryConvToolTip = {
+  emoji: "🖊️",
+  label: "도장·서명 이미지 20KB 맞추기",
+  desc: "관공서·전자계약 포털 용량 제한(20KB)에 맞춰 도장·서명 이미지 경량화",
+  href: "https://www.everyconv.com/ko/tool/compress-image-to-20kb",
+};
+
+export const EVERYCONV_PHOTO_100KB: EveryConvToolTip = {
+  emoji: "🖼️",
+  label: "이력서 증명사진 100KB 맞추기",
+  desc: "채용 포털 사진 용량 제한(100KB)에 맞춰 선명하게 자동 압축",
+  href: "https://www.everyconv.com/ko/tool/compress-image-to-100kb",
+};
+
+export const EVERYCONV_MERGE_PDF: EveryConvToolTip = {
+  emoji: "📑",
+  label: "계약서·첨부서류 PDF 합치기",
+  desc: "사업자등록증·통장사본·계약서를 제출용 1개 PDF로 통합",
+  href: "https://www.everyconv.com/ko/tool/merge-pdf",
+};
+
+export const EVERYCONV_EXCEL_CONVERTER: EveryConvToolTip = {
+  emoji: "📊",
+  label: "엑셀(XLSX) ↔ CSV 무료 변환",
+  desc: "서버 업로드 없이 엑셀 시트를 일괄 조회용 CSV로 1초 변환",
+  href: "https://www.everyconv.com/ko/tool/excel-converter",
+};
+
+/**
+ * 서식 상세페이지용 에브리콘브(서버 미전송) 후처리 도구 3종을 문맥에 맞게 반환합니다.
+ */
+export function resolveFormEveryConvTips(params: {
+  templateId?: string;
+  title?: string;
+  category?: string;
+}): EveryConvToolTip[] {
+  const id = String(params.templateId || "").toLowerCase().trim();
+  const title = String(params.title || "").trim();
+  const category = String(params.category || "").trim();
+
+  if (
+    id === "resume" ||
+    id.includes("career") ||
+    id.includes("employment") ||
+    category === "개인" ||
+    /이력서|자기소개서|경력증명|재직증명/.test(title)
+  ) {
+    return [EVERYCONV_PHOTO_100KB, EVERYCONV_MERGE_PDF, EVERYCONV_HWP_TO_PDF];
+  }
+
+  if (
+    id.startsWith("contract") ||
+    id === "iou" ||
+    category === "계약" ||
+    category === "부동산" ||
+    category === "법률" ||
+    category === "법인" ||
+    /계약서|차용증|합의서|위임장|의사록/.test(title)
+  ) {
+    return [EVERYCONV_PROTECT_PDF, EVERYCONV_UNLOCK_PDF, EVERYCONV_STAMP_20KB];
+  }
+
+  return [EVERYCONV_HWP_VIEWER, EVERYCONV_HWP_TO_PDF, EVERYCONV_STAMP_20KB];
+}
+
+export const CONTRACT_VAULT_EVERYCONV_TIPS: EveryConvToolTip[] = [
+  EVERYCONV_HWP_VIEWER,
+  EVERYCONV_PROTECT_PDF,
+  EVERYCONV_UNLOCK_PDF,
+  EVERYCONV_STAMP_20KB,
+];
+
+export const SIGN_PAGE_EVERYCONV_TIPS: {
+  completed: EveryConvToolTip[];
+  pending: EveryConvToolTip[];
+} = {
+  completed: [EVERYCONV_PROTECT_PDF, EVERYCONV_UNLOCK_PDF, EVERYCONV_MERGE_PDF],
+  pending: [EVERYCONV_STAMP_20KB, EVERYCONV_HWP_VIEWER, EVERYCONV_PROTECT_PDF],
+};

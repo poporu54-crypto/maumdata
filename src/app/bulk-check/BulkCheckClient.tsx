@@ -726,6 +726,17 @@ export default function BulkCheckClient() {
               <div style={{ fontSize: "0.75rem", color: "var(--color-text-desc)", marginTop: "2px", wordBreak: "keep-all" }}>
                 한글 엑셀(EUC-KR / UTF-8) CSV 자동 인식 · 최대 2MB · 중복 제외 상위 100건 추출
               </div>
+              <div style={{ fontSize: "0.75rem", color: "var(--color-text-sub)", marginTop: "4px", wordBreak: "keep-all" }}>
+                엑셀(.xlsx) 파일이거나 CSV 형식이 안 맞나요?{" "}
+                <a
+                  href="https://www.everyconv.com/ko/tool/excel-converter"
+                  target="_blank"
+                  rel="noopener"
+                  style={{ color: "var(--color-primary)", fontWeight: 700, textDecoration: "none" }}
+                >
+                  엑셀 → CSV 무료 변환 (에브리콘브 · 서버 미전송) ↗
+                </a>
+              </div>
             </div>
           </div>
 
@@ -941,7 +952,19 @@ export default function BulkCheckClient() {
               <path d="M12 9v4" />
               <path d="M12 17h.01" />
             </svg>
-            <span>{errorMsg}</span>
+            <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+              <span>{errorMsg}</span>
+              {errorMsg.includes("CSV") && (
+                <a
+                  href="https://www.everyconv.com/ko/tool/excel-converter"
+                  target="_blank"
+                  rel="noopener"
+                  style={{ color: "var(--color-primary)", fontWeight: 700, fontSize: "0.82rem", textDecoration: "underline" }}
+                >
+                  → 에브리콘브에서 엑셀(.xlsx)을 CSV로 1초 변환하기 ↗
+                </a>
+              )}
+            </div>
           </div>
         )}
       </div>
