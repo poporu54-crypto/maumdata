@@ -293,6 +293,7 @@ export default async function NearbyDiningMapSection({
               style={{
                 display: "flex",
                 alignItems: "center",
+                flexWrap: "wrap",
                 gap: "8px",
                 paddingTop: "10px",
                 borderTop: "1px solid var(--color-border)",
@@ -313,6 +314,8 @@ export default async function NearbyDiningMapSection({
                   fontSize: "0.76rem",
                   fontWeight: 800,
                   textDecoration: "none",
+                  whiteSpace: "nowrap",
+                  flexShrink: 0,
                 }}
               >
                 <span>카카오맵 보기</span>
@@ -334,6 +337,8 @@ export default async function NearbyDiningMapSection({
                   fontSize: "0.76rem",
                   fontWeight: 800,
                   textDecoration: "none",
+                  whiteSpace: "nowrap",
+                  flexShrink: 0,
                 }}
               >
                 <span>네이버지도 길찾기</span>

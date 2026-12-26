@@ -7,22 +7,53 @@ import { formatBizNo, formatEokToKorean } from "@/lib/statFormatters";
 
 type SortKey = "default" | "employees" | "salary" | "revenue" | "hires";
 type SalaryTier = "all" | "5000" | "7000" | "10000";
+type SalaryMode = "disclosed" | "nps";
 
 const INITIAL_VISIBLE = 50;
 
 export default function DirectoryTableClient({
   companies,
   defaultSortHint,
+  defaultSalaryFirst = false,
 }: {
   companies: DirectoryCompanyItem[];
   defaultSortHint: string;
+  defaultSalaryFirst?: boolean;
 }) {
   const [sortBy, setSortBy] = useState<SortKey>("default");
   const [keyword, setKeyword] = useState("");
   const [onlyListed, setOnlyListed] = useState(false);
   const [onlyHiring, setOnlyHiring] = useState(false);
   const [salaryTier, setSalaryTier] = useState<SalaryTier>("all");
+  const [salaryMode, setSalaryMode] = useState<SalaryMode>("disclosed");
   const [showAll, setShowAll] = useState(false);
+
+  const hasDisclosedAny = useMemo(
+    () => companies.some((c) => Boolean(c.disclosedSalaryManwon && c.disclosedSalaryManwon > 0)),
+    [companies]
+  );
+
+  const getEffectiveSalaryInfo = (c: DirectoryCompanyItem): {
+    manwon: number | null;
+    label: string | null;
+    source: "disclosed" | "nps" | null;
+  } => {
+    if (salaryMode === "disclosed" && c.disclosedSalaryManwon && c.disclosedSalaryLabel) {
+      return {
+        manwon: c.disclosedSalaryManwon,
+        label: c.disclosedSalaryLabel,
+        source: "disclosed",
+      };
+    }
+    if (c.estimatedSalaryManwon && c.estimatedSalaryLabel) {
+      return {
+        manwon: c.estimatedSalaryManwon,
+        label: c.estimatedSalaryLabel,
+        source: "nps",
+      };
+    }
+    return { manwon: null, label: null, source: null };
+  };
 
   const hasActiveFilter =
     Boolean(keyword.trim()) || onlyListed || onlyHiring || salaryTier !== "all";
@@ -43,7 +74,11 @@ export default function DirectoryTableClient({
     const filtered = companies.filter((c) => {
       if (onlyListed && !c.marketBoard) return false;
       if (onlyHiring && c.newHires <= 0) return false;
-      if (minSalary > 0 && (c.estimatedSalaryManwon || 0) < minSalary) return false;
+      const salManwon =
+        salaryMode === "disclosed"
+          ? (c.disclosedSalaryManwon ?? c.estimatedSalaryManwon ?? 0)
+          : (c.estimatedSalaryManwon ?? 0);
+      if (minSalary > 0 && salManwon < minSalary) return false;
       if (!q) return true;
       return (
         c.name.toLowerCase().includes(q) ||
@@ -54,16 +89,38 @@ export default function DirectoryTableClient({
       );
     });
 
-    if (sortBy === "default") return filtered;
+    if (sortBy === "default") {
+      if (defaultSalaryFirst && salaryMode === "disclosed") {
+        return [...filtered].sort((a, b) => {
+          const hasDisA = Boolean(a.disclosedSalaryManwon && a.disclosedSalaryManwon > 0);
+          const hasDisB = Boolean(b.disclosedSalaryManwon && b.disclosedSalaryManwon > 0);
+          if (hasDisA !== hasDisB) return hasDisA ? -1 : 1;
+          const salA = a.disclosedSalaryManwon ?? a.estimatedSalaryManwon ?? 0;
+          const salB = b.disclosedSalaryManwon ?? b.estimatedSalaryManwon ?? 0;
+          return salB - salA;
+        });
+      }
+      return filtered;
+    }
 
     return [...filtered].sort((a, b) => {
       if (sortBy === "employees") return b.employees - a.employees;
-      if (sortBy === "salary") return (b.estimatedSalaryManwon || 0) - (a.estimatedSalaryManwon || 0);
+      if (sortBy === "salary") {
+        const salA =
+          salaryMode === "disclosed"
+            ? (a.disclosedSalaryManwon ?? a.estimatedSalaryManwon ?? 0)
+            : (a.estimatedSalaryManwon ?? 0);
+        const salB =
+          salaryMode === "disclosed"
+            ? (b.disclosedSalaryManwon ?? b.estimatedSalaryManwon ?? 0)
+            : (b.estimatedSalaryManwon ?? 0);
+        return salB - salA;
+      }
       if (sortBy === "revenue") return (b.revenueEok || 0) - (a.revenueEok || 0);
       if (sortBy === "hires") return b.newHires - a.newHires;
       return a.rank - b.rank;
     });
-  }, [companies, keyword, onlyListed, onlyHiring, salaryTier, sortBy]);
+  }, [companies, keyword, onlyListed, onlyHiring, salaryTier, salaryMode, sortBy]);
 
   const visibleItems =
     showAll || hasActiveFilter
@@ -118,7 +175,7 @@ export default function DirectoryTableClient({
               [
                 { key: "default", label: `기본 (${defaultSortHint})` },
                 { key: "employees", label: "임직원순" },
-                { key: "salary", label: "추정연봉순" },
+                { key: "salary", label: salaryMode === "disclosed" ? "연봉순(공시우선)" : "추정연봉순" },
                 { key: "revenue", label: "매출액순" },
                 { key: "hires", label: "신규채용순" },
               ] as const
@@ -224,6 +281,50 @@ export default function DirectoryTableClient({
                 </button>
               );
             })}
+
+            {hasDisclosedAny && (
+              <div
+                title="국민연금 고지액 역산 연봉은 상한선(연 약 7,908만원)이 존재하므로, 상장·공시 기업은 금융위 공시 평균급여 우선 보기를 권장합니다."
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  padding: "2px",
+                  borderRadius: "999px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--bg-color-main)",
+                  marginLeft: "6px",
+                }}
+              >
+                {(
+                  [
+                    { key: "disclosed", label: "🏛️ 공시 급여 우선" },
+                    { key: "nps", label: "📊 국민연금 추정" },
+                  ] as const
+                ).map((m) => {
+                  const active = salaryMode === m.key;
+                  return (
+                    <button
+                      key={m.key}
+                      type="button"
+                      onClick={() => setSalaryMode(m.key)}
+                      style={{
+                        padding: "4px 10px",
+                        borderRadius: "999px",
+                        border: "none",
+                        backgroundColor: active ? "var(--color-primary)" : "transparent",
+                        color: active ? "#ffffff" : "var(--color-text-sub)",
+                        fontSize: "0.72rem",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.78rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
@@ -329,16 +430,39 @@ export default function DirectoryTableClient({
                     </div>
                   </div>
 
-                  <div className="dir-metric-box" style={{ minWidth: "96px" }}>
-                    <div className="dir-metric-lbl">추정 평균연봉</div>
-                    <div
-                      className={`dir-metric-val ${
-                        company.estimatedSalaryLabel ? "is-primary" : "is-muted"
-                      }`}
-                    >
-                      {company.estimatedSalaryLabel || "-"}
-                    </div>
-                  </div>
+                  {(() => {
+                    const salInfo = getEffectiveSalaryInfo(company);
+                    return (
+                      <div className="dir-metric-box" style={{ minWidth: "104px" }}>
+                        <div className="dir-metric-lbl" style={{ display: "inline-flex", alignItems: "center", gap: "4px", justifyContent: "flex-end" }}>
+                          <span>{salInfo.source === "disclosed" ? "공시 평균급여" : "추정 평균연봉"}</span>
+                          {salInfo.source === "disclosed" && (
+                            <span
+                              style={{
+                                fontSize: "0.62rem",
+                                fontWeight: 800,
+                                padding: "1px 4px",
+                                borderRadius: "4px",
+                                backgroundColor: "var(--color-info-bg)",
+                                color: "var(--color-info-text)",
+                                border: "1px solid var(--color-info-border)",
+                                lineHeight: 1.2,
+                              }}
+                            >
+                              공시
+                            </span>
+                          )}
+                        </div>
+                        <div
+                          className={`dir-metric-val ${
+                            salInfo.label ? "is-primary" : "is-muted"
+                          }`}
+                        >
+                          {salInfo.label || "-"}
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   <div className="dir-metric-box" style={{ minWidth: "102px" }}>
                     <div className="dir-metric-lbl">

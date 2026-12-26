@@ -441,13 +441,15 @@ export async function searchBusinesses(q: string, limit: number = 60) {
                  'simple',
                  COALESCE(b_nm, '') || ' ' || COALESCE(brand_name, '') || ' ' || COALESCE(p_nm, '') || ' ' || COALESCE(b_adr, '')
                ) @@ to_tsquery('simple', $1)
-         LIMIT 300
+         LIMIT 1200
        )
        SELECT b_no, b_nm, p_nm, b_adr, b_sector, is_sme, listing_status, data_source, brand_name,
               b_stt, b_stt_cd, nps_sbscrb_nmps, nps_chrg_amt, latest_revenue, market_board
        FROM cands
        WHERE b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
        ORDER BY
+         CASE WHEN b_stt_cd = '01' THEN 0 ELSE 1 END ASC,
+         CASE WHEN b_nm ~ '(기업인수목적|유동화|스팩|SPAC|제[0-9일이삼사오육칠팔구십]+차)' THEN 1 ELSE 0 END ASC,
          CASE
            WHEN b_nm = $2 THEN 1
            WHEN b_nm ILIKE $3 THEN 2
@@ -464,7 +466,7 @@ export async function searchBusinesses(q: string, limit: number = 60) {
     return mapRows(result.rows);
   }
 
-  // Case 4: 3글자 이상 일반 검색어 -> pg_trgm GIN 인덱스 후보 350건 상한(MATERIALIZED CTE) 후 정확도 정렬
+  // Case 4: 3글자 이상 일반 검색어 -> pg_trgm GIN 인덱스 후보 800건 상한(MATERIALIZED CTE) 후 계속사업자·비SPC 우선 정렬
   const result = await query(
     `WITH cands AS MATERIALIZED (
        SELECT b_no, b_nm, p_nm, b_adr, b_sector, is_sme, listing_status, data_source, brand_name,
@@ -478,13 +480,15 @@ export async function searchBusinesses(q: string, limit: number = 60) {
           OR brand_name ILIKE $1
           OR p_nm ILIKE $1
           OR b_adr ILIKE $1
-       LIMIT 350
+       LIMIT 800
      )
      SELECT b_no, b_nm, p_nm, b_adr, b_sector, is_sme, listing_status, data_source, brand_name,
             b_stt, b_stt_cd, nps_sbscrb_nmps, nps_chrg_amt, latest_revenue, market_board
      FROM cands
      WHERE b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
      ORDER BY
+       CASE WHEN b_stt_cd = '01' THEN 0 ELSE 1 END ASC,
+       CASE WHEN b_nm ~ '(기업인수목적|유동화|스팩|SPAC|제[0-9일이삼사오육칠팔구십]+차)' THEN 1 ELSE 0 END ASC,
        CASE
          WHEN b_nm = $2 THEN 1
          WHEN b_nm ILIKE $3 THEN 2

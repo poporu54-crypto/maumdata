@@ -1428,9 +1428,14 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
   const initialBlankSnapshotRef = useRef<string>("");
   const initialLoadedSnapshotRef = useRef<string>("");
 
-  // 사업자번호 실시간 자동 채우기 상태
+  // 사업자번호·상호명 실시간 자동 채우기 상태
   const [autofillOpen, setAutofillOpen] = useState<boolean>(() => capabilities.defaultShowBizAutofill);
   const [autofillBNoInput, setAutofillBNoInput] = useState("");
+  const [autofillSuggestions, setAutofillSuggestions] = useState<
+    Array<{ b_no: string; b_nm: string; p_nm?: string; b_stt?: string; b_stt_cd?: string; b_sector?: string }>
+  >([]);
+  const [autofillSuggestOpen, setAutofillSuggestOpen] = useState(false);
+  const autofillSuggestAbortRef = useRef<AbortController | null>(null);
   const [autofillTargetRole, setAutofillTargetRole] = useState<AutofillTargetRole>("auto");
   const [autofillLoading, setAutofillLoading] = useState(false);
   const [autofillError, setAutofillError] = useState("");
@@ -1445,10 +1450,60 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
     [template]
   );
 
-  const handleRunBizAutofill = async () => {
-    const digits = autofillBNoInput.replace(/[^0-9]/g, "");
+  // 상호명 입력 시 실시간 로컬 DB 자동완성 (280ms 디바운스 + AbortController)
+  useEffect(() => {
+    const trimmed = autofillBNoInput.trim();
+    const digitsOnly = trimmed.replace(/[^0-9]/g, "");
+    const looksLikeCompleteBNo = /^[0-9-\s]+$/.test(trimmed) && digitsOnly.length >= 10;
+    if (trimmed.length < 2 || looksLikeCompleteBNo) {
+      setAutofillSuggestions([]);
+      setAutofillSuggestOpen(false);
+      return;
+    }
+
+    const timer = window.setTimeout(async () => {
+      if (autofillSuggestAbortRef.current) autofillSuggestAbortRef.current.abort();
+      const ctrl = new AbortController();
+      autofillSuggestAbortRef.current = ctrl;
+      try {
+        const res = await fetch(`/api/search/suggest?q=${encodeURIComponent(trimmed)}`, {
+          signal: ctrl.signal,
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        const items = Array.isArray(json?.items) ? json.items : [];
+        setAutofillSuggestions(items);
+        setAutofillSuggestOpen(items.length > 0);
+      } catch (err: any) {
+        if (err?.name !== "AbortError") {
+          setAutofillSuggestions([]);
+          setAutofillSuggestOpen(false);
+        }
+      }
+    }, 280);
+
+    return () => window.clearTimeout(timer);
+  }, [autofillBNoInput]);
+
+  const isLaborTemplate = useMemo(
+    () =>
+      templateId === "contract" ||
+      templateId.startsWith("contract_") ||
+      [
+        "resignation",
+        "leave",
+        "generic_employment_cert",
+        "generic_career_cert",
+        "generic_gov_salary_contract",
+      ].includes(templateId),
+    [templateId]
+  );
+
+  const handleRunBizAutofill = async (explicitBNo?: string) => {
+    const digits = (explicitBNo ?? autofillBNoInput).replace(/[^0-9]/g, "");
+    setAutofillSuggestOpen(false);
     if (digits.length !== 10) {
-      setAutofillError("사업자등록번호 10자리 숫자를 입력해 주세요. (예: 124-81-00998)");
+      setAutofillError("상호명을 선택하거나 사업자등록번호 10자리 숫자를 입력해 주세요. (예: 124-81-00998)");
       setAutofillResult(null);
       return;
     }
@@ -1601,7 +1656,13 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
     const timer = window.setTimeout(() => {
       try {
         const currentStr = JSON.stringify(data);
-        if (currentStr === initialBlankSnapshotRef.current) return;
+        // 사용자가 실제로 수정하기 전(초기 로드값 또는 기본 빈 양식과 동일)에는 임시저장하지 않음
+        if (
+          currentStr === initialLoadedSnapshotRef.current ||
+          currentStr === initialBlankSnapshotRef.current
+        ) {
+          return;
+        }
         const clean = sanitizeDraftPayload(data);
         const serialized = JSON.stringify(clean);
         if (serialized.length <= 30000) {
@@ -1822,6 +1883,27 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
         initData.estDate = formattedDate;
       }
 
+      // 초기 품목 합계/부가세 계산을 먼저 반영하여 첫 방문 시 자동저장 오탐 및 가짜 배너 방지
+      const initCaps = getTemplateCapabilities(tpl);
+      if (initCaps.supportsLineItemsCalc && Array.isArray(initData?.items)) {
+        const modeRaw = String(initData.taxMode || "");
+        const mode: "separate" | "included" | "exempt" = /포함/.test(modeRaw)
+          ? "included"
+          : /면세|영세|VAT\s*0%/.test(modeRaw)
+            ? "exempt"
+            : "separate";
+        const summary = computeLineItemsSummary(initData.items, mode);
+        if (Object.prototype.hasOwnProperty.call(initData, "supplyTotal")) {
+          initData.supplyTotal = summary.supplyFormatted;
+        }
+        if (Object.prototype.hasOwnProperty.call(initData, "vatTotal")) {
+          initData.vatTotal = summary.vatFormatted;
+        }
+        if (Object.prototype.hasOwnProperty.call(initData, "totalPrice")) {
+          initData.totalPrice = summary.grandTotalKorean || summary.grandTotalFormatted;
+        }
+      }
+
       initialBlankSnapshotRef.current = JSON.stringify(initData);
 
       // 기업 상세 또는 스캐너에서 전달된 기업 데이터 자동 주입 (클린 URL sessionStorage 및 쿼리 파라미터 모두 지원)
@@ -1920,9 +2002,34 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
 
         if (!hadPrefill) {
           try {
-            const rawDraft = window.localStorage.getItem(`maumdata_form_draft_v1:${templateId}`);
+            const draftKey = `maumdata_form_draft_v1:${templateId}`;
+            const rawDraft = window.localStorage.getItem(draftKey);
             if (rawDraft && rawDraft.length > 2 && rawDraft.length <= 30000) {
-              setDraftBannerAvailable(true);
+              const parsedDraft = JSON.parse(rawDraft);
+              const stripVolatileDates = (obj: Record<string, any>) => {
+                const copy: Record<string, any> = {};
+                for (const [k, v] of Object.entries(obj || {})) {
+                  if (
+                    ["date", "orderDate", "estDate", "signatureImage", "stampImage", "logoImage", "photoImage"].includes(k)
+                  ) {
+                    continue;
+                  }
+                  copy[k] = v;
+                }
+                return JSON.stringify(copy);
+              };
+              if (
+                parsedDraft &&
+                typeof parsedDraft === "object" &&
+                !Array.isArray(parsedDraft) &&
+                stripVolatileDates(parsedDraft) !== stripVolatileDates(initData)
+              ) {
+                setDraftBannerAvailable(true);
+              } else {
+                // 초기 기본값과 동일한 잔여 임시저장은 자동 정리하여 가짜 배너 노출 방지
+                window.localStorage.removeItem(draftKey);
+                setDraftBannerAvailable(false);
+              }
             }
           } catch {}
         }
@@ -2542,6 +2649,8 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                     backgroundColor: "var(--bg-color-main)",
                     color: "var(--color-primary)",
                     cursor: "pointer",
+                    whiteSpace: "nowrap",
+                    flexShrink: 0,
                   }}
                 >
                   오늘
@@ -3296,35 +3405,120 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                     paddingTop: "10px",
                   }}
                 >
-                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={autofillBNoInput}
-                      onChange={(e) => {
-                        setAutofillBNoInput(e.target.value);
-                        if (autofillError) setAutofillError("");
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          void handleRunBizAutofill();
-                        }
-                      }}
-                      placeholder="사업자번호 10자리"
-                      aria-label="자동 채우기용 사업자등록번호 10자리"
-                      style={{
-                        flex: "1 1 160px",
-                        minWidth: "150px",
-                        padding: "8px 11px",
-                        borderRadius: "8px",
-                        border: "1px solid var(--color-border)",
-                        backgroundColor: "var(--bg-color-card)",
-                        color: "var(--color-text-main)",
-                        fontSize: "0.82rem",
-                        fontWeight: 600,
-                      }}
-                    />
+                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", position: "relative" }}>
+                    <div style={{ position: "relative", flex: "1 1 180px", minWidth: "150px" }}>
+                      <input
+                        type="text"
+                        value={autofillBNoInput}
+                        onChange={(e) => {
+                          setAutofillBNoInput(e.target.value);
+                          if (autofillError) setAutofillError("");
+                        }}
+                        onFocus={() => {
+                          if (autofillSuggestions.length > 0) setAutofillSuggestOpen(true);
+                        }}
+                        onBlur={() => {
+                          window.setTimeout(() => setAutofillSuggestOpen(false), 180);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            if (autofillSuggestOpen && autofillSuggestions.length > 0) {
+                              const first = autofillSuggestions[0];
+                              setAutofillBNoInput(first.b_no);
+                              void handleRunBizAutofill(first.b_no);
+                            } else {
+                              void handleRunBizAutofill();
+                            }
+                          } else if (e.key === "Escape") {
+                            setAutofillSuggestOpen(false);
+                          }
+                        }}
+                        placeholder="상호명 또는 사업자번호 10자리"
+                        aria-label="자동 채우기용 상호명 또는 사업자등록번호 10자리"
+                        style={{
+                          width: "100%",
+                          padding: "8px 11px",
+                          borderRadius: "8px",
+                          border: "1px solid var(--color-border)",
+                          backgroundColor: "var(--bg-color-card)",
+                          color: "var(--color-text-main)",
+                          fontSize: "0.82rem",
+                          fontWeight: 600,
+                        }}
+                      />
+                      {autofillSuggestOpen && autofillSuggestions.length > 0 && (
+                        <div
+                          role="listbox"
+                          style={{
+                            position: "absolute",
+                            top: "calc(100% + 4px)",
+                            left: 0,
+                            right: 0,
+                            zIndex: 50,
+                            backgroundColor: "var(--bg-color-card)",
+                            border: "1px solid var(--color-border)",
+                            borderRadius: "10px",
+                            boxShadow: "0 12px 28px rgba(15, 23, 42, 0.16)",
+                            maxHeight: "220px",
+                            overflowY: "auto",
+                          }}
+                        >
+                          {autofillSuggestions.map((item) => {
+                            const isClosed = item.b_stt_cd === "03" || item.b_stt_cd === "02";
+                            return (
+                              <button
+                                key={item.b_no}
+                                type="button"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  setAutofillBNoInput(item.b_no);
+                                  setAutofillSuggestOpen(false);
+                                  void handleRunBizAutofill(item.b_no);
+                                }}
+                                style={{
+                                  width: "100%",
+                                  textAlign: "left",
+                                  padding: "8px 10px",
+                                  border: "none",
+                                  borderBottom: "1px solid var(--color-border)",
+                                  backgroundColor: "transparent",
+                                  cursor: "pointer",
+                                  display: "flex",
+                                  justifyContent: "space-between",
+                                  alignItems: "center",
+                                  gap: "8px",
+                                }}
+                              >
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--color-text-main)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                    {item.b_nm}
+                                  </div>
+                                  <div style={{ fontSize: "0.7rem", color: "var(--color-text-desc)" }}>
+                                    {item.b_no.replace(/(\d{3})(\d{2})(\d{5})/, "$1-$2-$3")}
+                                    {item.p_nm ? ` · ${item.p_nm}` : ""}
+                                  </div>
+                                </div>
+                                <span
+                                  style={{
+                                    fontSize: "0.66rem",
+                                    fontWeight: 700,
+                                    padding: "2px 6px",
+                                    borderRadius: "999px",
+                                    whiteSpace: "nowrap",
+                                    flexShrink: 0,
+                                    backgroundColor: isClosed ? "var(--color-danger-bg)" : "var(--color-success-bg)",
+                                    color: isClosed ? "var(--color-danger-text)" : "var(--color-success-text)",
+                                  }}
+                                >
+                                  {item.b_stt || "계속"}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
 
                     {autofillFieldMeta.hasTwoParties && (
                       <select
@@ -3457,7 +3651,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                         cursor: "pointer",
                       }}
                     >
-                      💾 현재 공급자를 내 회사로 저장
+                      💾 {isLaborTemplate ? "현재 사업주(회사)를 내 회사로 저장" : "현재 공급자를 내 회사로 저장"}
                     </button>
                   </div>
 
@@ -3485,6 +3679,13 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                       info.bSttCd === "02" ||
                       info.bSttCd === "03" ||
                       Boolean(info.bStt && (info.bStt.includes("폐업") || info.bStt.includes("휴업")));
+                    const isTaxRestricted =
+                      !isClosedOrSuspended &&
+                      Boolean(
+                        info.taxType &&
+                          ((info.taxType.includes("간이과세자") && !info.taxType.includes("세금계산서 발급사업자")) ||
+                            info.taxType.includes("면세"))
+                      );
                     const displayName = info.companyName || info.formattedBNo || info.bNo || "";
                     const statusMeta = [info.bStt, info.taxType].filter(Boolean).join(" · ");
 
@@ -3510,6 +3711,28 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                               <div style={{ fontSize: "0.74rem", fontWeight: 600, marginTop: "3px", opacity: 0.9 }}>
                                 참고용으로 {filledCount}개 항목
                                 {appliedSideLabel ? ` (${appliedSideLabel})` : ""}이 입력되었습니다.
+                              </div>
+                            )}
+                          </div>
+                        ) : isTaxRestricted ? (
+                          <div
+                            role="alert"
+                            style={{
+                              padding: "10px 12px",
+                              borderRadius: "9px",
+                              backgroundColor: "rgba(217, 119, 6, 0.12)",
+                              border: "1.5px solid rgba(217, 119, 6, 0.45)",
+                              color: "var(--color-warning-text)",
+                              fontSize: "0.78rem",
+                              fontWeight: 800,
+                              lineHeight: 1.5,
+                              wordBreak: "keep-all",
+                            }}
+                          >
+                            ⚠️ 세무 증빙 주의: {displayName} ({statusMeta}) — 일반 세금계산서 발급 불가/매입세액공제 제한 가능 대상입니다.
+                            {filledCount > 0 && (
+                              <div style={{ fontSize: "0.73rem", fontWeight: 600, marginTop: "3px" }}>
+                                {filledCount}개 항목이 자동 입력되었습니다{appliedSideLabel ? ` [${appliedSideLabel}]` : ""}.
                               </div>
                             )}
                           </div>
@@ -3683,6 +3906,47 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
           `}} />
           <div className="a4-container">
 
+            {/* 거래처 휴·폐업 / 세금계산서 발급불가 실시간 경고 배너 (PDF 출력 전 실수 예방) */}
+            {autofillResult && (() => {
+              const info = autofillResult.info;
+              const isClosedOrSusp =
+                info.bSttCd === "02" ||
+                info.bSttCd === "03" ||
+                Boolean(info.bStt && (info.bStt.includes("폐업") || info.bStt.includes("휴업")));
+              const isTaxLim =
+                !isClosedOrSusp &&
+                Boolean(
+                  info.taxType &&
+                    ((info.taxType.includes("간이과세자") && !info.taxType.includes("세금계산서 발급사업자")) ||
+                      info.taxType.includes("면세"))
+                );
+              if (!isClosedOrSusp && !isTaxLim) return null;
+              const name = info.companyName || info.formattedBNo || info.bNo || "선택 거래처";
+              return (
+                <div
+                  role="alert"
+                  className="no-print"
+                  style={{
+                    width: "100%",
+                    marginBottom: "10px",
+                    padding: "10px 14px",
+                    borderRadius: "10px",
+                    backgroundColor: isClosedOrSusp ? "var(--color-danger-bg)" : "var(--color-warning-bg)",
+                    border: `1.5px solid ${isClosedOrSusp ? "var(--color-danger-border)" : "var(--color-warning-border)"}`,
+                    color: isClosedOrSusp ? "var(--color-danger-text)" : "var(--color-warning-text)",
+                    fontSize: "0.82rem",
+                    fontWeight: 800,
+                    lineHeight: 1.45,
+                    wordBreak: "keep-all",
+                  }}
+                >
+                  {isClosedOrSusp
+                    ? `🚨 출력 전 주의: '${name}'은(는) 국세청 '${info.bStt || "휴·폐업"}' 상태입니다. 계약·세금계산서 거래 적격 여부를 반드시 재확인하세요.`
+                    : `⚠️ 세무 증빙 주의: '${name}' (${info.taxType}) — 일반 세금계산서 발급 불가/매입세액공제 제한 가능 대상입니다.`}
+                </div>
+              );
+            })()}
+
             {/* 컴팩트 1행 스튜디오 바 (~52px, A4 미리보기 상단 공간 극대화) */}
             <div ref={studioBarRef} className="editor-studio-bar no-print">
               <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
@@ -3787,6 +4051,48 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                     🤝 비대면 서명
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  className="toolbar-desktop-only"
+                  onClick={() => handleDownloadDoc("hwp")}
+                  title="한글(HWP) 파일로 저장"
+                  style={{
+                    height: "36px",
+                    padding: "0 10px",
+                    borderRadius: "9px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-card)",
+                    color: "var(--color-text-main)",
+                    fontWeight: 700,
+                    fontSize: "0.78rem",
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  📄 HWP
+                </button>
+
+                <button
+                  type="button"
+                  className="toolbar-desktop-only"
+                  onClick={() => handleDownloadDoc("docx")}
+                  title="워드(DOC) 파일로 저장"
+                  style={{
+                    height: "36px",
+                    padding: "0 10px",
+                    borderRadius: "9px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-card)",
+                    color: "var(--color-text-main)",
+                    fontWeight: 700,
+                    fontSize: "0.78rem",
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  📘 DOC
+                </button>
 
                 <button
                   type="button"

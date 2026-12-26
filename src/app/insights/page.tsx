@@ -108,7 +108,7 @@ export default async function InsightsPage() {
             style={{ padding: "18px 20px", border: "1px solid var(--color-border)" }}
           >
             <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
-              검증 계속사업자
+              검증 계속사업자 (6h 스냅샷)
             </div>
             <div style={{ fontSize: "1.45rem", fontWeight: 850, color: "var(--color-text-main)", marginTop: "4px" }}>
               {summary.activeBizCount.toLocaleString("ko-KR")}개사

@@ -7591,18 +7591,20 @@ export const TEMPLATES: DocumentTemplate[] = [
       { type: "sign-block", value: "매도인 (갑) : {seller} (인)          매수인 (을) : {buyer} (인)" }
     ]
   },
-  // 59. 부동산 임대차계약서 (서울중앙지법 표준 생활속계약서형)
+  // 59. 부동산 임대차계약서 (서울중앙지법 표준 생활속계약서형 — 용도 편집 지원)
   {
     id: "generic_gov_real_estate_rent",
     title: "부동산 임대차계약서",
     category: "부동산",
-    desc: "서울중앙지방법원 및 법무부 임대차 표준 가이드를 반영하여 임대인과 임차인 간 보증금 및 차임(월세) 거래 조건, 계약 기간, 임대 조건 및 원상복구 의무를 기재하는 계약 서식입니다.",
+    desc: "서울중앙지방법원 및 법무부 임대차 표준 가이드를 반영하여 임대인과 임차인 간 보증금 및 차임(월세) 거래 조건, 용도, 계약 기간 및 원상복구 의무를 기재하는 범용 계약 서식입니다.",
     popular: true,
     tags: ["부동산임대차", "임대차계약서", "월세계약서", "전세계약서", "직거래", "원상복구", "법원서식"],
     fields: [
       { key: "landlord", label: "임대인 성명", type: "text", placeholder: "박임대" },
       { key: "tenant", label: "임차인 성명", type: "text", placeholder: "최임차" },
       { key: "address", label: "임대차 부동산 주소", type: "text", placeholder: "서울특별시 마포구 마포대로 14" },
+      { key: "leasePart", label: "임대 부분 · 면적", type: "text", placeholder: "101동 202호 (전용 84㎡)" },
+      { key: "usageType", label: "주요 용도 (주거/업무 등)", type: "text", placeholder: "주거용 (공동주택)" },
       { key: "deposit", label: "임대 보증금", type: "text", placeholder: "100,000,000원" },
       { key: "monthlyRent", label: "월세 (차임)", type: "text", placeholder: "500,000원 (매월 25일 후불)" },
       { key: "term", label: "임대차 계약 기간", type: "text", placeholder: "24개월 (2026.07.01 ~ 2028.06.30)" },
@@ -7611,7 +7613,9 @@ export const TEMPLATES: DocumentTemplate[] = [
     initialValues: {
       landlord: "박임대",
       tenant: "최임차",
-      address: "서울특별시 마포구 마포대로 14, 101동 202호 (도화동, 마포아파트)",
+      address: "서울특별시 마포구 마포대로 14, 101동 202호",
+      leasePart: "건물 일부 (전용 84㎡)",
+      usageType: "주거용 (공동주택)",
       deposit: "100,000,000원",
       monthlyRent: "500,000원 (매월 25일 을 명의로 송금)",
       term: "2026년 07월 01일부터 2028년 06월 30일까지 (24개월)",
@@ -7633,9 +7637,9 @@ export const TEMPLATES: DocumentTemplate[] = [
           {
             cells: [
               { label: "임대 부문", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "건물 전체 (아파트)", colSpan: 4, align: "center" },
+              { label: "{leasePart}", colSpan: 4, key: "leasePart", align: "center" },
               { label: "주요 용도", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
-              { label: "주거용 단독 주택", colSpan: 4, align: "center" }
+              { label: "{usageType}", colSpan: 4, key: "usageType", align: "center" }
             ]
           }
         ]
@@ -7665,11 +7669,107 @@ export const TEMPLATES: DocumentTemplate[] = [
         ]
       },
       { type: "subtitle", value: "3. 선량한 관리의 의무 특약" },
-      { type: "paragraph", value: "1) '을'은 '갑'의 사전 동의 없이 해당 부동산의 용도를 변경하거나, 구조 개축 또는 전대할 수 없습니다.\
-2) 계약 기간 만료 시 '을'은 임대 목적물을 원상태로 온전히 회복하여 '갑'에게 명도 반환합니다.\
-3) '을'이 월세(차임) 연체액을 총 2회 분에 이르도록 밀리는 경우 '갑'은 본 임대차 계약을 최고 없이 해지할 수 있습니다.", style: { fontSize: "8.5pt", lineHeight: 1.5 } },
+      { type: "paragraph", value: "1) '을'은 '갑'의 사전 동의 없이 해당 부동산의 용도를 변경하거나, 구조 개축 또는 전대할 수 없습니다.\n2) 계약 기간 만료 시 '을'은 임대 목적물을 원상태로 온전히 회복하여 '갑'에게 명도 반환합니다.\n3) '을'이 월세(차임) 연체액을 총 2회 분(상가건물의 경우 3기분)에 이르도록 밀리는 경우 '갑'은 본 임대차 계약을 최고 없이 해지할 수 있습니다.", style: { fontSize: "8.5pt", lineHeight: 1.5 } },
       { type: "spacer" },
       { type: "paragraph", value: "본 임대 계약 성립의 증명을 위해 계약서 2부를 인쇄하여 각자 서명 날인 후 보관합니다." },
+      { type: "paragraph", value: "{date}", style: { fontSize: "9.5pt", fontWeight: "bold", textAlign: "center", margin: "4px 0" } },
+      { type: "spacer" },
+      { type: "sign-block", value: "임대인 (갑) : {landlord} (인)          임차인 (을) : {tenant} (인)" }
+    ]
+  },
+  // 59-B. 상가건물 임대차표준계약서 (상가건물 임대차보호법 기준 전용)
+  {
+    id: "generic_gov_commercial_rent",
+    title: "상가건물 임대차표준계약서",
+    category: "부동산",
+    desc: "상가건물 임대차보호법 기준(3기 차임 연체, 10년 계약갱신요구권, 권리금 회수기회 보호, 원상복구 범위 및 부가세 별도 표기)을 반영한 점포·사무실 전용 표준 임대차계약서입니다.",
+    popular: true,
+    tags: ["상가임대차", "상가임대차계약서", "점포임대차", "사무실임대차", "임대차계약서", "창업", "권리금", "부동산"],
+    fields: [
+      { key: "landlord", label: "임대인 성명 (상호)", type: "text", placeholder: "김건물 (또는 법인명)" },
+      { key: "tenant", label: "임차인 성명 (상호)", type: "text", placeholder: "박창업 (또는 사업자명)" },
+      { key: "address", label: "상가건물 소재지", type: "text", placeholder: "서울특별시 강남구 테헤란로 123" },
+      { key: "leasePart", label: "임대 부분 · 전용면적", type: "text", placeholder: "1층 101호 (전용면적 66㎡)" },
+      { key: "businessPurpose", label: "영업 용도 (업종)", type: "text", placeholder: "제1·2종 근린생활시설 (카페·음식점·오피스)" },
+      { key: "deposit", label: "임대 보증금", type: "text", placeholder: "50,000,000원" },
+      { key: "monthlyRent", label: "월 차임 (부가세 별도 여부)", type: "text", placeholder: "3,000,000원 (부가세 별도 · 매월 25일 후불)" },
+      { key: "maintenanceFee", label: "월 관리비", type: "text", placeholder: "300,000원 (전기·수도 별도 실비 정산)" },
+      { key: "term", label: "임대차 계약 기간", type: "text", placeholder: "24개월 (2026.07.01 ~ 2028.06.30)" },
+      { key: "specialTerms", label: "특약사항 (권리금·원상복구·렌트프리 등)", type: "textarea", placeholder: "1. 인테리어 공사 기간 15일은 월 차임 면제(렌트프리)\n2. 원상복구 범위는 임차인 입점 당시 상태로 함" },
+      { key: "date", label: "계약 체결일", type: "text", placeholder: "2026년 06월 16일" }
+    ],
+    initialValues: {
+      landlord: "김건물",
+      tenant: "박창업",
+      address: "서울특별시 강남구 테헤란로 123, 상가동",
+      leasePart: "1층 101호 (전용면적 66㎡)",
+      businessPurpose: "근린생활시설 (카페 · 음식점 · 오피스)",
+      deposit: "50,000,000원",
+      monthlyRent: "3,000,000원 (부가세 별도 · 매월 25일 지급)",
+      maintenanceFee: "300,000원 (전기·수도·가스 실비 별도)",
+      term: "2026년 07월 01일부터 2028년 06월 30일까지 (24개월)",
+      specialTerms: "1. 인테리어 공사 기간 중 렌트프리 및 간판 설치 위치는 상호 협의한다.\n2. 계약 종료 시 원상복구는 임차인 입점 당시 상태를 기준으로 한다.\n3. 본 계약의 부가가치세 세금계산서는 임대인이 적법하게 발행한다.",
+      date: ""
+    },
+    layout: [
+      { type: "title", value: "상 가 건 물 임 대 차 표 준 계 약 서" },
+      { type: "paragraph", value: "임대인 {landlord}(이하 '갑')와 임차인 {tenant}(이하 '을')는 아래 표시 상가건물에 대하여 상가건물 임대차보호법 및 민법 원칙에 따라 임대차 계약을 체결합니다.", style: { margin: "8px 0" } },
+      { type: "subtitle", value: "1. 임차 상가건물의 표시" },
+      {
+        type: "table",
+        rows: [
+          {
+            cells: [
+              { label: "소재지 주소", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{address}", colSpan: 10, key: "address" }
+            ]
+          },
+          {
+            cells: [
+              { label: "임대 부분·면적", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{leasePart}", colSpan: 4, key: "leasePart", align: "center" },
+              { label: "영업 용도", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{businessPurpose}", colSpan: 4, key: "businessPurpose", align: "center" }
+            ]
+          }
+        ]
+      },
+      { type: "subtitle", value: "2. 보증금 · 월 차임 · 관리비 조건" },
+      {
+        type: "table",
+        rows: [
+          {
+            cells: [
+              { label: "임대 보증금", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{deposit}", colSpan: 10, key: "deposit", bold: true, align: "center" }
+            ]
+          },
+          {
+            cells: [
+              { label: "월 차임 (월세)", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{monthlyRent}", colSpan: 10, key: "monthlyRent" }
+            ]
+          },
+          {
+            cells: [
+              { label: "월 관리비", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{maintenanceFee}", colSpan: 10, key: "maintenanceFee" }
+            ]
+          },
+          {
+            cells: [
+              { label: "임대차 기간", colSpan: 2, bold: true, align: "center", bg: "#f9fafb" },
+              { label: "{term}", colSpan: 10, key: "term" }
+            ]
+          }
+        ]
+      },
+      { type: "subtitle", value: "3. 상가건물 임대차보호법 주요 조항" },
+      { type: "paragraph", value: "1) (차임 연체 해지) '을'의 차임 연체액이 3기의 차임액에 달하는 경우 '갑'은 계약을 해지할 수 있습니다.\n2) (계약갱신요구권) '을'은 전체 임대차기간이 10년을 초과하지 않는 범위에서 계약 만료 6개월 전부터 1개월 전까지 갱신을 요구할 수 있습니다.\n3) (권리금 회수 보호) '갑'은 임대차 종료 6개월 전부터 종료 시까지 정당한 사유 없이 '을'이 주선한 신규 임차인으로부터 권리금을 지급받는 것을 방해하지 못합니다.", style: { fontSize: "8.3pt", lineHeight: 1.5 } },
+      { type: "subtitle", value: "4. 특약사항" },
+      { type: "paragraph", value: "{specialTerms}", style: { fontSize: "8.4pt", lineHeight: 1.5 } },
+      { type: "spacer" },
+      { type: "paragraph", value: "본 계약 체결을 증명하기 위해 계약서 2부를 작성하여 임대인·임차인이 각각 기명날인 후 1부씩 보관합니다." },
       { type: "paragraph", value: "{date}", style: { fontSize: "9.5pt", fontWeight: "bold", textAlign: "center", margin: "4px 0" } },
       { type: "spacer" },
       { type: "sign-block", value: "임대인 (갑) : {landlord} (인)          임차인 (을) : {tenant} (인)" }

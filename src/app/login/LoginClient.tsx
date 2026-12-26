@@ -45,6 +45,24 @@ export default function LoginClient() {
     [searchParams]
   );
 
+  const returnToContextLabel = useMemo(() => {
+    if (returnTo.startsWith("/workspace")) {
+      const claimMatch = returnTo.match(/[?&](?:claim|b_no|bNo)=(\d{10})/);
+      if (claimMatch?.[1]) {
+        const formatted = claimMatch[1].replace(/(\d{3})(\d{2})(\d{5})/, "$1-$2-$3");
+        return `로그인 완료 시 ${formatted} 기업 공식 인증 화면으로 바로 이동합니다.`;
+      }
+      return "로그인 완료 시 내 기업 관리 센터(임원실)로 바로 이동합니다.";
+    }
+    if (returnTo.startsWith("/contracts")) {
+      return "로그인 완료 시 내 전자계약 영구 보관함으로 바로 이동합니다.";
+    }
+    if (returnTo.startsWith("/form/")) {
+      return "로그인 완료 시 작성 중이던 서식 화면으로 바로 돌아갑니다.";
+    }
+    return "";
+  }, [returnTo]);
+
   const [checkingSession, setCheckingSession] = useState(true);
   const [currentUser, setCurrentUser] = useState<ContractUser | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -596,6 +614,23 @@ export default function LoginClient() {
                   >
                     별도 회원가입이나 비밀번호 생성 없이 카카오 · 네이버 · Google 공식 보안 인증으로 1초 만에 로그인하세요.
                   </p>
+                  {returnToContextLabel && (
+                    <div
+                      style={{
+                        marginTop: "10px",
+                        padding: "9px 12px",
+                        borderRadius: "10px",
+                        backgroundColor: "var(--color-primary-light)",
+                        border: "1px solid rgba(49, 130, 246, 0.3)",
+                        color: "var(--color-primary)",
+                        fontSize: "0.8rem",
+                        fontWeight: 700,
+                        wordBreak: "keep-all",
+                      }}
+                    >
+                      ↪ {returnToContextLabel}
+                    </div>
+                  )}
                 </div>
 
                 {!isIOSApp ? (
@@ -806,6 +841,7 @@ export default function LoginClient() {
                   lineHeight: 1.5,
                   borderTop: "1px solid var(--color-border)",
                   paddingTop: "12px",
+                  paddingBottom: "calc(16px + env(safe-area-inset-bottom))",
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",

@@ -18,16 +18,30 @@ export default function LoginPage() {
       fallback={
         <div
           style={{
-            minHeight: "70vh",
+            minHeight: "72vh",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            color: "var(--color-text-desc)",
-            fontSize: "0.95rem",
-            fontWeight: 600,
+            padding: "40px 20px",
           }}
         >
-          로그인 페이지를 준비하고 있습니다...
+          <div
+            className="card"
+            style={{
+              width: "min(440px, 100%)",
+              padding: "32px 28px",
+              display: "flex",
+              flexDirection: "column",
+              gap: "14px",
+              border: "1px solid var(--color-border)",
+            }}
+          >
+            <div style={{ width: "120px", height: "18px", borderRadius: "8px", backgroundColor: "var(--color-border)", opacity: 0.45 }} />
+            <div style={{ width: "75%", height: "28px", borderRadius: "8px", backgroundColor: "var(--color-border)", opacity: 0.5 }} />
+            <div style={{ width: "100%", height: "48px", borderRadius: "12px", backgroundColor: "var(--color-border)", opacity: 0.35, marginTop: "8px" }} />
+            <div style={{ width: "100%", height: "48px", borderRadius: "12px", backgroundColor: "var(--color-border)", opacity: 0.35 }} />
+            <div style={{ width: "100%", height: "48px", borderRadius: "12px", backgroundColor: "var(--color-border)", opacity: 0.35 }} />
+          </div>
         </div>
       }
     >

@@ -40,6 +40,9 @@ export default function EditRequestModal({
   const [requesterEmail, setRequesterEmail] = useState("");
   const [proposedBusinessName, setProposedBusinessName] = useState("");
   const [proposedBrandName, setProposedBrandName] = useState(currentBrandName || "");
+  const [proposedPhone, setProposedPhone] = useState("");
+  const [proposedAddress, setProposedAddress] = useState("");
+  const [proposedOtherNote, setProposedOtherNote] = useState("");
   const [proposedHomepage, setProposedHomepage] = useState(currentHomepage || "");
   const [proposedDescription, setProposedDescription] = useState(currentDescription || "");
   
@@ -113,6 +116,9 @@ export default function EditRequestModal({
           requesterType,
           requesterEmail,
           proposedBrandName,
+          proposedPhone: proposedPhone.trim() || undefined,
+          proposedAddress: proposedAddress.trim() || undefined,
+          proposedOtherNote: proposedOtherNote.trim() || undefined,
           proposedHomepage,
           proposedDescription,
           proposedTimeline,
@@ -132,6 +138,9 @@ export default function EditRequestModal({
         // 폼 완전 초기화
         setProposedTimeline([]);
         setProposedBusinessName("");
+        setProposedPhone("");
+        setProposedAddress("");
+        setProposedOtherNote("");
       }, 2000);
     } catch (err: any) {
       setError(err.message || "에러가 발생했습니다.");
@@ -307,6 +316,76 @@ export default function EditRequestModal({
             )}
 
             <hr style={{ border: 0, borderTop: "1px solid var(--color-border)", margin: "8px 0" }} />
+
+            {/* 대표 전화번호 · 주소 · 기타 오류 제보 (실무 최다 수정 요청 항목) */}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
+              <div>
+                <label style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--color-text-sub)", display: "block", marginBottom: "8px" }}>
+                  대표 전화번호 수정 제안
+                </label>
+                <input
+                  type="text"
+                  value={proposedPhone}
+                  onChange={(e) => setProposedPhone(e.target.value)}
+                  placeholder="예: 02-1234-5678"
+                  style={{
+                    width: "100%",
+                    padding: "12px 14px",
+                    borderRadius: "10px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-main)",
+                    color: "var(--color-text-main)",
+                    fontSize: "0.9rem",
+                    boxSizing: "border-box"
+                  }}
+                />
+              </div>
+              <div>
+                <label style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--color-text-sub)", display: "block", marginBottom: "8px" }}>
+                  사업장 주소 수정 제안
+                </label>
+                <input
+                  type="text"
+                  value={proposedAddress}
+                  onChange={(e) => setProposedAddress(e.target.value)}
+                  placeholder="예: 서울 강남구 테헤란로 ..."
+                  style={{
+                    width: "100%",
+                    padding: "12px 14px",
+                    borderRadius: "10px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-main)",
+                    color: "var(--color-text-main)",
+                    fontSize: "0.9rem",
+                    boxSizing: "border-box"
+                  }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--color-text-sub)", display: "block", marginBottom: "8px" }}>
+                기타 오류 제보 / 수정 요청 사유
+              </label>
+              <textarea
+                rows={2}
+                value={proposedOtherNote}
+                onChange={(e) => setProposedOtherNote(e.target.value)}
+                placeholder="예: 담당자 개인 내선번호가 노출되어 대표번호로 변경 요청드립니다."
+                style={{
+                  width: "100%",
+                  padding: "12px 14px",
+                  borderRadius: "10px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--bg-color-main)",
+                  color: "var(--color-text-main)",
+                  fontSize: "0.9rem",
+                  boxSizing: "border-box",
+                  resize: "vertical",
+                  lineHeight: 1.5
+                }}
+              />
+            </div>
 
             {/* 제안 브랜드명 */}
             <div>

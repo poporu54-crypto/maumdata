@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import type { CoverThemeId } from "@/lib/businessOwnerDb";
 import { COVER_THEMES, formatBNoDisplay } from "./workspaceShared";
@@ -95,6 +95,27 @@ export default function WorkspaceLandingShowcase({
   const [previewMode, setPreviewMode] = useState<"after" | "before">("after");
   const [previewTheme, setPreviewTheme] = useState<CoverThemeId>("executive-navy");
   const [previewPrivateMode, setPreviewPrivateMode] = useState(false);
+  const [claimedCompanyName, setClaimedCompanyName] = useState<string>("");
+
+  useEffect(() => {
+    if (!claimParam || claimParam.length !== 10) {
+      setClaimedCompanyName("");
+      return;
+    }
+    const ctrl = new AbortController();
+    fetch(`/api/search/suggest?q=${encodeURIComponent(claimParam)}`, { signal: ctrl.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        const hit = Array.isArray(json?.items)
+          ? json.items.find((it: any) => String(it?.b_no || "") === claimParam)
+          : null;
+        if (hit?.b_nm) {
+          setClaimedCompanyName(String(hit.b_nm));
+        }
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [claimParam]);
 
   const selectedTheme =
     COVER_THEMES.find((t) => t.id === previewTheme) || COVER_THEMES[0];
@@ -143,7 +164,13 @@ export default function WorkspaceLandingShowcase({
             >
               {claimParam ? (
                 <>
-                  사업자번호 {formatBNoDisplay(claimParam)}
+                  {claimedCompanyName ? (
+                    <>
+                      {claimedCompanyName} ({formatBNoDisplay(claimParam)})
+                    </>
+                  ) : (
+                    <>사업자번호 {formatBNoDisplay(claimParam)}</>
+                  )}
                   <br />
                   <span className="exec-hero-title-accent">
                     우리 회사 공식 임원실을 열어보세요
@@ -174,6 +201,34 @@ export default function WorkspaceLandingShowcase({
                 ? "로그인 후 국세청 3중 진위 확인 또는 증빙 서류를 접수하면 공식 관리자 배지가 활성화되며, 브랜드 홍보 스튜디오와 급여·재무 비공개 컨트롤을 무료로 이용할 수 있습니다."
                 : "국세청·금융위·국민연금 공공데이터가 모인 기업 상세페이지에 우리 회사 로고, 사업 소개, 채용 공고를 더해 신뢰도를 높이세요. 로그인하면 내 기업 전용 임원 사무실과 전자계약 서류함이 한곳에 열립니다."}
             </p>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
+                gap: "8px",
+                padding: "12px 14px",
+                borderRadius: "12px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--bg-color-card)",
+                fontSize: "0.78rem",
+                lineHeight: 1.5,
+                color: "var(--color-text-sub)",
+              }}
+            >
+              <div>
+                <strong style={{ color: "var(--color-primary)" }}>이용 비용</strong>
+                <div>공식 인증·프로필·비공개 설정 <strong>평생 무료</strong></div>
+              </div>
+              <div>
+                <strong style={{ color: "var(--color-text-main)" }}>승인 소요시간</strong>
+                <div>국세청 3중 대조 즉시 확인 · 서류 심사 <strong>영업일 1일 이내</strong></div>
+              </div>
+              <div>
+                <strong style={{ color: "var(--color-text-main)" }}>증빙 서류 보안</strong>
+                <div>사업자등록증 사본 암호화·외부 비공개 · 심사 완료/요청 시 파기</div>
+              </div>
+            </div>
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", paddingTop: "4px" }}>
               <Link

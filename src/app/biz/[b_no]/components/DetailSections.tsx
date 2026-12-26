@@ -708,7 +708,7 @@ export async function DartDisclosuresSection({
   const disclosures = await getRecentDisclosures(dartCode);
   if (!disclosures || disclosures.length === 0) return null;
   return (
-    <div id="dart-disclosures-section" style={{ marginTop: "24px", marginBottom: "12px", scrollMarginTop: "136px" }}>
+    <div id="dart-disclosures-section" className="biz-anchor-section" style={{ marginTop: "24px", marginBottom: "12px" }}>
       <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "12px" }}>
         금융감독원 DART 실시간 공시 내역
         {relatedDartBizName && (
@@ -1435,9 +1435,9 @@ export async function PublicRecordsAndSummarySection({
       {hasProcurementRecords && (
         <div
           id="section-bids"
+          className="biz-anchor-section"
           style={{
             marginTop: "24px",
-            scrollMarginTop: "136px",
             display: "flex",
             flexDirection: "column",
             gap: "22px",
@@ -1459,7 +1459,7 @@ export async function PublicRecordsAndSummarySection({
       )}
 
       {patents.length > 0 && (
-        <div id="section-ip" style={{ marginTop: "24px", marginBottom: "12px", scrollMarginTop: "136px" }}>
+        <div id="section-ip" className="biz-anchor-section" style={{ marginTop: "24px", marginBottom: "12px" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", marginBottom: "12px" }}>
             <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0 }}>
               💡 보유 특허 및 지식재산권(IP) 포트폴리오

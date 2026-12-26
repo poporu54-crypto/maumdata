@@ -188,7 +188,11 @@ async function optimizeProofImageToWebp(
 export default function WorkspaceClient() {
   const searchParams = useSearchParams();
   const claimParam = useMemo(() => {
-    const raw = searchParams.get("claim") || searchParams.get("b_no") || "";
+    const raw =
+      searchParams.get("claim") ||
+      searchParams.get("b_no") ||
+      searchParams.get("bNo") ||
+      "";
     const digits = raw.replace(/[^0-9]/g, "");
     return digits.length === 10 ? digits : "";
   }, [searchParams]);
@@ -711,14 +715,20 @@ export default function WorkspaceClient() {
         style={{
           backgroundColor: "var(--bg-color-main)",
           minHeight: "75vh",
+          padding: "36px 20px",
           display: "flex",
-          alignItems: "center",
           justifyContent: "center",
-          color: "var(--color-text-desc)",
-          fontWeight: 600,
         }}
       >
-        내 기업 관리 센터를 확인하고 있습니다...
+        <div style={{ width: "min(1280px, 100%)", display: "flex", flexDirection: "column", gap: "18px" }}>
+          <div className="card" style={{ height: "180px", border: "1px solid var(--color-border)", opacity: 0.6 }} />
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px" }}>
+            <div className="card" style={{ height: "96px", border: "1px solid var(--color-border)", opacity: 0.55 }} />
+            <div className="card" style={{ height: "96px", border: "1px solid var(--color-border)", opacity: 0.55 }} />
+            <div className="card" style={{ height: "96px", border: "1px solid var(--color-border)", opacity: 0.55 }} />
+            <div className="card" style={{ height: "96px", border: "1px solid var(--color-border)", opacity: 0.55 }} />
+          </div>
+        </div>
       </div>
     );
   }

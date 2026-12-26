@@ -46,6 +46,8 @@ export interface DirectoryCompanyItem {
   estimatedSalaryManwon: number | null;
   estimatedSalaryLabel: string | null;
   salaryCapped: boolean;
+  disclosedSalaryManwon?: number | null;
+  disclosedSalaryLabel?: string | null;
   finYear: number | null;
   revenueEok: number | null;
   operatingIncomeEok: number | null;
@@ -116,12 +118,37 @@ let overviewRefreshInFlight = false;
 const memHubMap = new Map<string, { data: DirectoryHubDetailPayload; expiresAt: number }>();
 const hubRefreshInFlight = new Set<string>();
 
+function parseDisclosedFscSalary(raw: unknown): {
+  manwon: number | null;
+  label: string | null;
+} {
+  if (raw === null || raw === undefined) return { manwon: null, label: null };
+  const won = Number(String(raw).replace(/[^0-9.-]/g, ""));
+  if (!Number.isFinite(won) || won < 10_000_000 || won > 1_000_000_000) {
+    return { manwon: null, label: null };
+  }
+  const manwon = Math.round(won / 10_000);
+  if (manwon >= 10_000) {
+    const eok = Math.floor(manwon / 10_000);
+    const rem = manwon % 10_000;
+    return {
+      manwon,
+      label: rem > 0 ? `${eok}억 ${rem.toLocaleString("ko-KR")}만원` : `${eok}억원`,
+    };
+  }
+  return {
+    manwon,
+    label: `${manwon.toLocaleString("ko-KR")}만원`,
+  };
+}
+
 function mapRowToDirectoryCompany(row: any, idx: number): DirectoryCompanyItem {
   const employees = Number(row.nps_sbscrb_nmps || 0);
   const newHires = Number(row.new_acqs_nmps || 0);
   const losses = Number(row.loss_sbscrb_nmps || 0);
   const chrgAmt = Number(row.nps_chrg_amt || 0);
   const sal = estimateAnnualSalaryManwon(chrgAmt, employees);
+  const fscSal = parseDisclosedFscSalary(row.fsc_avg_salary);
 
   const finYear = row.latest_fin_year ? Number(row.latest_fin_year) : null;
   const revRaw = row.latest_revenue !== null && row.latest_revenue !== undefined ? Number(row.latest_revenue) : null;
@@ -165,6 +192,8 @@ function mapRowToDirectoryCompany(row: any, idx: number): DirectoryCompanyItem {
     estimatedSalaryManwon: sal ? sal.yearlyManwon : null,
     estimatedSalaryLabel: sal ? sal.shortLabel : null,
     salaryCapped: sal ? sal.isCapped : false,
+    disclosedSalaryManwon: fscSal.manwon,
+    disclosedSalaryLabel: fscSal.label,
     finYear,
     revenueEok,
     operatingIncomeEok,
@@ -175,8 +204,43 @@ function mapRowToDirectoryCompany(row: any, idx: number): DirectoryCompanyItem {
 const BASE_SELECT_COLS = `
   b_no, b_nm, p_nm, start_dt, b_adr, b_sector, market_board,
   nps_sbscrb_nmps, new_acqs_nmps, loss_sbscrb_nmps, nps_chrg_amt,
+  fsc_avg_salary,
   latest_fin_year, latest_revenue, latest_operating_income
 `;
+
+async function hydrateDisclosedSalariesIfNeeded(
+  payload: DirectoryHubDetailPayload
+): Promise<DirectoryHubDetailPayload> {
+  const companies = payload?.companies || [];
+  if (companies.length === 0) return payload;
+  const needsHydration = companies.some((c) => c.disclosedSalaryManwon === undefined);
+  if (!needsHydration) return payload;
+
+  try {
+    const bNos = companies.map((c) => c.bNo).filter(Boolean).slice(0, 100);
+    if (bNos.length === 0) return payload;
+    const res = await query(
+      `SELECT b_no, fsc_avg_salary FROM public.businesses WHERE b_no = ANY($1::varchar[])`,
+      [bNos]
+    );
+    const fscMap = new Map<string, { manwon: number | null; label: string | null }>();
+    for (const r of res.rows) {
+      fscMap.set(String(r.b_no), parseDisclosedFscSalary(r.fsc_avg_salary));
+    }
+    payload.companies = companies.map((c) => {
+      if (c.disclosedSalaryManwon !== undefined) return c;
+      const parsed = fscMap.get(c.bNo) || { manwon: null, label: null };
+      return {
+        ...c,
+        disclosedSalaryManwon: parsed.manwon,
+        disclosedSalaryLabel: parsed.label,
+      };
+    });
+  } catch (err) {
+    console.warn("[directoryApi] fsc_avg_salary hydration skipped:", err);
+  }
+  return payload;
+}
 
 /**
  * 복합 부분 B-Tree 인덱스(`Seq Scan = 0건`)만을 사용하여 개별 허브 데이터를 계산합니다.
@@ -647,8 +711,9 @@ export const getDirectoryHubDetail = cache(
       const row = snapRes.rows[0];
       if (row && row.value) {
         const payload = row.value as DirectoryHubDetailPayload;
-        // 최신 메타 텍스트 동기화 보장
+        // 최신 메타 텍스트 동기화 보장 및 구형 스냅샷의 공시 급여(fsc_avg_salary) PK 단건 보강
         payload.meta = meta;
+        await hydrateDisclosedSalariesIfNeeded(payload);
         memHubMap.set(settingsKey, { data: payload, expiresAt: now + MEMORY_TTL_MS });
 
         const updatedMs = row.updated_at ? new Date(row.updated_at).getTime() : 0;

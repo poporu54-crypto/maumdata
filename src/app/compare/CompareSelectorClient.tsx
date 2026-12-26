@@ -76,12 +76,17 @@ function CompanySearchSlot({
       setLoading(true);
 
       try {
-        const res = await fetch(`/api/extension/search?query=${encodeURIComponent(trimmed)}`, {
+        const res = await fetch(`/api/search/suggest?q=${encodeURIComponent(trimmed)}`, {
           signal: ctrl.signal,
         });
         if (!res.ok) throw new Error("search failed");
         const data = await res.json();
-        const arr: SearchCandidate[] = Array.isArray(data) ? data.slice(0, 10) : [];
+        const rawItems = Array.isArray(data?.items)
+          ? data.items
+          : Array.isArray(data)
+            ? data
+            : [];
+        const arr: SearchCandidate[] = rawItems.slice(0, 10);
         searchMemCache.set(trimmed, arr);
         setResults(arr);
       } catch (err: any) {

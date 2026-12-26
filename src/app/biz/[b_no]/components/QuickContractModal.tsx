@@ -18,6 +18,12 @@ interface QuickContractModalProps {
     b_adr?: string;
     b_sector?: string;
   };
+  bStt?: string | null;
+  bSttCd?: string | null;
+  closeDate?: string | null;
+  isClosedOrSuspended?: boolean;
+  replacementHref?: string;
+  alternativeCompanies?: Array<{ bNo: string; name: string; sector?: string }>;
 }
 
 type OptionTone = "info" | "success" | "warning" | "danger" | "accent";
@@ -156,7 +162,15 @@ const INLINE_QUICK_LINKS = [
   { id: "contract", label: "근로계약서" },
 ];
 
-export default function QuickContractModal({ business }: QuickContractModalProps) {
+export default function QuickContractModal({
+  business,
+  bStt,
+  bSttCd,
+  closeDate,
+  isClosedOrSuspended = false,
+  replacementHref = "/directory",
+  alternativeCompanies = [],
+}: QuickContractModalProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [direction, setDirection] = useState<"me_to_them" | "them_to_me">("me_to_them");
   const [myCompany, setMyCompany] = useState<MyCompanyProfile | null>(null);
@@ -238,6 +252,154 @@ export default function QuickContractModal({ business }: QuickContractModalProps
       );
     } catch {}
   };
+
+  if (isClosedOrSuspended) {
+    const statusLabel =
+      bSttCd === "03" || Boolean(bStt?.includes("폐업"))
+        ? "폐업"
+        : bSttCd === "02" || Boolean(bStt?.includes("휴업"))
+          ? "휴업"
+          : "폐업·파산";
+
+    return (
+      <div
+        role="alert"
+        style={{
+          background: "linear-gradient(135deg, rgba(220, 38, 38, 0.08) 0%, rgba(239, 68, 68, 0.03) 100%)",
+          border: "1.5px solid var(--color-danger-border)",
+          borderRadius: "16px",
+          padding: "20px",
+          display: "flex",
+          flexDirection: "column",
+          gap: "12px",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "flex-start", gap: "12px" }}>
+          <div
+            aria-hidden="true"
+            style={{
+              width: "42px",
+              height: "42px",
+              borderRadius: "12px",
+              backgroundColor: "var(--color-danger-bg)",
+              border: "1px solid var(--color-danger-border)",
+              color: "var(--color-danger-text)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontSize: "1.25rem",
+              flexShrink: 0,
+            }}
+          >
+            🔒
+          </div>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+              <span style={{ fontSize: "1.02rem", fontWeight: 850, color: "var(--color-danger-text)" }}>
+                신규 거래 서식 1초 생성 잠금 ({statusLabel} 거래처)
+              </span>
+              {closeDate && (
+                <span
+                  style={{
+                    fontSize: "0.72rem",
+                    fontWeight: 700,
+                    padding: "2px 8px",
+                    borderRadius: "999px",
+                    backgroundColor: "var(--color-danger-bg)",
+                    border: "1px solid var(--color-danger-border)",
+                    color: "var(--color-danger-text)",
+                  }}
+                >
+                  폐업·종료 기준 {closeDate}
+                </span>
+              )}
+            </div>
+            <p
+              style={{
+                margin: "6px 0 0 0",
+                fontSize: "0.84rem",
+                color: "var(--color-text-sub)",
+                lineHeight: 1.55,
+                wordBreak: "keep-all",
+              }}
+            >
+              <strong>{business.b_nm}</strong>은(는) 현재 <strong>{statusLabel}·파산 관련 상태</strong>로 확인되어 신규 용역계약서·견적서·발주서 1초 자동 생성을 차단했습니다. 매입세액 불공제 및 미수금 사고 예방을 위해 정상 계속사업자 여부를 확인하세요.
+            </p>
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "8px",
+            alignItems: "center",
+            paddingTop: "10px",
+            borderTop: "1px dashed var(--color-danger-border)",
+          }}
+        >
+          <Link
+            href={replacementHref}
+            prefetch={false}
+            className="btn-primary"
+            style={{
+              textDecoration: "none",
+              fontSize: "0.83rem",
+              fontWeight: 800,
+              padding: "9px 14px",
+              borderRadius: "10px",
+            }}
+          >
+            동일 업종·지역 정상 기업 더 보기 ➔
+          </Link>
+          <Link
+            href="/form/generic_certification_of_contents"
+            prefetch={false}
+            onClick={handlePreparePrefill}
+            style={{
+              textDecoration: "none",
+              fontSize: "0.82rem",
+              fontWeight: 700,
+              padding: "9px 14px",
+              borderRadius: "10px",
+              border: "1px solid var(--color-danger-border)",
+              backgroundColor: "var(--bg-color-card)",
+              color: "var(--color-danger-text)",
+            }}
+          >
+            채권 정리용 내용증명 작성 ➔
+          </Link>
+        </div>
+
+        {alternativeCompanies.length > 0 && (
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px" }}>
+            <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--color-text-desc)" }}>
+              대체 추천 계속사업자:
+            </span>
+            {alternativeCompanies.slice(0, 3).map((alt) => (
+              <Link
+                key={alt.bNo}
+                href={`/biz/${alt.bNo}`}
+                prefetch={false}
+                style={{
+                  fontSize: "0.77rem",
+                  fontWeight: 700,
+                  padding: "4px 10px",
+                  borderRadius: "999px",
+                  backgroundColor: "var(--bg-color-card)",
+                  border: "1px solid var(--color-border)",
+                  color: "var(--color-text-main)",
+                  textDecoration: "none",
+                }}
+              >
+                ✓ {alt.name}
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <>
@@ -415,7 +577,7 @@ export default function QuickContractModal({ business }: QuickContractModalProps
               animation: "slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1)",
             }}
           >
-            <div style={{ display: "flex", justifyContent: "center", marginBottom: "12px" }}>
+            <div className="modal-drag-handle" style={{ display: "flex", justifyContent: "center", marginBottom: "12px" }}>
               <div style={{ width: "40px", height: "4px", borderRadius: "2px", backgroundColor: "var(--color-border)" }} />
             </div>
 

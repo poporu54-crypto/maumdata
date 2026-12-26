@@ -186,11 +186,11 @@ export async function POST(req: NextRequest) {
       if (ok) checksumValidList.push(bNo);
     }
 
-    // 1) 유효 번호만 국세청 1회 배치 호출 + 2) 우리 DB 상호/대표자 PK 배열 단건 조회 병렬 수행
+    // 1) 유효 번호만 국세청 1회 배치 호출 + 2) 우리 DB 상호/대표자/최근 기록 PK 배열 단건 조회 병렬 수행
     const [ntsBatch, dbRowsRes] = await Promise.all([
       checksumValidList.length > 0 ? getNtsBatchCompanyStatus(checksumValidList) : Promise.resolve([]),
       query(
-        `SELECT b_no, b_nm, p_nm, b_sector, b_stt_cd, tax_type_cd
+        `SELECT b_no, b_nm, p_nm, b_sector, b_stt, b_stt_cd, tax_type, tax_type_cd, nts_last_sync_at
          FROM public.businesses
          WHERE b_no = ANY($1::varchar[])`,
         [orderedUnique]
@@ -198,6 +198,128 @@ export async function POST(req: NextRequest) {
     ]);
 
     if (checksumValidList.length > 0 && ntsBatch === null) {
+      // 가짜 실시간 상태 생성 금지: DB에 실기록이 존재하는 기업만 "실시간 미확인 (DB 참고)"로 투명 표기
+      if (dbRowsRes.rows.length > 0) {
+        const fallbackMap = new Map<string, any>();
+        for (const r of dbRowsRes.rows) {
+          fallbackMap.set(String(r.b_no), r);
+        }
+
+        let cautionCount = 0;
+        let dangerCount = 0;
+        let invalidChecksumCount = 0;
+
+        const fallbackResults: BulkCheckResultItem[] = orderedUnique.map((bNo, idx) => {
+          const isChecksumOk = Boolean(checksumMap.get(bNo));
+          const r = fallbackMap.get(bNo);
+          const validName =
+            r?.b_nm && r.b_nm !== "상호 정보 없음" && r.b_nm !== "상호 미등록 사업자"
+              ? String(r.b_nm)
+              : null;
+          if (!isChecksumOk) {
+            dangerCount++;
+            invalidChecksumCount++;
+            return {
+              inputOrder: idx + 1,
+              bNo,
+              formattedBNo: formatBizNo10(bNo),
+              companyName: validName,
+              representative: r?.p_nm && r.p_nm !== "-" ? String(r.p_nm) : null,
+              sector: r?.b_sector && r.b_sector !== "-" ? String(r.b_sector) : null,
+              inDatabase: Boolean(r),
+              checksumValid: false,
+              statusLevel: "danger",
+              statusBadge: "번호형식 오류",
+              bSttCd: "",
+              bStt: "검증번호(체크섬) 불일치",
+              taxTypeCd: "",
+              taxType: "오타 의심 번호",
+              endDt: "",
+              taxTypeChangeDt: "",
+              rbfTaxType: "",
+              advisoryNote: "대한민국 사업자등록번호 검증 규칙과 일치하지 않습니다. 숫자 오타를 확인해 주세요.",
+            };
+          }
+
+          const sttCodeDb = String(r?.b_stt_cd || "").trim();
+          const sttTextDb = String(r?.b_stt || "").trim();
+          const isClosedDb = sttCodeDb === "03" || sttTextDb.includes("폐업");
+          const isSuspendedDb = sttCodeDb === "02" || sttTextDb.includes("휴업");
+          const syncDt = r?.nts_last_sync_at
+            ? new Date(r.nts_last_sync_at).toISOString().slice(0, 10)
+            : "";
+
+          if (isClosedDb || isSuspendedDb) {
+            dangerCount++;
+            return {
+              inputOrder: idx + 1,
+              bNo,
+              formattedBNo: formatBizNo10(bNo),
+              companyName: validName,
+              representative: r?.p_nm && r.p_nm !== "-" ? String(r.p_nm) : null,
+              sector: r?.b_sector && r.b_sector !== "-" ? String(r.b_sector) : null,
+              inDatabase: true,
+              checksumValid: true,
+              statusLevel: "danger",
+              statusBadge: isClosedDb ? "폐업 (DB 기준 · 실시간 미확인)" : "휴업 (DB 기준 · 실시간 미확인)",
+              bSttCd: sttCodeDb || (isClosedDb ? "03" : "02"),
+              bStt: `${sttTextDb || (isClosedDb ? "폐업자" : "휴업자")} (DB 기록${syncDt ? ` · ${syncDt}` : ""})`,
+              taxTypeCd: String(r?.tax_type_cd || ""),
+              taxType: isClosedDb
+                ? "세금계산서 발행 불가 (DB 기준 폐업)"
+                : r?.tax_type
+                  ? `${String(r.tax_type)} (DB 참고)`
+                  : "휴업 상태 (거래 전 확인 필요)",
+              endDt: "",
+              taxTypeChangeDt: "",
+              rbfTaxType: "",
+              advisoryNote: "DB 최근 기록상 휴·폐업으로 확인된 사업자입니다. 국세청 실시간 복구 후 재확인이 필요하며 거래를 보류하세요.",
+            };
+          }
+
+          cautionCount++;
+          return {
+            inputOrder: idx + 1,
+            bNo,
+            formattedBNo: formatBizNo10(bNo),
+            companyName: validName,
+            representative: r?.p_nm && r.p_nm !== "-" ? String(r.p_nm) : null,
+            sector: r?.b_sector && r.b_sector !== "-" ? String(r.b_sector) : null,
+            inDatabase: Boolean(r),
+            checksumValid: true,
+            statusLevel: "caution",
+            statusBadge: r ? "실시간 미확인 (DB 참고)" : "실시간 미확인",
+            bSttCd: "",
+            bStt: r?.b_stt ? `${String(r.b_stt)} (DB 최근기록${syncDt ? ` · ${syncDt}` : ""})` : "실시간 미확인",
+            taxTypeCd: "",
+            taxType: r?.tax_type ? `${String(r.tax_type)} (DB 참고)` : "",
+            endDt: "",
+            taxTypeChangeDt: "",
+            rbfTaxType: "",
+            advisoryNote: "국세청 실시간 API 지연으로 최근 DB 기록만 표시되었습니다. 세금계산서 발행 전 재검증이 필요합니다.",
+          };
+        });
+
+        return NextResponse.json(
+          {
+            success: true,
+            partialFallback: true,
+            warning:
+              "국세청 실시간 상태조회 API 응답이 일시 지연되어 마음데이타 DB에 최근 기록된 기업 참고 정보만 먼저 표시합니다. 실시간 납세상태는 복구 후 다시 검증해 주세요.",
+            checkedAt: new Date().toISOString(),
+            summary: {
+              total: fallbackResults.length,
+              safeCount: 0,
+              cautionCount,
+              dangerCount,
+              invalidChecksumCount,
+            },
+            results: fallbackResults,
+          },
+          { headers: { "Cache-Control": "private, no-store, max-age=0" } }
+        );
+      }
+
       return NextResponse.json(
         { error: "국세청 실시간 상태조회 API 응답이 일시 지연되고 있습니다. 잠시 후 다시 시도해 주세요." },
         { status: 502 }

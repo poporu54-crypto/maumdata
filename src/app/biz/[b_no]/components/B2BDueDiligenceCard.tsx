@@ -152,15 +152,16 @@ export default function B2BDueDiligenceCard({
 }: B2BDueDiligenceCardProps) {
   const items: ChecklistItem[] = [];
 
-  // 1. 국세청 사업자 상태
+  // 1. 국세청 사업자 상태 (폐업·휴업 판정을 과세유형 섹션에서도 참조하기 위해 상단 승격)
   const cleanStt = isMeaningful(bStt) ? bStt.trim() : null;
   const cleanSttCd = (bSttCd || "").trim();
   const formattedCloseDt = formatDotDate(ntsCloseDate);
-  if (cleanStt || cleanSttCd) {
-    const isClosed = cleanSttCd === "03" || Boolean(cleanStt?.includes("폐업"));
-    const isSuspended = cleanSttCd === "02" || Boolean(cleanStt?.includes("휴업"));
-    const isActive = cleanSttCd === "01" || Boolean(cleanStt?.includes("계속"));
+  const isClosed = cleanSttCd === "03" || Boolean(cleanStt?.includes("폐업"));
+  const isSuspended = cleanSttCd === "02" || Boolean(cleanStt?.includes("휴업"));
+  const isActive = cleanSttCd === "01" || Boolean(cleanStt?.includes("계속"));
+  const isClosedOrSuspended = isClosed || isSuspended;
 
+  if (cleanStt || cleanSttCd) {
     if (isClosed) {
       items.push({
         id: "nts-status",
@@ -211,7 +212,18 @@ export default function B2BDueDiligenceCard({
       : "";
 
   if (cleanTax) {
-    if (cleanTax.includes("일반과세자")) {
+    if (isClosedOrSuspended) {
+      items.push({
+        id: "tax-type",
+        dimension: "과세유형 · 세금계산서",
+        status: "danger",
+        badgeLabel: isClosed ? "세금계산서 불가 (폐업)" : "발행 중단 주의 (휴업)",
+        headline: isClosed ? `${cleanTax} (폐업 전 과세유형)` : `${cleanTax} (휴업 중)`,
+        detail: isClosed
+          ? `폐업일${formattedCloseDt ? `(${formattedCloseDt})` : ""} 이후 발행·수취된 세금계산서는 매입세액 공제가 불가능하며 가산세 위험이 있습니다.${taxHistoryNote}`
+          : `휴업 기간 중 세금계산서 수취 시 매입세액 불공제 위험이 있으니 실제 영업 재개 여부를 반드시 확인하세요.${taxHistoryNote}`,
+      });
+    } else if (cleanTax.includes("일반과세자")) {
       items.push({
         id: "tax-type",
         dimension: "과세유형 · 세금계산서",
@@ -580,6 +592,55 @@ export default function B2BDueDiligenceCard({
           );
         })}
       </div>
+
+      {isClosedOrSuspended && (
+        <div
+          role="alert"
+          style={{
+            padding: "16px 18px",
+            borderRadius: "12px",
+            border: "1.5px solid var(--color-danger-border)",
+            backgroundColor: "var(--color-danger-bg)",
+            display: "flex",
+            flexDirection: "column",
+            gap: "8px",
+          }}
+        >
+          <div
+            style={{
+              fontSize: "0.9rem",
+              fontWeight: 850,
+              color: "var(--color-danger-text)",
+              display: "flex",
+              alignItems: "center",
+              gap: "6px",
+            }}
+          >
+            <span aria-hidden="true">🚨</span>
+            <span>{isClosed ? "폐업" : "휴업"} 거래처 실무 대응 체크리스트</span>
+          </div>
+          <ul
+            style={{
+              margin: 0,
+              paddingLeft: "18px",
+              fontSize: "0.81rem",
+              color: "var(--color-text-main)",
+              lineHeight: 1.65,
+              wordBreak: "keep-all",
+            }}
+          >
+            <li>
+              <strong>매입세액 불공제 예방:</strong> {isClosed ? "폐업일 이후" : "휴업 기간 중"} 세금계산서 수취·대금 선지급을 즉시 중단하세요.
+            </li>
+            <li>
+              <strong>기거래 미수금 · 채권 확인:</strong> 기존 계약 잔금이나 파산·회생 채권신고 기한이 있는 경우 내용증명 및 증빙을 확보하세요.
+            </li>
+            <li>
+              <strong>대체 계속사업자 재선정:</strong> 신규 발주·용역 계약은 아래 추천된 동일 업종·지역 정상 영업 기업으로 전환하세요.
+            </li>
+          </ul>
+        </div>
+      )}
 
       <p
         style={{

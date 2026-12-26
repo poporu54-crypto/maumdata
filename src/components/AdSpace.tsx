@@ -59,6 +59,13 @@ export default function AdSpace({
     const insEl = insRef.current;
     if (!insEl) return;
 
+    // 로컬 개발/QA 호스트에서는 외부 광고 에러 박스 방지 위해 즉시 접음
+    const host = window.location.hostname;
+    if (host === "localhost" || host === "127.0.0.1" || host === "::1") {
+      setStatus("unfilled");
+      return;
+    }
+
     const checkStatus = () => {
       const adStatus = insEl.getAttribute("data-ad-status");
       if (adStatus === "unfilled") {
@@ -74,36 +81,51 @@ export default function AdSpace({
 
     if (checkStatus()) return;
 
-    const observer = new MutationObserver(() => {
+    const mutObserver = new MutationObserver(() => {
       checkStatus();
     });
-    observer.observe(insEl, { attributes: true, attributeFilter: ["data-ad-status"] });
+    mutObserver.observe(insEl, { attributes: true, attributeFilter: ["data-ad-status"] });
 
-    if (!pushedRef.current && !insEl.getAttribute("data-adsbygoogle-status")) {
+    let resizeObserver: ResizeObserver | null = null;
+    const tryPushAd = () => {
+      if (pushedRef.current || insEl.getAttribute("data-adsbygoogle-status")) return true;
+      // 숨김 탭(display: none) 등 폭 0px 상태에서 push() 시 availableWidth=0 TagError 원천 차단
+      if (insEl.offsetWidth < 120) return false;
       pushedRef.current = true;
       try {
         ((window as unknown as { adsbygoogle?: unknown[] }).adsbygoogle =
           (window as unknown as { adsbygoogle?: unknown[] }).adsbygoogle || []).push({});
       } catch {
         setStatus("unfilled");
-        observer.disconnect();
-        return;
+        mutObserver.disconnect();
       }
+      return true;
+    };
+
+    if (!tryPushAd() && typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(() => {
+        if (tryPushAd() && resizeObserver) {
+          resizeObserver.disconnect();
+          resizeObserver = null;
+        }
+      });
+      resizeObserver.observe(insEl);
     }
 
+    // 실제 data-ad-status="filled"가 확인되지 않으면 무조건 unfilled로 접음
     const fallbackTimer = window.setTimeout(() => {
       const currentStatus = insEl.getAttribute("data-ad-status");
-      const hasIframe = Boolean(insEl.querySelector("iframe"));
-      if (currentStatus === "unfilled" || (currentStatus !== "filled" && !hasIframe)) {
-        setStatus("unfilled");
-      } else if (currentStatus === "filled" || hasIframe) {
+      if (currentStatus === "filled") {
         setStatus("filled");
+      } else {
+        setStatus("unfilled");
       }
     }, 3500);
 
     return () => {
       window.clearTimeout(fallbackTimer);
-      observer.disconnect();
+      mutObserver.disconnect();
+      resizeObserver?.disconnect();
     };
   }, [adType, targetClient, targetSlot]);
 
@@ -113,7 +135,7 @@ export default function AdSpace({
 
   const resolvedMinHeight = minHeight ?? getDefaultMinHeight(adType, format);
   const reservedPx = `${resolvedMinHeight}px`;
-  const shouldCollapse = status === "unfilled" && !reserveSpace;
+  const shouldCollapse = status !== "filled" && !reserveSpace;
 
   const safeMaxWidth =
     typeof style.maxWidth === "string" && style.maxWidth !== "100%"
@@ -155,7 +177,8 @@ export default function AdSpace({
   return (
     <div
       className={`ad-wrapper ad-container no-print ${reserveSpace ? "ad-reserve-space" : "ad-collapsible"}`}
-      aria-hidden={status === "unfilled" ? true : undefined}
+      data-ad-collapsed={shouldCollapse ? "true" : "false"}
+      aria-hidden={status !== "filled" ? true : undefined}
       style={{
         borderRadius: "12px",
         textAlign: "center",
@@ -165,14 +188,14 @@ export default function AdSpace({
         minHeight: shouldCollapse ? 0 : reservedPx,
         maxHeight: shouldCollapse ? "0px" : "none",
         opacity: shouldCollapse ? 0 : 1,
-        pointerEvents: status === "unfilled" ? "none" : "auto",
+        pointerEvents: status !== "filled" ? "none" : "auto",
         position: "relative",
         zIndex: 1,
         isolation: "isolate",
         width: "100%",
         maxWidth: safeMaxWidth,
         minWidth: 0,
-        overflow: shouldCollapse ? "hidden" : "visible",
+        overflow: "hidden",
         boxSizing: "border-box",
         transition: shouldCollapse
           ? "max-height 0.25s ease, margin 0.25s ease, opacity 0.2s ease"
@@ -190,7 +213,7 @@ export default function AdSpace({
             minWidth: 0,
             minHeight: shouldCollapse ? 0 : reservedPx,
             maxHeight: shouldCollapse ? "0px" : "none",
-            overflow: shouldCollapse ? "hidden" : "visible",
+            overflow: "hidden",
             backgroundColor: "transparent",
             colorScheme: "light",
             boxSizing: "border-box",
@@ -211,7 +234,7 @@ export default function AdSpace({
             minWidth: 0,
             minHeight: shouldCollapse ? 0 : reservedPx,
             maxHeight: shouldCollapse ? "0px" : "none",
-            overflow: shouldCollapse ? "hidden" : "visible",
+            overflow: "hidden",
             backgroundColor: "transparent",
             colorScheme: "light",
             boxSizing: "border-box",

@@ -164,6 +164,7 @@ export default function BulkCheckClient() {
   const [rawInput, setRawInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [warningMsg, setWarningMsg] = useState("");
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [results, setResults] = useState<BulkCheckResultItem[]>([]);
   const [summary, setSummary] = useState<{
@@ -183,6 +184,7 @@ export default function BulkCheckClient() {
   const [batchCursor, setBatchCursor] = useState(0);
   const [watchlist, setWatchlist] = useState<WatchlistEntry[]>([]);
   const [watchlistLoading, setWatchlistLoading] = useState(false);
+  const [watchlistSavedFlash, setWatchlistSavedFlash] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -322,6 +324,7 @@ export default function BulkCheckClient() {
     const isAppend = Boolean(options?.append);
     setLoading(true);
     setErrorMsg("");
+    setWarningMsg("");
     if (!isAppend) setFilterTab("all");
     vibrateDevice(20);
 
@@ -334,6 +337,9 @@ export default function BulkCheckClient() {
       const json = await res.json();
       if (!res.ok || !json.success) {
         throw new Error(json.error || "상태 조회 요청 처리에 실패했습니다.");
+      }
+      if (json.partialFallback && json.warning) {
+        setWarningMsg(String(json.warning));
       }
       const fetched: BulkCheckResultItem[] = Array.isArray(json.results) ? json.results : [];
       if (isAppend) {
@@ -390,6 +396,8 @@ export default function BulkCheckClient() {
       checkedAt || undefined
     );
     setWatchlist(entries);
+    setWatchlistSavedFlash(true);
+    window.setTimeout(() => setWatchlistSavedFlash(false), 2600);
     vibrateDevice(20);
     showAppToast(
       changedCount > 0
@@ -932,6 +940,26 @@ export default function BulkCheckClient() {
           </button>
         </div>
 
+        {warningMsg && (
+          <div
+            role="status"
+            style={{
+              marginTop: "14px",
+              padding: "12px 16px",
+              borderRadius: "10px",
+              backgroundColor: "var(--color-warning-bg)",
+              border: "1px solid var(--color-warning-border)",
+              color: "var(--color-warning-text)",
+              fontSize: "0.85rem",
+              fontWeight: 700,
+              lineHeight: 1.5,
+              wordBreak: "keep-all",
+            }}
+          >
+            ⚠️ {warningMsg}
+          </div>
+        )}
+
         {errorMsg && (
           <div
             style={{
@@ -1431,15 +1459,24 @@ export default function BulkCheckClient() {
                 style={{
                   padding: "8px 13px",
                   borderRadius: "10px",
-                  border: "1px solid var(--color-info-border)",
-                  backgroundColor: "var(--color-info-bg)",
-                  color: "var(--color-info-text)",
+                  border: watchlistSavedFlash
+                    ? "1px solid var(--color-success-border)"
+                    : "1px solid var(--color-info-border)",
+                  backgroundColor: watchlistSavedFlash
+                    ? "var(--color-success-bg)"
+                    : "var(--color-info-bg)",
+                  color: watchlistSavedFlash
+                    ? "var(--color-success-text)"
+                    : "var(--color-info-text)",
                   fontSize: "0.8rem",
                   fontWeight: 800,
                   cursor: "pointer",
+                  transition: "all 0.2s ease",
                 }}
               >
-                ⭐ 워치리스트 저장 ({results.length}건)
+                {watchlistSavedFlash
+                  ? `✓ 워치리스트 저장 완료 (총 ${watchlist.length}개사)`
+                  : `⭐ 워치리스트 저장 (${results.length}건)`}
               </button>
 
               <button
@@ -1487,6 +1524,9 @@ export default function BulkCheckClient() {
               padding: 0,
             }}
           >
+            <div className="bulk-mobile-scroll-hint" aria-hidden="true">
+              ← 표를 좌우로 밀어 과세유형 · 실무 체크를 확인하세요 →
+            </div>
             <table
               style={{
                 width: "100%",
@@ -1535,20 +1575,20 @@ export default function BulkCheckClient() {
                       <td style={{ padding: "13px 14px", color: "var(--color-text-desc)", fontWeight: 700 }}>
                         {row.inputOrder}
                       </td>
-                      <td style={{ padding: "13px 14px", fontFamily: "monospace", fontWeight: 700 }}>
+                      <td style={{ padding: "13px 14px", fontFamily: "monospace", fontWeight: 700, whiteSpace: "nowrap" }}>
                         {row.checksumValid ? (
                           <Link
                             href={`/biz/${row.bNo}`}
                             prefetch={false}
-                            style={{ color: "var(--color-primary)", textDecoration: "none" }}
+                            style={{ color: "var(--color-primary)", textDecoration: "none", whiteSpace: "nowrap" }}
                           >
                             {row.formattedBNo} ↗
                           </Link>
                         ) : (
-                          <span style={{ color: "var(--color-danger-text)" }}>{row.formattedBNo}</span>
+                          <span style={{ color: "var(--color-danger-text)", whiteSpace: "nowrap" }}>{row.formattedBNo}</span>
                         )}
                       </td>
-                      <td style={{ padding: "13px 14px" }}>
+                      <td style={{ padding: "13px 14px", minWidth: "120px", wordBreak: "keep-all" }}>
                         {row.companyName ? (
                           <div>
                             <Link

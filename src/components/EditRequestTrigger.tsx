@@ -1,11 +1,39 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 
 const EditRequestModal = dynamic(() => import("./EditRequestModal"), {
   ssr: false,
 });
+
+export function InlineEditErrorButton({ label = "오류 제보" }: { label?: string }) {
+  return (
+    <button
+      type="button"
+      className="no-print"
+      onClick={() => {
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("maumdata-open-edit-request"));
+        }
+      }}
+      style={{
+        padding: "1px 6px",
+        borderRadius: "6px",
+        border: "1px solid var(--color-border)",
+        backgroundColor: "transparent",
+        color: "var(--color-text-desc)",
+        fontSize: "0.66rem",
+        fontWeight: 700,
+        cursor: "pointer",
+        whiteSpace: "nowrap",
+        lineHeight: 1.4,
+      }}
+    >
+      {label}
+    </button>
+  );
+}
 
 interface EditRequestTriggerProps {
   bNo: string;
@@ -23,6 +51,12 @@ export default function EditRequestTrigger({
   currentDescription
 }: EditRequestTriggerProps) {
   const [isOpen, setIsOpen] = useState(false);
+
+  React.useEffect(() => {
+    const handleOpen = () => setIsOpen(true);
+    window.addEventListener("maumdata-open-edit-request", handleOpen);
+    return () => window.removeEventListener("maumdata-open-edit-request", handleOpen);
+  }, []);
 
   return (
     <>

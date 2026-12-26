@@ -5,7 +5,7 @@ import Link from "next/link";
 
 // 외부 공통 컴포넌트 임포트
 import AdBanner from "@/components/AdBanner";
-import EditRequestTrigger from "@/components/EditRequestTrigger";
+import EditRequestTrigger, { InlineEditErrorButton } from "@/components/EditRequestTrigger";
 import B2BColorStatus from "@/components/B2BColorStatus";
 
 // 분리한 유틸 헬퍼 및 데이터 로더 임포트
@@ -1061,7 +1061,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
             <BizStickyNav />
             
             {/* 기업 요약 헤더 카드 */}
-            <div id="section-overview" className="card" style={{ padding: "32px", display: "flex", flexDirection: "column", gap: "16px", scrollMarginTop: "120px" }}>
+            <div id="section-overview" className="card biz-anchor-section" style={{ padding: "32px", display: "flex", flexDirection: "column", gap: "16px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px" }}>
 
                 <div style={{ minWidth: 0, maxWidth: "100%" }}>
@@ -1202,6 +1202,72 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
               </p>
 
               {!isInvalid && !isNew && business && (
+                <div
+                  aria-label="5초 B2B 거래처 핵심 요약"
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 165px), 1fr))",
+                    gap: "10px",
+                    padding: "14px 16px",
+                    borderRadius: "14px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-main)",
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--color-text-desc)", marginBottom: "3px" }}>
+                      영업 상태
+                    </div>
+                    <div style={{ fontSize: "0.86rem", fontWeight: 800, color: bizLifecycle.blockExternalHomepage ? "var(--color-danger-text)" : "var(--color-success-text)", wordBreak: "keep-all" }}>
+                      {apiStatus?.b_stt || business.bStt || "계속사업자"}
+                    </div>
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--color-text-desc)", marginBottom: "3px" }}>
+                      과세 유형
+                    </div>
+                    <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--color-text-main)", wordBreak: "keep-all" }}>
+                      {apiStatus?.tax_type || business.taxType || "-"}
+                    </div>
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--color-text-desc)", marginBottom: "3px" }}>
+                      대표자
+                    </div>
+                    <div style={{ fontSize: "0.84rem", fontWeight: 700, color: "var(--color-text-main)", wordBreak: "keep-all" }}>
+                      {business.p_nm && business.p_nm !== "-" ? business.p_nm : "-"}
+                    </div>
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: "0.7rem", fontWeight: 700, color: "var(--color-text-desc)", marginBottom: "3px" }}>
+                      <span>대표전화</span>
+                      <InlineEditErrorButton label="수정 제안" />
+                    </div>
+                    <div style={{ fontSize: "0.84rem", fontWeight: 700, color: "var(--color-text-main)", whiteSpace: "nowrap" }}>
+                      {formatKoreanPhone(effectivePhoneRaw)}
+                    </div>
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--color-text-desc)", marginBottom: "3px" }}>
+                      업종
+                    </div>
+                    <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--color-text-main)", wordBreak: "keep-all", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={business.b_sector || ""}>
+                      {business.b_sector && business.b_sector !== "-" ? business.b_sector : "-"}
+                    </div>
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: "0.7rem", fontWeight: 700, color: "var(--color-text-desc)", marginBottom: "3px" }}>
+                      <span>소재지</span>
+                      <InlineEditErrorButton label="오류 제보" />
+                    </div>
+                    <div style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--color-text-main)", wordBreak: "keep-all", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={business.b_adr || ""}>
+                      {isValidAddr(business.b_adr) ? business.b_adr : "-"}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {!isInvalid && !isNew && business && (
                 <BizQuickActions
                   bNo={cleanBNo}
                   formattedBNo={formattedBNo}
@@ -1294,7 +1360,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                 )
               ))}
 
-            {/* 기업 맞춤 서식 1초 생성 모달 */}
+            {/* 기업 맞춤 서식 1초 생성 모달 (폐업·휴업·파산 법인은 자동 거래 잠금 + 대체 기업 추천) */}
             {!isNew && business && (
               <div className="no-print">
                 <QuickContractModal
@@ -1305,6 +1371,25 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                     b_adr: business.b_adr || "",
                     b_sector: business.b_sector || ""
                   }}
+                  bStt={apiStatus?.b_stt || business.bStt}
+                  bSttCd={apiStatus?.b_stt_cd || business.bSttCd}
+                  closeDate={resolvedNtsCloseDateDot}
+                  isClosedOrSuspended={bizLifecycle.blockExternalHomepage}
+                  replacementHref={
+                    industrySlug
+                      ? `/directory/industry/${industrySlug}`
+                      : regionSlug
+                        ? `/directory/region/${regionSlug}`
+                        : "/directory"
+                  }
+                  alternativeCompanies={(relatedBusinesses || [])
+                    .filter((rb: any) => rb?.b_no && rb?.b_nm && (!rb.b_stt_cd || rb.b_stt_cd === "01"))
+                    .slice(0, 3)
+                    .map((rb: any) => ({
+                      bNo: String(rb.b_no),
+                      name: String(rb.b_nm),
+                      sector: rb.b_sector ? String(rb.b_sector) : undefined,
+                    }))}
                 />
               </div>
             )}
@@ -1597,6 +1682,38 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                       </span>
                     </div>
                   )}
+                  {!isNew &&
+                    !bizLifecycle.blockExternalHomepage &&
+                    !isVerifiedCustom &&
+                    (!effectiveHomepageRaw ||
+                      effectiveHomepageRaw.trim() === "-" ||
+                      !effectivePhoneRaw ||
+                      effectivePhoneRaw.trim() === "-") && (
+                      <div
+                        className="no-print"
+                        style={{
+                          marginTop: "6px",
+                          paddingTop: "10px",
+                          borderTop: "1px dashed var(--color-border)",
+                          fontSize: "0.78rem",
+                          color: "var(--color-text-desc)",
+                          lineHeight: 1.5,
+                        }}
+                      >
+                        이 회사의 담당자이신가요?{" "}
+                        <Link
+                          href={`/workspace?claim=${cleanBNo}`}
+                          prefetch={false}
+                          style={{
+                            color: "var(--color-primary)",
+                            fontWeight: 700,
+                            textDecoration: "none",
+                          }}
+                        >
+                          1분 공식 인증으로 연락처·채용공고를 직접 등록하세요 →
+                        </Link>
+                      </div>
+                    )}
                 </div>
               </div>
 
@@ -1815,10 +1932,13 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                       border: "1px solid var(--color-border)",
                     }}>
                       <div style={{ fontSize: "0.78rem", color: "var(--color-text-desc)", fontWeight: 600, marginBottom: "6px" }}>
-                        공시 1인 평균급여
+                        금융위 공시 1인 평균급여
                       </div>
                       <div style={{ fontSize: "1.02rem", fontWeight: 800, color: "var(--color-primary)" }}>
                         {resolvedFscAvgSalaryLabel}
+                      </div>
+                      <div style={{ fontSize: "0.68rem", color: "var(--color-text-desc)", marginTop: "3px" }}>
+                        금융위 기준 · DART 사업보고서 집계 시점과 소폭 차이 가능
                       </div>
                     </div>
                   )}
@@ -1954,8 +2074,42 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
 
                 {/* 실시간 조직 건강도 대시보드 (고용 데이터 존재 시에만 노출) */}
                 {business && hasEmploymentData && (
-                  <div id="section-employment" style={{ scrollMarginTop: "136px" }}>
+                  <div id="section-employment" className="biz-anchor-section">
                     <EmploymentHealthSection business={business} />
+                    {isActiveBiz && (
+                      <div
+                        className="no-print"
+                        style={{
+                          marginTop: "10px",
+                          padding: "11px 16px",
+                          borderRadius: "12px",
+                          border: "1px solid var(--color-border)",
+                          backgroundColor: "var(--bg-color-card)",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          flexWrap: "wrap",
+                          gap: "8px",
+                          fontSize: "0.83rem",
+                        }}
+                      >
+                        <span style={{ color: "var(--color-text-sub)", fontWeight: 600 }}>
+                          📄 이 기업 지원을 준비 중이신가요?
+                        </span>
+                        <Link
+                          href="/form/resume"
+                          prefetch={false}
+                          style={{
+                            color: "var(--color-primary)",
+                            fontWeight: 800,
+                            textDecoration: "none",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          무료 표준 이력서 작성하기 ➔
+                        </Link>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -2099,7 +2253,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                 {/* 재무/고용 요약 대시보드 및 3개년 공식 재무제표 요약 테이블 */}
                 {business &&
                   (hideFinancials ? (
-                    <div id="section-finance" style={{ scrollMarginTop: "136px" }}>
+                    <div id="section-finance" className="biz-anchor-section">
                       <PrivateMetricLockCard
                         kind="financials"
                         companyName={business.b_nm || formattedBNo}
@@ -2107,7 +2261,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                     </div>
                   ) : (
                     (hasFinanceData || hasNpsData) && (
-                      <div id="section-finance" style={{ scrollMarginTop: "136px", display: "flex", flexDirection: "column", gap: "24px" }}>
+                      <div id="section-finance" className="biz-anchor-section" style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
                         <div className="biz-insight-section-wrap">
                           <InsightSection business={business} />
                         </div>
@@ -2170,8 +2324,8 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                   );
                 })()}
 
-                {/* 기업 주변 도보권 점심 맛집 · 비즈니스 미팅 카페 지도 (7일 unstable_cache + 7일 ISR) */}
-                {isValidAddr(business?.b_adr) && (
+                {/* 기업 주변 도보권 점심 맛집 · 비즈니스 미팅 카페 지도 (폐업·휴업·파산 법인은 자동 숨김) */}
+                {isValidAddr(business?.b_adr) && !bizLifecycle.blockExternalHomepage && (
                   <NearbyDiningMapSection
                     targetAddress={business!.b_adr}
                     anchorTitle={business?.b_nm || "사업장"}

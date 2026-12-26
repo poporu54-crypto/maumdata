@@ -92,20 +92,31 @@ export default function BizStickyNav() {
   const navRef = useRef<HTMLElement | null>(null);
   const innerRef = useRef<HTMLDivElement | null>(null);
   const clickLockRef = useRef<{ id: string; targetTop: number; until: number } | null>(null);
+  const correctionTimersRef = useRef<number[]>([]);
   const [visibleSections, setVisibleSections] = useState<NavSection[]>([ALL_SECTIONS[0]]);
   const [activeId, setActiveId] = useState("section-overview");
 
-  // Sticky 상태일 때의 실제 하단 기준 좌표 (스크롤 전 위치에 흔들리지 않도록 computed top + height로 고정 계산)
+  const clearCorrectionTimers = useCallback(() => {
+    for (const timerId of correctionTimersRef.current) {
+      window.clearTimeout(timerId);
+    }
+    correctionTimersRef.current = [];
+  }, []);
+
+  // Sticky 상태일 때의 실제 하단 기준 좌표 (실제 DOM 헤더 높이 + computed sticky top + 내비 높이로 정밀 계산)
   const getStuckBottomOffset = useCallback(() => {
     const isMobile = window.innerWidth <= 768;
+    const headerEl = document.querySelector<HTMLElement>("header.header");
+    const rawHeaderH = headerEl ? Math.ceil(headerEl.getBoundingClientRect().height) : 0;
+    const headerHeight = rawHeaderH > 0 ? rawHeaderH : isMobile ? 101 : 65;
     const navEl = navRef.current;
-    if (navEl) {
-      const computedTop = parseFloat(window.getComputedStyle(navEl).top);
-      const stickyTop = Number.isFinite(computedTop) ? computedTop : (isMobile ? 95 : 64);
-      const navHeight = navEl.getBoundingClientRect().height || 48;
-      return Math.round(stickyTop + navHeight);
-    }
-    return isMobile ? 144 : 114;
+    const rawNavH = navEl ? Math.ceil(navEl.getBoundingClientRect().height) : 0;
+    const navHeight = rawNavH > 0 ? rawNavH : isMobile ? 44 : 52;
+    const computedTop = navEl ? parseFloat(window.getComputedStyle(navEl).top) : headerHeight;
+    const effectiveTop = Number.isFinite(computedTop)
+      ? Math.max(headerHeight, computedTop)
+      : headerHeight;
+    return Math.round(effectiveTop + navHeight);
   }, []);
 
   const syncVisibleSections = useCallback(() => {
@@ -176,11 +187,13 @@ export default function BizStickyNav() {
 
     const releaseClickLock = () => {
       clickLockRef.current = null;
+      clearCorrectionTimers();
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key)) {
         clickLockRef.current = null;
+        clearCorrectionTimers();
       }
     };
 
@@ -203,6 +216,7 @@ export default function BizStickyNav() {
 
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
+      clearCorrectionTimers();
       mutationObserver.disconnect();
       window.removeEventListener("scroll", handleScroll);
       window.removeEventListener("wheel", releaseClickLock);
@@ -210,21 +224,26 @@ export default function BizStickyNav() {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("resize", handleResize);
     };
-  }, [syncVisibleSections, updateActiveSection]);
+  }, [syncVisibleSections, updateActiveSection, clearCorrectionTimers]);
 
   useEffect(() => {
     const inner = innerRef.current;
     if (!inner) return;
     const activeBtn = inner.querySelector<HTMLButtonElement>(`button[data-section-id="${activeId}"]`);
-    if (activeBtn && typeof activeBtn.scrollIntoView === "function") {
-      activeBtn.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
+    if (activeBtn && inner.scrollWidth > inner.clientWidth + 1) {
+      // scrollIntoView()는 페이지 전체 수직 스크롤에 간섭하므로 내비 내부 가로 스크롤만 직접 조작
+      const targetLeft = activeBtn.offsetLeft - (inner.clientWidth - activeBtn.offsetWidth) / 2;
+      inner.scrollTo({ left: Math.max(0, Math.round(targetLeft)), behavior: "smooth" });
     }
   }, [activeId]);
 
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
     if (!el) return;
-    const scrollOffset = getStuckBottomOffset() + 12;
+    clearCorrectionTimers();
+    const gap = window.innerWidth <= 768 ? 16 : 20;
+    const stuckBottom = getStuckBottomOffset();
+    const scrollOffset = stuckBottom + gap;
     const targetTop = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY - scrollOffset));
     clickLockRef.current = {
       id,
@@ -233,7 +252,30 @@ export default function BizStickyNav() {
     };
     setActiveId(id);
     window.scrollTo({ top: targetTop, behavior: "smooth" });
+
+    // 레이아웃 지연·스티키 전환·content-visibility 높이 변화로 인한 오프셋 오차 정밀 보정
+    const correctOffset = () => {
+      const lock = clickLockRef.current;
+      if (!lock || lock.id !== id) return;
+      const targetEl = document.getElementById(id);
+      if (!targetEl) return;
+      const freshGap = window.innerWidth <= 768 ? 16 : 20;
+      const freshBottom = getStuckBottomOffset();
+      const topDelta = targetEl.getBoundingClientRect().top - (freshBottom + freshGap);
+      if (Math.abs(topDelta) > 4) {
+        const correctedTop = Math.max(0, Math.round(window.scrollY + topDelta));
+        window.scrollTo({ top: correctedTop, behavior: "instant" as ScrollBehavior });
+      }
+    };
+    correctionTimersRef.current = [
+      window.setTimeout(correctOffset, 420),
+      window.setTimeout(correctOffset, 850),
+    ];
   };
+
+  if (visibleSections.length <= 1) {
+    return null;
+  }
 
   return (
     <nav ref={navRef} className="biz-sticky-nav" aria-label="기업 정보 섹션 바로가기">

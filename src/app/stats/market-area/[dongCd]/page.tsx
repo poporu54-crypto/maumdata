@@ -128,18 +128,31 @@ export default async function MarketAreaPage({ params }: PageProps) {
   const counts: Record<string, { count: number; name: string; color: string }> = {};
   
   const CATEGORY_COLORS: Record<string, string> = {
-    "음식": "var(--color-primary)",
-    "소매": "#a855f7",
-    "과학·기술": "#06b6d4",
-    "부동산": "#f59e0b",
-    "보건의료": "#ef4444",
-    "교육": "#10b981",
-    "수리·개인": "#fbbf24",
-    "시설관리·임대": "#6366f1",
-    "예술·스포츠": "#f97316",
-    "숙박": "#ec4899",
-    "기타": "#94a3b8"
+    "음식": "#2563eb",
+    "소매": "#7c3aed",
+    "과학·기술": "#0891b2",
+    "부동산": "#d97706",
+    "보건의료": "#dc2626",
+    "교육": "#059669",
+    "수리·개인": "#ea580c",
+    "시설관리·임대": "#4f46e5",
+    "예술·스포츠": "#db2777",
+    "숙박": "#0d9488",
+    "기타": "#64748b",
   };
+  const FALLBACK_PALETTE = [
+    "#2563eb",
+    "#7c3aed",
+    "#0891b2",
+    "#d97706",
+    "#dc2626",
+    "#059669",
+    "#ea580c",
+    "#db2777",
+    "#4f46e5",
+    "#0d9488",
+    "#64748b",
+  ];
 
   storeList.forEach((store) => {
     const rawNm = (store.indsLclsNm || "기타").replace(/ㆍ/g, "·").trim();
@@ -148,21 +161,34 @@ export default async function MarketAreaPage({ params }: PageProps) {
       counts[lNm] = {
         count: 0,
         name: lNm,
-        color: CATEGORY_COLORS[lNm] || CATEGORY_COLORS["기타"],
+        color:
+          CATEGORY_COLORS[lNm] ||
+          FALLBACK_PALETTE[Object.keys(counts).length % FALLBACK_PALETTE.length],
       };
     }
     counts[lNm].count++;
   });
 
-  const chartData = Object.values(counts)
-    .map((item) => ({
+  const sortedCategories = Object.values(counts).sort((a, b) => b.count - a.count);
+  const rawPctSum = sortedCategories.reduce(
+    (acc, item) => acc + (sampleCount > 0 ? parseFloat(((item.count / sampleCount) * 100).toFixed(1)) : 0),
+    0
+  );
+  const chartData = sortedCategories.map((item, idx) => {
+    const basePct = sampleCount > 0 ? parseFloat(((item.count / sampleCount) * 100).toFixed(1)) : 0;
+    const isLast = idx === sortedCategories.length - 1;
+    const adjustedPct = isLast && sampleCount > 0
+      ? Math.max(0.1, parseFloat((basePct + (100 - rawPctSum)).toFixed(1)))
+      : basePct;
+    return {
       ...item,
-      pct: sampleCount > 0 ? parseFloat(((item.count / sampleCount) * 100).toFixed(1)) : 0,
-    }))
-    .sort((a, b) => b.count - a.count);
+      pct: basePct,
+      arcPct: adjustedPct,
+    };
+  });
 
-  // 도넛 차트 세그먼트 오프셋 산출용
-  let accumulatedPct = 25; // 12시 방향부터 시작(SVG 대쉬어레이 오프셋 보정)
+  // 도넛 차트 세그먼트 누적 비중 (12시 방향 = offset 25 기준 시계 방향 100% 빈틈없이 렌더링)
+  let cumulativePct = 0;
 
   // 상위 대표 점포 리스트 (최대 10개)
   const topStores = storeList.slice(0, 10);
@@ -330,16 +356,17 @@ export default async function MarketAreaPage({ params }: PageProps) {
                 <circle cx="21" cy="21" r="15.915" fill="transparent" stroke="var(--color-border)" strokeWidth="4"></circle>
                 
                 {chartData.map((item, idx) => {
-                  const offset = (accumulatedPct - item.pct + 100) % 100;
-                  accumulatedPct = offset;
+                  const dashLen = item.arcPct;
+                  const offset = (125 - cumulativePct) % 100;
+                  cumulativePct += dashLen;
                   return (
-                    <circle 
+                    <circle
                       key={idx}
-                      cx="21" cy="21" r="15.915" 
-                      fill="transparent" 
-                      stroke={item.color} 
+                      cx="21" cy="21" r="15.915"
+                      fill="transparent"
+                      stroke={item.color}
                       strokeWidth="4.5"
-                      strokeDasharray={`${item.pct} ${100 - item.pct}`} 
+                      strokeDasharray={`${dashLen} ${Math.max(0, 100 - dashLen)}`}
                       strokeDashoffset={offset}
                     />
                   );
@@ -616,6 +643,78 @@ export default async function MarketAreaPage({ params }: PageProps) {
                 권역 전체 기업 순위 보기 ➔
               </Link>
             </div>
+
+            {/* 배후 직장인 수요 요약 스트립 + 창업·계약 서식 바로가기 */}
+            {regionHubData?.stats && (
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "12px",
+                  padding: "13px 16px",
+                  borderRadius: "12px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--bg-color-main)",
+                  marginBottom: "14px",
+                }}
+              >
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "14px", alignItems: "center" }}>
+                  <div>
+                    <div style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--color-text-desc)" }}>권역 검증 기업</div>
+                    <div style={{ fontSize: "0.96rem", fontWeight: 850, color: "var(--color-text-main)" }}>
+                      {regionHubData.stats.totalMatchedCount.toLocaleString("ko-KR")}개사
+                    </div>
+                  </div>
+                  <div style={{ width: "1px", height: "26px", backgroundColor: "var(--color-border)" }} />
+                  <div>
+                    <div style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--color-text-desc)" }}>인근 직장인 (국민연금)</div>
+                    <div style={{ fontSize: "0.96rem", fontWeight: 850, color: "var(--color-primary)" }}>
+                      {regionHubData.stats.totalEmployees.toLocaleString("ko-KR")}명
+                    </div>
+                  </div>
+                  {regionHubData.stats.avgSalaryManwon && regionHubData.stats.avgSalaryManwon > 0 && (
+                    <>
+                      <div style={{ width: "1px", height: "26px", backgroundColor: "var(--color-border)" }} />
+                      <div>
+                        <div style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--color-text-desc)" }}>권역 평균 추정연봉</div>
+                        <div style={{ fontSize: "0.96rem", fontWeight: 850, color: "var(--color-text-main)" }}>
+                          약 {regionHubData.stats.avgSalaryManwon.toLocaleString("ko-KR")}만원
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                  {[
+                    { href: "/form/generic_gov_premium_rent", label: "권리금 계약서" },
+                    { href: "/form/generic_gov_commercial_rent", label: "상가 임대차계약서" },
+                    { href: "/form/estimate", label: "납품 견적서" },
+                  ].map((f) => (
+                    <Link
+                      key={f.href}
+                      href={f.href}
+                      prefetch={false}
+                      style={{
+                        padding: "5px 10px",
+                        borderRadius: "999px",
+                        border: "1px solid var(--color-border)",
+                        backgroundColor: "var(--bg-color-card)",
+                        color: "var(--color-text-sub)",
+                        fontSize: "0.75rem",
+                        fontWeight: 700,
+                        textDecoration: "none",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      📝 {f.label}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div
               style={{

@@ -27,6 +27,13 @@ export default function AdBanner({
     const insEl = insRef.current;
     if (!insEl) return;
 
+    // 로컬 개발/QA 호스트에서는 외부 광고 요청 실패로 검은 에러 박스가 겹치지 않도록 즉시 접음
+    const host = window.location.hostname;
+    if (host === "localhost" || host === "127.0.0.1" || host === "::1") {
+      setStatus("unfilled");
+      return;
+    }
+
     const checkStatus = () => {
       const adStatus = insEl.getAttribute("data-ad-status");
       if (adStatus === "unfilled") {
@@ -42,47 +49,65 @@ export default function AdBanner({
 
     if (checkStatus()) return;
 
-    const observer = new MutationObserver(() => {
+    const mutObserver = new MutationObserver(() => {
       checkStatus();
     });
-    observer.observe(insEl, { attributes: true, attributeFilter: ["data-ad-status"] });
+    mutObserver.observe(insEl, { attributes: true, attributeFilter: ["data-ad-status"] });
 
-    if (!pushedRef.current && !insEl.getAttribute("data-adsbygoogle-status")) {
+    let resizeObserver: ResizeObserver | null = null;
+    const tryPushAd = () => {
+      if (pushedRef.current || insEl.getAttribute("data-adsbygoogle-status")) return true;
+      // 숨김 탭(display: none) 등 폭 0px 상태에서 push() 시 availableWidth=0 TagError 방지
+      if (insEl.offsetWidth < 120) return false;
       pushedRef.current = true;
       try {
         ((window as unknown as { adsbygoogle?: unknown[] }).adsbygoogle =
           (window as unknown as { adsbygoogle?: unknown[] }).adsbygoogle || []).push({});
       } catch {
         setStatus("unfilled");
-        observer.disconnect();
-        return;
+        mutObserver.disconnect();
       }
+      return true;
+    };
+
+    if (!tryPushAd() && typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(() => {
+        if (tryPushAd() && resizeObserver) {
+          resizeObserver.disconnect();
+          resizeObserver = null;
+        }
+      });
+      resizeObserver.observe(insEl);
     }
 
-    // 3.5초 대기 후 응답 없는 슬롯을 unfilled로 전환해 빈 여백 정리
+    // 3.5초 대기 후에도 data-ad-status="filled"가 확인되지 않으면 무조건 unfilled로 접음
+    // (빈 iframe 존재만으로 filled로 오인해 검정/네이비 박스가 CTA를 덮는 현상 원천 차단)
     const fallbackTimer = window.setTimeout(() => {
       const currentStatus = insEl.getAttribute("data-ad-status");
-      const hasIframe = Boolean(insEl.querySelector("iframe"));
-      if (currentStatus === "unfilled" || (currentStatus !== "filled" && !hasIframe)) {
-        setStatus("unfilled");
-      } else if (currentStatus === "filled" || hasIframe) {
+      if (currentStatus === "filled") {
         setStatus("filled");
+      } else {
+        setStatus("unfilled");
       }
     }, 3500);
 
     return () => {
       window.clearTimeout(fallbackTimer);
-      observer.disconnect();
+      mutObserver.disconnect();
+      resizeObserver?.disconnect();
     };
   }, []);
 
-  const shouldCollapse = status === "unfilled" && !reserveSpace;
+  // reserveSpace=false(기본)일 때는 loading과 unfilled 모두 0 높이로 접어 두고,
+  // 실제 data-ad-status="filled" 응답이 확인된 경우에만 부드럽게 펼침
+  const shouldCollapse = status !== "filled" && !reserveSpace;
   const reservedPx = `${minHeight}px`;
 
   return (
     <div
       className={`ad-wrapper ad-container no-print ${reserveSpace ? "ad-reserve-space" : "ad-collapsible"}`}
-      aria-hidden={status === "unfilled" ? true : undefined}
+      data-ad-collapsed={shouldCollapse ? "true" : "false"}
+      aria-hidden={status !== "filled" ? true : undefined}
       style={{
         margin: shouldCollapse ? "0" : "20px 0",
         padding: 0,
@@ -93,9 +118,9 @@ export default function AdBanner({
         minHeight: shouldCollapse ? 0 : reservedPx,
         maxHeight: shouldCollapse ? "0px" : "none",
         opacity: shouldCollapse ? 0 : 1,
-        pointerEvents: status === "unfilled" ? "none" : "auto",
+        pointerEvents: status !== "filled" ? "none" : "auto",
         backgroundColor: "transparent",
-        overflow: shouldCollapse ? "hidden" : "visible",
+        overflow: "hidden",
         boxSizing: "border-box",
         position: "relative",
         zIndex: 1,
@@ -115,7 +140,7 @@ export default function AdBanner({
           minWidth: 0,
           minHeight: shouldCollapse ? 0 : reservedPx,
           maxHeight: shouldCollapse ? "0px" : "none",
-          overflow: shouldCollapse ? "hidden" : "visible",
+          overflow: "hidden",
           backgroundColor: "transparent",
           colorScheme: "light",
           boxSizing: "border-box",

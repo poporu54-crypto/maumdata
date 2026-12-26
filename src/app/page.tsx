@@ -976,25 +976,31 @@ export default async function MainPage() {
             </p>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" }}>
-            <Link href="/bulk-check" prefetch={false} className="btn-primary" style={{ textDecoration: "none", fontSize: "0.88rem", padding: "11px 18px" }}>
+            <Link
+              href="/bulk-check"
+              prefetch={false}
+              className="btn-primary"
+              style={{
+                textDecoration: "none",
+                fontSize: "0.88rem",
+                fontWeight: 800,
+                padding: "11px 18px",
+                borderRadius: "10px",
+              }}
+            >
               거래처 일괄 실사
             </Link>
-            <Link href="/workspace" prefetch={false} className="btn-secondary" style={{ textDecoration: "none", fontSize: "0.88rem", padding: "11px 18px" }}>
+            <Link
+              href="/workspace"
+              prefetch={false}
+              className="home-cta-secondary-btn"
+            >
               기업 공식 관리
             </Link>
             <Link
               href="/form"
               prefetch={false}
-              style={{
-                textDecoration: "none",
-                fontSize: "0.88rem",
-                fontWeight: 700,
-                padding: "11px 16px",
-                borderRadius: "10px",
-                border: "1px solid var(--color-border)",
-                color: "var(--color-text-main)",
-                backgroundColor: "var(--bg-color-main)",
-              }}
+              className="home-cta-outline-btn"
             >
               무료 서식 · 전자계약
             </Link>

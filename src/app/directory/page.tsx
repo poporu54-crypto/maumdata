@@ -183,7 +183,7 @@ export default async function DirectoryOverviewPage() {
         >
           <div className="card" style={{ padding: "18px 20px" }}>
             <div style={{ fontSize: "0.76rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
-              검증 계속사업자
+              검증 계속사업자 (6h 스냅샷)
             </div>
             <div style={{ fontSize: "1.42rem", fontWeight: 850, color: "var(--color-text-main)", marginTop: "4px" }}>
               {globalSummary.activeVerifiedCount.toLocaleString("ko-KR")}개사

@@ -278,56 +278,133 @@ export default function DartGoldmineSection({
       </div>
     ));
 
+  const isLikelyDomesticCompanyName = (rawName: string): boolean => {
+    const t = String(rawName || "").trim();
+    if (!t) return false;
+    return /[가-힣]/.test(t);
+  };
+
   const renderInvestmentCards = (list: typeof investments, offset = 0) =>
-    list.map((inv, i) => (
-      <Link
-        key={`${inv.companyName}-${offset + i}`}
-        href={`/search?q=${encodeURIComponent(inv.companyName)}`}
-        prefetch={false}
-        rel="nofollow"
-        className="related-card dg-net-card"
-      >
-        <div className="dg-net-top">
-          <span className="dg-net-name">{inv.companyName}</span>
-          {inv.ownershipPct !== null && <span className="dg-net-pct">지분 {inv.ownershipPct}%</span>}
-        </div>
-        <div className="dg-net-foot">
-          <span>{inv.purpose || "출자 법인"}</span>
-          {inv.bookValue !== null && inv.bookValue > 0 && (
-            <strong className="dg-net-val">장부가 {formatWonCompact(inv.bookValue)}</strong>
-          )}
-        </div>
-      </Link>
-    ));
+    list.map((inv, i) => {
+      const canSearchDomestic = isLikelyDomesticCompanyName(inv.companyName);
+      const cardInner = (
+        <>
+          <div className="dg-net-top">
+            <span className="dg-net-name">{inv.companyName}</span>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: "4px", flexShrink: 0 }}>
+              {!canSearchDomestic && (
+                <span
+                  style={{
+                    fontSize: "0.66rem",
+                    fontWeight: 700,
+                    padding: "1px 6px",
+                    borderRadius: "999px",
+                    backgroundColor: "var(--bg-color-main)",
+                    border: "1px solid var(--color-border)",
+                    color: "var(--color-text-desc)",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  해외/영문
+                </span>
+              )}
+              {inv.ownershipPct !== null && <span className="dg-net-pct">지분 {inv.ownershipPct}%</span>}
+            </div>
+          </div>
+          <div className="dg-net-foot">
+            <span>{inv.purpose || "출자 법인"}</span>
+            {inv.bookValue !== null && inv.bookValue > 0 && (
+              <strong className="dg-net-val">장부가 {formatWonCompact(inv.bookValue)}</strong>
+            )}
+          </div>
+        </>
+      );
+
+      if (!canSearchDomestic) {
+        return (
+          <div key={`${inv.companyName}-${offset + i}`} className="dg-net-card" style={{ cursor: "default" }}>
+            {cardInner}
+          </div>
+        );
+      }
+
+      return (
+        <Link
+          key={`${inv.companyName}-${offset + i}`}
+          href={`/search?q=${encodeURIComponent(inv.companyName)}`}
+          prefetch={false}
+          rel="nofollow"
+          className="related-card dg-net-card"
+        >
+          {cardInner}
+        </Link>
+      );
+    });
 
   const renderSubsidiaryCards = (list: typeof subsidiaries, offset = 0) =>
-    list.map((sub, i) => (
-      <Link
-        key={`${sub.name}-${offset + i}`}
-        href={`/search?q=${encodeURIComponent(sub.name)}`}
-        prefetch={false}
-        rel="nofollow"
-        className="related-card dg-net-card"
-      >
-        <div className="dg-net-top">
-          <span className="dg-net-name">{sub.name.replace(/&amp;/g, "&")}</span>
-          {sub.isMajor && <span className="dg-net-major">주요종속</span>}
-        </div>
-        {sub.business && (
-          <div style={{ fontSize: "0.76rem", color: "var(--color-text-sub)" }}>
-            {sub.business.replace(/&amp;/g, "&")}
+    list.map((sub, i) => {
+      const displayName = sub.name.replace(/&amp;/g, "&");
+      const canSearchDomestic = isLikelyDomesticCompanyName(displayName);
+      const cardInner = (
+        <>
+          <div className="dg-net-top">
+            <span className="dg-net-name">{displayName}</span>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: "4px", flexShrink: 0 }}>
+              {!canSearchDomestic && (
+                <span
+                  style={{
+                    fontSize: "0.66rem",
+                    fontWeight: 700,
+                    padding: "1px 6px",
+                    borderRadius: "999px",
+                    backgroundColor: "var(--bg-color-main)",
+                    border: "1px solid var(--color-border)",
+                    color: "var(--color-text-desc)",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  해외/영문
+                </span>
+              )}
+              {sub.isMajor && <span className="dg-net-major">주요종속</span>}
+            </div>
           </div>
-        )}
-        <div className="dg-net-foot">
-          <span className="dg-net-loc" title={sub.location || sub.basis || ""}>
-            {sub.location || sub.basis || "연결 종속법인"}
-          </span>
-          {sub.totalAssetsMillion !== null && sub.totalAssetsMillion > 0 && (
-            <strong className="dg-net-val">자산 {formatMillionWonCompact(sub.totalAssetsMillion)}</strong>
+          {sub.business && (
+            <div style={{ fontSize: "0.76rem", color: "var(--color-text-sub)" }}>
+              {sub.business.replace(/&amp;/g, "&")}
+            </div>
           )}
-        </div>
-      </Link>
-    ));
+          <div className="dg-net-foot">
+            <span className="dg-net-loc" title={sub.location || sub.basis || ""}>
+              {sub.location || sub.basis || "연결 종속법인"}
+            </span>
+            {sub.totalAssetsMillion !== null && sub.totalAssetsMillion > 0 && (
+              <strong className="dg-net-val">자산 {formatMillionWonCompact(sub.totalAssetsMillion)}</strong>
+            )}
+          </div>
+        </>
+      );
+
+      if (!canSearchDomestic) {
+        return (
+          <div key={`${sub.name}-${offset + i}`} className="dg-net-card" style={{ cursor: "default" }}>
+            {cardInner}
+          </div>
+        );
+      }
+
+      return (
+        <Link
+          key={`${sub.name}-${offset + i}`}
+          href={`/search?q=${encodeURIComponent(sub.name)}`}
+          prefetch={false}
+          rel="nofollow"
+          className="related-card dg-net-card"
+        >
+          {cardInner}
+        </Link>
+      );
+    });
 
   return (
     <section

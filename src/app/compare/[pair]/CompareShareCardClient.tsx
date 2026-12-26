@@ -11,10 +11,14 @@ export interface CompareShareCompanySummary {
   employees: number;
   estimatedSalaryManwon: number | null;
   estimatedSalaryLabel: string | null;
+  disclosedSalaryManwon?: number | null;
+  disclosedSalaryLabel?: string | null;
   revenueLabel: string;
   opMarginLabel: string;
   patentLabel: string;
 }
+
+type SalaryBasisMode = "disclosed" | "nps";
 
 export default function CompareShareCardClient({
   companyA,
@@ -23,21 +27,43 @@ export default function CompareShareCardClient({
   companyA: CompareShareCompanySummary;
   companyB: CompareShareCompanySummary;
 }) {
+  const hasAnyDisclosed = Boolean(
+    (companyA.disclosedSalaryManwon && companyA.disclosedSalaryManwon > 0) ||
+      (companyB.disclosedSalaryManwon && companyB.disclosedSalaryManwon > 0)
+  );
   const [saving, setSaving] = useState(false);
+  const [salaryMode, setSalaryMode] = useState<SalaryBasisMode>(
+    hasAnyDisclosed ? "disclosed" : "nps"
+  );
+
+  const pickSalary = (c: CompareShareCompanySummary) => {
+    if (salaryMode === "disclosed" && c.disclosedSalaryManwon && c.disclosedSalaryLabel) {
+      return {
+        manwon: c.disclosedSalaryManwon,
+        label: c.disclosedSalaryLabel,
+        sourceLabel: "금융위 공시",
+      };
+    }
+    if (c.estimatedSalaryManwon && c.estimatedSalaryLabel) {
+      return {
+        manwon: c.estimatedSalaryManwon,
+        label: c.estimatedSalaryLabel,
+        sourceLabel: "국민연금 추정",
+      };
+    }
+    return { manwon: null, label: null, sourceLabel: null };
+  };
+
+  const salA = pickSalary(companyA);
+  const salB = pickSalary(companyB);
 
   const netA = useMemo(
-    () =>
-      companyA.estimatedSalaryManwon
-        ? estimateNetMonthlySalary2026(companyA.estimatedSalaryManwon)
-        : null,
-    [companyA.estimatedSalaryManwon]
+    () => (salA.manwon ? estimateNetMonthlySalary2026(salA.manwon) : null),
+    [salA.manwon]
   );
   const netB = useMemo(
-    () =>
-      companyB.estimatedSalaryManwon
-        ? estimateNetMonthlySalary2026(companyB.estimatedSalaryManwon)
-        : null,
-    [companyB.estimatedSalaryManwon]
+    () => (salB.manwon ? estimateNetMonthlySalary2026(salB.manwon) : null),
+    [salB.manwon]
   );
 
   const netDiffWon = netA && netB ? netA.netMonthlyWon - netB.netMonthlyWon : null;
@@ -122,9 +148,9 @@ export default function CompareShareCardClient({
           b: companyB.employees > 0 ? `${companyB.employees.toLocaleString("ko-KR")}명` : "-",
         },
         {
-          label: "추정 평균연봉",
-          a: companyA.estimatedSalaryLabel || "-",
-          b: companyB.estimatedSalaryLabel || "-",
+          label: salaryMode === "disclosed" ? "평균연봉 (공시우선)" : "추정 평균연봉 (연금)",
+          a: salA.label ? `${salA.label}` : "-",
+          b: salB.label ? `${salB.label}` : "-",
         },
         {
           label: "예상 세후 월급 (2026)",
@@ -173,7 +199,9 @@ export default function CompareShareCardClient({
       ctx.fillStyle = "#94a3b8";
       ctx.font = "500 17px 'Pretendard', 'Malgun Gothic', sans-serif";
       ctx.fillText(
-        "※ 국민연금 고지액 역산 추정 연봉 및 2026년 4대보험(국민 4.75%, 건보 3.595%, 장기요양 13.14%, 고용 0.9%) 간이 근사 기준",
+        salaryMode === "disclosed"
+          ? "※ 금융위 공시 평균급여 우선(미공시 시 국민연금 역산) 및 2026년 4대보험(국민 4.75%, 건보 3.595%, 장기요양 13.14%, 고용 0.9%) 근사 기준"
+          : "※ 국민연금 고지액 역산 추정 연봉(상한 약 7,908만원) 및 2026년 4대보험 간이 근사 기준",
         64,
         636
       );
@@ -244,28 +272,73 @@ export default function CompareShareCardClient({
               wordBreak: "keep-all",
             }}
           >
-            국민연금 추정 평균연봉 기준 본인 1인·비과세 식대 20만원 가정 간이 근사치입니다.
+            {salaryMode === "disclosed"
+              ? "금융위 공시 1인 평균급여 우선(미공시 시 국민연금 추정) · 본인 1인 · 비과세 식대 20만원 가정 근사치입니다."
+              : "국민연금 추정 평균연봉 기준(상한 연 약 7,908만원 한계 있음) · 본인 1인 · 비과세 식대 20만원 가정 근사치입니다."}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void handleSavePng()}
-          disabled={saving}
-          style={{
-            padding: "10px 16px",
-            borderRadius: "10px",
-            border: "1px solid var(--color-primary)",
-            backgroundColor: "var(--color-primary)",
-            color: "#ffffff",
-            fontSize: "0.84rem",
-            fontWeight: 800,
-            cursor: saving ? "wait" : "pointer",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {saving ? "이미지 생성 중..." : "📸 스펙 비교 카드 PNG 저장"}
-        </button>
+        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+          {hasAnyDisclosed && (
+            <div
+              style={{
+                display: "inline-flex",
+                padding: "3px",
+                borderRadius: "999px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--bg-color-main)",
+              }}
+            >
+              {(
+                [
+                  { key: "disclosed", label: "🏛️ 공시 급여 우선" },
+                  { key: "nps", label: "📊 국민연금 추정" },
+                ] as const
+              ).map((opt) => {
+                const active = salaryMode === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setSalaryMode(opt.key)}
+                    style={{
+                      padding: "6px 11px",
+                      borderRadius: "999px",
+                      border: "none",
+                      backgroundColor: active ? "var(--color-primary)" : "transparent",
+                      color: active ? "#ffffff" : "var(--color-text-sub)",
+                      fontSize: "0.76rem",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => void handleSavePng()}
+            disabled={saving}
+            style={{
+              padding: "10px 16px",
+              borderRadius: "10px",
+              border: "1px solid var(--color-primary)",
+              backgroundColor: "var(--color-primary)",
+              color: "#ffffff",
+              fontSize: "0.84rem",
+              fontWeight: 800,
+              cursor: saving ? "wait" : "pointer",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {saving ? "이미지 생성 중..." : "📸 스펙 비교 카드 PNG 저장"}
+          </button>
+        </div>
       </div>
 
       {(netA || netB) && (
@@ -278,9 +351,9 @@ export default function CompareShareCardClient({
             }}
           >
             {[
-              { company: companyA, net: netA, tone: "var(--color-info-text)" },
-              { company: companyB, net: netB, tone: "var(--color-success-text)" },
-            ].map(({ company, net, tone }) => (
+              { company: companyA, net: netA, sal: salA, tone: "var(--color-info-text)" },
+              { company: companyB, net: netB, sal: salB, tone: "var(--color-success-text)" },
+            ].map(({ company, net, sal, tone }) => (
               <div
                 key={company.bNo}
                 style={{
@@ -293,8 +366,26 @@ export default function CompareShareCardClient({
                   gap: "6px",
                 }}
               >
-                <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--color-text-sub)" }}>
-                  {company.name}
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
+                  <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--color-text-sub)" }}>
+                    {company.name}
+                  </div>
+                  {sal.sourceLabel && sal.label && (
+                    <span
+                      style={{
+                        fontSize: "0.68rem",
+                        fontWeight: 700,
+                        padding: "2px 7px",
+                        borderRadius: "999px",
+                        backgroundColor: "var(--bg-color-card)",
+                        border: "1px solid var(--color-border)",
+                        color: sal.sourceLabel === "금융위 공시" ? "var(--color-info-text)" : "var(--color-text-desc)",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      연 {sal.label} ({sal.sourceLabel})
+                    </span>
+                  )}
                 </div>
                 <div style={{ fontSize: "1.45rem", fontWeight: 900, color: net ? tone : "var(--color-text-desc)" }}>
                   {net ? `월 약 ${net.netMonthlyWon.toLocaleString("ko-KR")}원` : "연봉 미연동"}

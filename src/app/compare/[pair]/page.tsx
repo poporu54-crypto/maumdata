@@ -919,7 +919,7 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
             />
           )}
           <DualBarRow
-            label="추정 평균연봉 (국민연금)"
+            label="추정 평균연봉 (국민연금 상한 월 659만 · 최대 약 7,908만원)"
             valAText={a.estimatedSalaryLabel || "미제공"}
             valBText={b.estimatedSalaryLabel || "미제공"}
             numA={a.estimatedSalaryManwon}
@@ -1379,6 +1379,8 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
             employees: a.employees,
             estimatedSalaryManwon: a.estimatedSalaryManwon,
             estimatedSalaryLabel: a.estimatedSalaryLabel,
+            disclosedSalaryManwon: a.fscAvgSalaryManwon,
+            disclosedSalaryLabel: a.fscAvgSalaryLabel,
             revenueLabel: a.latestFinance && a.latestFinance.revenueEok > 0 ? formatEokToKorean(a.latestFinance.revenueEok) : "-",
             opMarginLabel: a.latestFinance && a.latestFinance.operatingMarginPct !== null ? `${a.latestFinance.operatingMarginPct}%` : "-",
             patentLabel: a.patentCount > 0 ? `${a.patentCount.toLocaleString("ko-KR")}건` : "-",
@@ -1390,6 +1392,8 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
             employees: b.employees,
             estimatedSalaryManwon: b.estimatedSalaryManwon,
             estimatedSalaryLabel: b.estimatedSalaryLabel,
+            disclosedSalaryManwon: b.fscAvgSalaryManwon,
+            disclosedSalaryLabel: b.fscAvgSalaryLabel,
             revenueLabel: b.latestFinance && b.latestFinance.revenueEok > 0 ? formatEokToKorean(b.latestFinance.revenueEok) : "-",
             opMarginLabel: b.latestFinance && b.latestFinance.operatingMarginPct !== null ? `${b.latestFinance.operatingMarginPct}%` : "-",
             patentLabel: b.patentCount > 0 ? `${b.patentCount.toLocaleString("ko-KR")}건` : "-",
@@ -1660,6 +1664,22 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
             </Link>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+            <Link
+              href="/form/resume"
+              prefetch={false}
+              style={{
+                padding: "8px 14px",
+                borderRadius: "10px",
+                border: "1px solid rgba(49, 130, 246, 0.35)",
+                backgroundColor: "var(--color-primary-light)",
+                color: "var(--color-primary)",
+                fontSize: "0.83rem",
+                fontWeight: 800,
+                textDecoration: "none",
+              }}
+            >
+              📝 표준 이력서 무료 작성
+            </Link>
             <Link
               href="/form/contract"
               prefetch={false}

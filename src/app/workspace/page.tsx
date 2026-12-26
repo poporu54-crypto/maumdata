@@ -18,16 +18,21 @@ export default function WorkspacePage() {
       fallback={
         <div
           style={{
-            minHeight: "70vh",
+            minHeight: "72vh",
+            padding: "36px 20px",
             display: "flex",
-            alignItems: "center",
             justifyContent: "center",
-            color: "var(--color-text-desc)",
-            fontSize: "0.95rem",
-            fontWeight: 600,
           }}
         >
-          내 기업 관리 센터를 불러오는 중입니다...
+          <div style={{ width: "min(1280px, 100%)", display: "flex", flexDirection: "column", gap: "18px" }}>
+            <div className="card" style={{ height: "180px", border: "1px solid var(--color-border)", opacity: 0.6 }} />
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px" }}>
+              <div className="card" style={{ height: "96px", border: "1px solid var(--color-border)", opacity: 0.55 }} />
+              <div className="card" style={{ height: "96px", border: "1px solid var(--color-border)", opacity: 0.55 }} />
+              <div className="card" style={{ height: "96px", border: "1px solid var(--color-border)", opacity: 0.55 }} />
+              <div className="card" style={{ height: "96px", border: "1px solid var(--color-border)", opacity: 0.55 }} />
+            </div>
+          </div>
         </div>
       }
     >

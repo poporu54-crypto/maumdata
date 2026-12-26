@@ -52,7 +52,14 @@ export default function ThemeRegistry({ children }: { children: React.ReactNode 
     } catch {
       // ignore storage restrictions
     }
-    document.documentElement.setAttribute("data-theme", nextTheme);
+    const root = document.documentElement;
+    root.classList.add("theme-switching");
+    root.setAttribute("data-theme", nextTheme);
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        root.classList.remove("theme-switching");
+      });
+    });
     syncAppTheme(nextTheme);
   };
 

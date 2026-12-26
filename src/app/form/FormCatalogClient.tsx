@@ -249,6 +249,7 @@ export default function FormCatalogClient({
     }
   }, [isLoadingMore, hasMore, selectedCategory, debouncedQuery, sortMode, displayedTemplates, matchedTotal]);
 
+  const isSearching = Boolean(searchQuery.trim());
   const remainingCount = Math.max(0, matchedTotal - displayedTemplates.length);
 
   return (
@@ -371,32 +372,34 @@ export default function FormCatalogClient({
         </span>
       </div>
 
-      {/* 많이 찾는 대표 서식 1초 바로가기 칩 */}
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px", marginBottom: "18px" }}>
-        <span style={{ fontSize: "0.76rem", fontWeight: 800, color: "var(--color-text-desc)", marginRight: "4px" }}>
-          자주 찾는 양식:
-        </span>
-        {QUICK_POPULAR_CHIPS.map((chip) => (
-          <Link
-            key={chip.id}
-            href={`/form/${chip.id}`}
-            prefetch={false}
-            style={{
-              fontSize: "0.77rem",
-              fontWeight: 700,
-              padding: "4px 11px",
-              borderRadius: "999px",
-              backgroundColor: "var(--bg-color-card)",
-              border: "1px solid var(--color-border)",
-              color: "var(--color-text-sub)",
-              textDecoration: "none",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {chip.label}
-          </Link>
-        ))}
-      </div>
+      {/* 많이 찾는 대표 서식 1초 바로가기 칩 (검색 중에는 자동 접힘하여 결과가 첫 화면에 바로 노출) */}
+      {!isSearching && (
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px", marginBottom: "18px" }}>
+          <span style={{ fontSize: "0.76rem", fontWeight: 800, color: "var(--color-text-desc)", marginRight: "4px" }}>
+            자주 찾는 양식:
+          </span>
+          {QUICK_POPULAR_CHIPS.map((chip) => (
+            <Link
+              key={chip.id}
+              href={`/form/${chip.id}`}
+              prefetch={false}
+              style={{
+                fontSize: "0.77rem",
+                fontWeight: 700,
+                padding: "4px 11px",
+                borderRadius: "999px",
+                backgroundColor: "var(--bg-color-card)",
+                border: "1px solid var(--color-border)",
+                color: "var(--color-text-sub)",
+                textDecoration: "none",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {chip.label}
+            </Link>
+          ))}
+        </div>
+      )}
 
       {/* 3-1. 카테고리 빠른 필터 바 (10대 분야) */}
       <div
@@ -452,11 +455,14 @@ export default function FormCatalogClient({
         })}
       </div>
 
-      {/* 3-2. 검색바·필터 하단 광고 배너 (초기 뷰포트 CLS 방지) */}
-      <AdSpace format="horizontal" style={{ width: "100%", margin: "0 auto 36px auto" }} />
+      {/* 검색 중에는 광고/카테고리 대형 그리드를 접어 결과를 최상단에 즉시 표시 */}
+      {!isSearching && (
+        <>
+          {/* 3-2. 검색바·필터 하단 광고 배너 (초기 뷰포트 CLS 방지) */}
+          <AdSpace format="horizontal" style={{ width: "100%", margin: "0 auto 36px auto" }} />
 
-      {/* 4. 10대 카테고리 대형 진열판 (5x2 그리드) */}
-      <div style={{ marginBottom: "52px" }}>
+          {/* 4. 10대 카테고리 대형 진열판 (5x2 그리드) */}
+          <div style={{ marginBottom: "52px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
           <h2 style={{ fontSize: "1.3rem", fontWeight: 800, color: "var(--color-text-main)", margin: 0, paddingLeft: "4px" }}>
             🗂️ 10대 분야별 전체 서식 찾아보기
@@ -563,6 +569,8 @@ export default function FormCatalogClient({
           })}
         </div>
       </div>
+        </>
+      )}
 
       {/* 5. 필터링된 서식 목록 영역 */}
       <div ref={gridSectionRef} style={{ scrollMarginTop: "20px", marginBottom: "56px" }}>

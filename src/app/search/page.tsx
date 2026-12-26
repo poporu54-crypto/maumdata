@@ -108,6 +108,45 @@ async function NoSearchResultSection({ searchQuery }: { searchQuery: string }) {
           💡 <strong style={{ color: "var(--color-primary)" }}>개인사업자(일반상사 등)를 찾으시나요?</strong> 정부 공공데이터 정책상 미등록 개인사업자는 한글 상호명만으로 사업자번호를 역조회할 수 없습니다. <strong>사업자등록번호 10자리 숫자</strong>로 검색하시거나 <strong>📷 스캔</strong>을 이용하시면 즉시 조회·등록됩니다.
         </span>
       </p>
+
+      <div
+        style={{
+          maxWidth: "460px",
+          margin: "0 auto 24px auto",
+          padding: "16px 18px",
+          borderRadius: "14px",
+          border: "1px solid var(--color-border)",
+          backgroundColor: "var(--bg-color-card)",
+          display: "flex",
+          flexDirection: "column",
+          gap: "8px",
+          alignItems: "center",
+        }}
+      >
+        <div style={{ fontSize: "0.88rem", fontWeight: 800, color: "var(--color-text-main)" }}>
+          🏢 찾으시는 회사가 아직 DB에 등록되지 않았나요?
+        </div>
+        <p style={{ margin: 0, fontSize: "0.8rem", color: "var(--color-text-desc)", lineHeight: 1.5, wordBreak: "keep-all" }}>
+          위 검색창에 <strong>10자리 사업자등록번호</strong>를 입력하면 국세청 실시간 검증으로 즉시 신규 등록·조회되며, 대표자/담당자님은 공식 기업 인증을 바로 신청할 수 있습니다.
+        </p>
+        <Link
+          href="/workspace"
+          prefetch={false}
+          style={{
+            marginTop: "2px",
+            padding: "8px 14px",
+            borderRadius: "10px",
+            backgroundColor: "var(--color-primary-light)",
+            border: "1px solid rgba(49, 130, 246, 0.35)",
+            color: "var(--color-primary)",
+            fontSize: "0.81rem",
+            fontWeight: 800,
+            textDecoration: "none",
+          }}
+        >
+          내 회사 신규 등록 · 공식 인증 안내 보기 ➔
+        </Link>
+      </div>
       
       {quickLinks.length > 0 && (
         <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", gap: "12px" }}>

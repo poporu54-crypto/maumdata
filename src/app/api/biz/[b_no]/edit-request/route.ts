@@ -34,6 +34,9 @@ export async function POST(
       requesterType,
       requesterEmail,
       proposedBrandName,
+      proposedPhone,
+      proposedAddress,
+      proposedOtherNote,
       proposedHomepage,
       proposedDescription,
       proposedTimeline,
@@ -43,9 +46,22 @@ export async function POST(
     const cleanType = typeof requesterType === "string" ? requesterType.trim() : "";
     const cleanEmail = typeof requesterEmail === "string" ? requesterEmail.trim() : "";
     const cleanBrand = typeof proposedBrandName === "string" ? proposedBrandName.trim() : "";
+    const cleanPhone = typeof proposedPhone === "string" ? proposedPhone.trim().slice(0, 80) : "";
+    const cleanAddress = typeof proposedAddress === "string" ? proposedAddress.trim().slice(0, 300) : "";
+    const cleanOtherNote = typeof proposedOtherNote === "string" ? proposedOtherNote.trim().slice(0, 1000) : "";
     const cleanBizName = typeof proposedBusinessName === "string" ? proposedBusinessName.trim() : "";
     const cleanDesc = typeof proposedDescription === "string" ? proposedDescription.trim() : "";
     const rawHomepage = typeof proposedHomepage === "string" ? proposedHomepage.trim() : "";
+
+    const extraNotes: string[] = [];
+    if (cleanPhone) extraNotes.push(`[대표번호 수정 요청] ${cleanPhone}`);
+    if (cleanAddress) extraNotes.push(`[사업장 주소 수정 요청] ${cleanAddress}`);
+    if (cleanOtherNote) extraNotes.push(`[오류 제보 사유] ${cleanOtherNote}`);
+    const mergedDescription = (
+      extraNotes.length > 0
+        ? `${extraNotes.join("\n")}${cleanDesc ? `\n\n${cleanDesc}` : ""}`
+        : cleanDesc
+    ).slice(0, 2000);
 
     if (!cleanType || !cleanEmail) {
       return NextResponse.json(
@@ -97,7 +113,7 @@ export async function POST(
       requester_email: cleanEmail,
       proposed_brand_name: cleanBrand,
       proposed_homepage: safeHomepage,
-      proposed_description: cleanDesc,
+      proposed_description: mergedDescription,
       proposed_timeline: safeTimeline,
       proposed_b_nm: cleanBizName
     });

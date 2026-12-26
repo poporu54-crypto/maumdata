@@ -146,7 +146,7 @@ export default async function DistributionStatsPage() {
               📊 마음데이타 검증 법인 산업군 구성비 (실제 DB 집계)
             </h2>
             <p style={{ fontSize: "0.84rem", color: "var(--color-text-desc)", margin: 0 }}>
-              표준 업종 분류가 확인된 계속사업자 총 <strong>{classifiedTotal.toLocaleString("ko-KR")}개사</strong>의 실제 산업군 비중입니다.
+              표준 업종 분류(KSIC)가 매핑된 계속사업자 총 <strong>{classifiedTotal.toLocaleString("ko-KR")}개사</strong>의 실제 산업군 비중입니다. (전체 계속사업자 수와 미분류 법인만큼 차이가 있을 수 있습니다.)
             </p>
           </div>
 

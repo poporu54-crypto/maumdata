@@ -359,7 +359,11 @@ export default async function DirectoryHubDetailPage({ params }: HubPageProps) {
 
         {/* 메인 인터랙티브 랭킹 표 */}
         <div style={{ marginTop: "20px" }}>
-          <DirectoryTableClient companies={detail.companies} defaultSortHint={sortHint} />
+          <DirectoryTableClient
+            companies={detail.companies}
+            defaultSortHint={sortHint}
+            defaultSalaryFirst={detail.kind === "ranking" && detail.slug === "top-salary"}
+          />
         </div>
 
         {/* 51위 이후 기업 시맨틱 크롤링 연결망 보존 */}
