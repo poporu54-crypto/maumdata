@@ -16,6 +16,15 @@ export default function BizViewBeacon({ bNo, enabled }: BizViewBeaconProps) {
   useEffect(() => {
     if (!enabled || !bNo || bNo.length !== 10) return;
 
+    const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+    if (
+      /googlebot|google-inspectiontool|adsbot-google|apis-google|mediapartners-google|bingbot|yeti|naverbot|daumoa|duckduckbot|applebot|slurp|yandex|crawler|spider|bot\b/i.test(
+        ua
+      )
+    ) {
+      return;
+    }
+
     const cancelReviewSignal = notifyAppAhaMoment("biz_detail", 2500);
 
     const storageKey = `md_biz_view_${bNo}`;

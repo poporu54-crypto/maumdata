@@ -69,15 +69,14 @@ export default function RootLayout({
             __html: `(function(){try{var t=localStorage.getItem("theme")||localStorage.getItem("maumdata-theme");if(t!=="light"&&t!=="dark"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}if(t==="dark"){document.documentElement.setAttribute("data-theme","dark");}}catch(e){}})();`,
           }}
         />
+        <script
+          async
+          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3713361723411048"
+          crossOrigin="anonymous"
+        />
       </head>
       <body>
         <JsonLd data={buildSiteGraphJsonLd()} />
-        <Script
-          id="adsense-init"
-          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3713361723411048"
-          strategy="lazyOnload"
-          crossOrigin="anonymous"
-        />
         <Script
           src="https://www.googletagmanager.com/gtag/js?id=G-4ZZ8NXRY9B"
           strategy="afterInteractive"
