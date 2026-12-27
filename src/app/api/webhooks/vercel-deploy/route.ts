@@ -8,6 +8,8 @@ import {
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+const MAX_BODY_BYTES = 64 * 1024; // 64KB
+
 const NO_STORE_HEADERS = {
   "Cache-Control": "private, no-store, max-age=0",
 };
@@ -36,6 +38,17 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const contentLengthHeader = req.headers.get("content-length");
+  if (contentLengthHeader) {
+    const parsedLength = Number(contentLengthHeader);
+    if (Number.isFinite(parsedLength) && parsedLength > MAX_BODY_BYTES) {
+      return NextResponse.json(
+        { ok: false, error: "Payload Too Large" },
+        { status: 413, headers: NO_STORE_HEADERS }
+      );
+    }
+  }
+
   let rawBody = "";
   try {
     rawBody = await req.text();
@@ -43,6 +56,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { ok: false, error: "Failed to read request body" },
       { status: 400, headers: NO_STORE_HEADERS }
+    );
+  }
+
+  if (Buffer.byteLength(rawBody, "utf8") > MAX_BODY_BYTES) {
+    return NextResponse.json(
+      { ok: false, error: "Payload Too Large" },
+      { status: 413, headers: NO_STORE_HEADERS }
     );
   }
 
