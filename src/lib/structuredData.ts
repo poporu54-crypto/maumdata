@@ -148,7 +148,7 @@ export function buildSiteGraphJsonLd() {
           {
             "@type": "ContactPoint",
             contactType: "privacy support",
-            email: "support@maumdata.com",
+            email: "contact@maumdata.com",
             availableLanguage: ["ko"],
           },
         ],
