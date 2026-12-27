@@ -315,7 +315,7 @@ export default async function MainPage() {
               </DragScrollContainer>
             </>
           )}
-          <AdBanner />
+          <AdBanner compact />
         </div>
 
         {/* 알짜 기업 실데이터 랭킹 & 권역·산업 디렉토리 바로가기 */}

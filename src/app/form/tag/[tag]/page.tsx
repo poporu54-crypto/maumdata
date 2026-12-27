@@ -119,7 +119,7 @@ export default async function TagPage(props: TagPageProps) {
         </p>
       </div>
 
-      <AdSpace format="horizontal" style={{ width: "100%", margin: "0 auto 32px auto" }} />
+      <AdSpace format="auto" minHeight={100} style={{ width: "100%", margin: "0 auto 32px auto" }} />
 
       <div style={{ marginBottom: "56px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
@@ -278,7 +278,7 @@ export default async function TagPage(props: TagPageProps) {
         )}
       </div>
 
-      <AdSpace format="horizontal" style={{ width: "100%", marginTop: "32px" }} />
+      <AdSpace format="auto" minHeight={250} style={{ width: "100%", marginTop: "32px" }} />
       </div>
     </div>
   );

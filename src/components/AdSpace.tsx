@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 
 // 구글 애드센스 실제 연동 코드 소스화 (중앙 관리)
 export const ADSENSE_CLIENT = "ca-pub-3713361723411048";
@@ -16,7 +17,7 @@ interface AdSpaceProps {
   adType?: "display" | "infeed";
   format?: "auto" | "fluid" | "rectangle" | "horizontal";
   responsive?: string;
-  /** false(기본값)면 unfilled/차단 시 슬롯을 접어 빈 공간을 제거합니다. */
+  /** false(기본값)면 실제 unfilled 응답 시에만 슬롯을 접어 빈 공간을 제거합니다. */
   reserveSpace?: boolean;
   /** 슬롯 포맷별 기본 예약 높이(px) 오버라이드 */
   minHeight?: number;
@@ -29,9 +30,10 @@ function getDefaultMinHeight(
   adType: "display" | "infeed",
   format: "auto" | "fluid" | "rectangle" | "horizontal"
 ): number {
-  if (format === "rectangle") return 250;
+  if (format === "horizontal") return 100;
   if (adType === "infeed" || format === "fluid") return 120;
-  return 100;
+  // "auto" 및 "rectangle"은 300x250 / 336x280 / 970x250 고단가 입찰이 가능하도록 250px 기본 예약
+  return 250;
 }
 
 export default function AdSpace({
@@ -44,6 +46,7 @@ export default function AdSpace({
   minHeight,
   style = {},
 }: AdSpaceProps) {
+  const pathname = usePathname() || "/";
   const insRef = useRef<HTMLModElement>(null);
   const pushedRef = useRef(false);
   const [status, setStatus] = useState<AdStatus>("loading");
@@ -55,6 +58,9 @@ export default function AdSpace({
       : slot || (adType === "infeed" ? ADSENSE_SLOTS.infeed : ADSENSE_SLOTS.display);
 
   useEffect(() => {
+    pushedRef.current = false;
+    setStatus("loading");
+
     if (!targetSlot || typeof window === "undefined") return;
     const insEl = insRef.current;
     if (!insEl) return;
@@ -66,13 +72,36 @@ export default function AdSpace({
       return;
     }
 
+    let fallbackTimer: number | null = null;
+    const clearFallbackTimer = () => {
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+    };
+
+    const scheduleFallbackCheck = () => {
+      if (fallbackTimer !== null) return;
+      // 숨김 탭에서 복귀해 실제 push()가 실행된 뒤 10초 동안만 대기
+      fallbackTimer = window.setTimeout(() => {
+        const currentStatus = insEl.getAttribute("data-ad-status");
+        if (currentStatus === "filled") {
+          setStatus("filled");
+        } else if (currentStatus === "unfilled" || insEl.querySelectorAll("iframe").length === 0) {
+          setStatus("unfilled");
+        }
+      }, 10000);
+    };
+
     const checkStatus = () => {
       const adStatus = insEl.getAttribute("data-ad-status");
       if (adStatus === "unfilled") {
+        clearFallbackTimer();
         setStatus("unfilled");
         return true;
       }
       if (adStatus === "filled") {
+        clearFallbackTimer();
         setStatus("filled");
         return true;
       }
@@ -88,14 +117,19 @@ export default function AdSpace({
 
     let resizeObserver: ResizeObserver | null = null;
     const tryPushAd = () => {
-      if (pushedRef.current || insEl.getAttribute("data-adsbygoogle-status")) return true;
+      if (pushedRef.current || insEl.getAttribute("data-adsbygoogle-status")) {
+        scheduleFallbackCheck();
+        return true;
+      }
       // 숨김 탭(display: none) 등 폭 0px 상태에서 push() 시 availableWidth=0 TagError 원천 차단
       if (insEl.offsetWidth < 120) return false;
       pushedRef.current = true;
       try {
         ((window as unknown as { adsbygoogle?: unknown[] }).adsbygoogle =
           (window as unknown as { adsbygoogle?: unknown[] }).adsbygoogle || []).push({});
+        scheduleFallbackCheck();
       } catch {
+        clearFallbackTimer();
         setStatus("unfilled");
         mutObserver.disconnect();
       }
@@ -112,22 +146,12 @@ export default function AdSpace({
       resizeObserver.observe(insEl);
     }
 
-    // 실제 data-ad-status="filled"가 확인되지 않으면 무조건 unfilled로 접음
-    const fallbackTimer = window.setTimeout(() => {
-      const currentStatus = insEl.getAttribute("data-ad-status");
-      if (currentStatus === "filled") {
-        setStatus("filled");
-      } else {
-        setStatus("unfilled");
-      }
-    }, 3500);
-
     return () => {
-      window.clearTimeout(fallbackTimer);
+      clearFallbackTimer();
       mutObserver.disconnect();
       resizeObserver?.disconnect();
     };
-  }, [adType, targetClient, targetSlot]);
+  }, [pathname, adType, targetClient, targetSlot, format]);
 
   if (!targetSlot) {
     return null;
@@ -135,7 +159,8 @@ export default function AdSpace({
 
   const resolvedMinHeight = minHeight ?? getDefaultMinHeight(adType, format);
   const reservedPx = `${resolvedMinHeight}px`;
-  const shouldCollapse = status !== "filled" && !reserveSpace;
+  // 오직 실제 unfilled 응답(또는 로컬호스트)일 때만 접음 — loading 중에는 정상 너비·높이 유지
+  const shouldCollapse = status === "unfilled" && !reserveSpace;
 
   const safeMaxWidth =
     typeof style.maxWidth === "string" && style.maxWidth !== "100%"
@@ -174,11 +199,13 @@ export default function AdSpace({
         padding: stylePadding ?? 0,
       };
 
+  const insKey = `${pathname}:${adType}:${targetSlot}:${format}`;
+
   return (
     <div
       className={`ad-wrapper ad-container no-print ${reserveSpace ? "ad-reserve-space" : "ad-collapsible"}`}
       data-ad-collapsed={shouldCollapse ? "true" : "false"}
-      aria-hidden={status !== "filled" ? true : undefined}
+      aria-hidden={shouldCollapse ? true : undefined}
       style={{
         borderRadius: "12px",
         textAlign: "center",
@@ -188,22 +215,20 @@ export default function AdSpace({
         minHeight: shouldCollapse ? 0 : reservedPx,
         maxHeight: shouldCollapse ? "0px" : "none",
         opacity: shouldCollapse ? 0 : 1,
-        pointerEvents: status !== "filled" ? "none" : "auto",
+        pointerEvents: shouldCollapse ? "none" : "auto",
         position: "relative",
         zIndex: 1,
         isolation: "isolate",
         width: "100%",
         maxWidth: safeMaxWidth,
         minWidth: 0,
-        overflow: "hidden",
+        overflowX: "clip",
         boxSizing: "border-box",
-        transition: shouldCollapse
-          ? "max-height 0.25s ease, margin 0.25s ease, opacity 0.2s ease"
-          : "opacity 0.2s ease",
       }}
     >
       {adType === "infeed" ? (
         <ins
+          key={insKey}
           ref={insRef}
           className="adsbygoogle"
           style={{
@@ -212,10 +237,7 @@ export default function AdSpace({
             maxWidth: "100%",
             minWidth: 0,
             minHeight: shouldCollapse ? 0 : reservedPx,
-            maxHeight: shouldCollapse ? "0px" : "none",
-            overflow: "hidden",
             backgroundColor: "transparent",
-            colorScheme: "light",
             boxSizing: "border-box",
           }}
           data-ad-format="fluid"
@@ -225,6 +247,7 @@ export default function AdSpace({
         />
       ) : (
         <ins
+          key={insKey}
           ref={insRef}
           className="adsbygoogle"
           style={{
@@ -233,10 +256,7 @@ export default function AdSpace({
             maxWidth: "100%",
             minWidth: 0,
             minHeight: shouldCollapse ? 0 : reservedPx,
-            maxHeight: shouldCollapse ? "0px" : "none",
-            overflow: "hidden",
             backgroundColor: "transparent",
-            colorScheme: "light",
             boxSizing: "border-box",
           }}
           data-ad-client={targetClient}

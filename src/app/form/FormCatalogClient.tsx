@@ -459,7 +459,7 @@ export default function FormCatalogClient({
       {!isSearching && (
         <>
           {/* 3-2. 검색바·필터 하단 광고 배너 (초기 뷰포트 CLS 방지) */}
-          <AdSpace format="horizontal" style={{ width: "100%", margin: "0 auto 36px auto" }} />
+          <AdSpace format="auto" minHeight={100} style={{ width: "100%", margin: "0 auto 36px auto" }} />
 
           {/* 4. 10대 카테고리 대형 진열판 (5x2 그리드) */}
           <div style={{ marginBottom: "52px" }}>

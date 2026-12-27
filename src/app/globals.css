@@ -1045,8 +1045,7 @@ input::placeholder {
 }
 
 .ad-wrapper {
-  contain: layout paint;
-  overflow: hidden !important;
+  overflow-x: clip;
   max-width: 100%;
 }
 

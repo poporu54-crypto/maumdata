@@ -4514,7 +4514,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
             </div>
 
             {/* 우측 미리보기 하단 광고 지면 */}
-            <AdSpace format="horizontal" style={{ width: "100%", maxWidth: "700px", marginTop: "24px" }} />
+            <AdSpace format="auto" minHeight={250} style={{ width: "100%", marginTop: "24px" }} />
 
           </div>
         </div>
