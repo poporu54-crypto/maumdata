@@ -315,7 +315,7 @@ export default async function MainPage() {
               </DragScrollContainer>
             </>
           )}
-          <AdBanner compact />
+          <AdBanner />
         </div>
 
         {/* 알짜 기업 실데이터 랭킹 & 권역·산업 디렉토리 바로가기 */}
@@ -722,34 +722,37 @@ export default async function MainPage() {
         {/* 포털 요약 지표 카드 & 실시간 상세 대시보드 */}
         <StatsDashboard summary={stats.summary} macroRatios={stats.macroRatios} />
 
-        {/* 프리미엄 B2B 빅데이터 분석 서비스 쇼케이스 섹션 (신설) */}
-        <div style={{ marginTop: "64px" }}>
-          <h2 style={{
-            fontSize: "1.5rem",
-            fontWeight: 800,
-            letterSpacing: "-0.02em",
-            color: "var(--color-text-main)",
-            marginBottom: "8px",
-            paddingLeft: "4px"
-          }}>
-            프리미엄 B2B 빅데이터 분석 서비스
-          </h2>
-          <p style={{
-            fontSize: "0.9rem",
-            color: "var(--color-text-desc)",
-            marginBottom: "24px",
-            paddingLeft: "4px"
-          }}>
-            공공 및 민간의 대용량 실시간 로우 데이터를 수집·가공하여 차별화된 기업 정보를 제공합니다.
-          </p>
+        {/* 프리미엄 B2B 빅데이터 분석 서비스 쇼케이스 섹션 (시맨틱 <section>/<header>/<ul>/<li> + <span>로 자동 광고 카드 침투 방지) */}
+        <section aria-label="프리미엄 B2B 빅데이터 분석 서비스" style={{ marginTop: "64px" }}>
+          <header style={{ marginBottom: "24px", paddingLeft: "4px" }}>
+            <h2 style={{
+              fontSize: "1.5rem",
+              fontWeight: 800,
+              letterSpacing: "-0.02em",
+              color: "var(--color-text-main)",
+              margin: "0 0 8px 0",
+            }}>
+              프리미엄 B2B 빅데이터 분석 서비스
+            </h2>
+            <span style={{
+              display: "block",
+              fontSize: "0.9rem",
+              color: "var(--color-text-desc)",
+            }}>
+              공공 및 민간의 대용량 실시간 로우 데이터를 수집·가공하여 차별화된 기업 정보를 제공합니다.
+            </span>
+          </header>
 
-          <div style={{
+          <ul style={{
+            listStyle: "none",
+            margin: 0,
+            padding: 0,
             display: "grid",
             gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))",
             gap: "20px"
           }}>
             {/* 서비스 1: 지역 상권 분석 */}
-            <div className="card" style={{
+            <li className="card" style={{
               padding: "28px",
               border: "1px solid var(--color-border)",
               backgroundColor: "var(--bg-color-card)",
@@ -757,34 +760,36 @@ export default async function MainPage() {
               flexDirection: "column",
               gap: "16px"
             }}>
-              <div
-                aria-hidden="true"
-                style={{
-                  width: "42px",
-                  height: "42px",
-                  borderRadius: "12px",
-                  backgroundColor: "var(--bg-color-main)",
-                  border: "1px solid var(--color-border)",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  flexShrink: 0,
-                  color: "var(--color-primary)",
-                }}
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10Z" />
-                  <circle cx="12" cy="11" r="2.2" />
-                </svg>
-              </div>
-              <div>
-                <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
-                  실시간 지역 상권 분석
-                </h3>
-                <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, margin: 0, wordBreak: "keep-all" }}>
-                  전국 수백만 상가업소의 업종분류, 가동 분포 및 활성화 지표를 실시간 분석합니다. 검색창에 동 이름을 입력해 보세요.
-                </p>
-              </div>
+              <header style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+                <div
+                  aria-hidden="true"
+                  style={{
+                    width: "42px",
+                    height: "42px",
+                    borderRadius: "12px",
+                    backgroundColor: "var(--bg-color-main)",
+                    border: "1px solid var(--color-border)",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                    color: "var(--color-primary)",
+                  }}
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10Z" />
+                    <circle cx="12" cy="11" r="2.2" />
+                  </svg>
+                </div>
+                <div>
+                  <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", margin: "0 0 8px 0" }}>
+                    실시간 지역 상권 분석
+                  </h3>
+                  <span style={{ display: "block", fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, wordBreak: "keep-all" }}>
+                    전국 수백만 상가업소의 업종분류, 가동 분포 및 활성화 지표를 실시간 분석합니다. 검색창에 동 이름을 입력해 보세요.
+                  </span>
+                </div>
+              </header>
               {/* 퀵 추천 상권 단축키 */}
               <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "4px" }}>
                 <Link href="/stats/market-area/1168064000" prefetch={false} className="btn-secondary" style={{ padding: "6px 12px", fontSize: "0.8rem", borderRadius: "8px" }}>
@@ -800,10 +805,10 @@ export default async function MainPage() {
                   대구 범어동
                 </Link>
               </div>
-            </div>
+            </li>
 
             {/* 서비스 2: 조달청 나라장터 입찰 매칭 */}
-            <div className="card" style={{
+            <li className="card" style={{
               padding: "28px",
               border: "1px solid var(--color-border)",
               backgroundColor: "var(--bg-color-card)",
@@ -812,7 +817,7 @@ export default async function MainPage() {
               gap: "16px",
               justifyContent: "space-between"
             }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+              <header style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
                 <div
                   aria-hidden="true"
                   style={{
@@ -839,21 +844,21 @@ export default async function MainPage() {
                   </svg>
                 </div>
                 <div>
-                  <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
+                  <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", margin: "0 0 8px 0" }}>
                     공공 조달 및 입찰 매칭
                   </h3>
-                  <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, margin: 0, wordBreak: "keep-all" }}>
+                  <span style={{ display: "block", fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, wordBreak: "keep-all" }}>
                     기업 정보와 연동된 최근 나라장터의 물품/용역 입찰공고 및 추정가격, 수요기관 정보를 실시간 매핑하여 제공합니다.
-                  </p>
+                  </span>
                 </div>
-              </div>
+              </header>
               <div style={{ fontSize: "0.8rem", color: "var(--color-primary)", fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.4, wordBreak: "keep-all" }}>
                 * 기업 상세페이지 하단에서 실시간 확인
               </div>
-            </div>
+            </li>
 
             {/* 서비스 3: 기업 기술력 (특허) 포트폴리오 */}
-            <div className="card" style={{
+            <li className="card" style={{
               padding: "28px",
               border: "1px solid var(--color-border)",
               backgroundColor: "var(--bg-color-card)",
@@ -862,7 +867,7 @@ export default async function MainPage() {
               gap: "16px",
               justifyContent: "space-between"
             }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+              <header style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
                 <div
                   aria-hidden="true"
                   style={{
@@ -885,21 +890,21 @@ export default async function MainPage() {
                   </svg>
                 </div>
                 <div>
-                  <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
+                  <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", margin: "0 0 8px 0" }}>
                     지식재산권(IP) 포트폴리오
                   </h3>
-                  <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, margin: 0, wordBreak: "keep-all" }}>
+                  <span style={{ display: "block", fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, wordBreak: "keep-all" }}>
                     출원/보유하고 있는 특허 및 상표 자산을 실시간 추적하여 해당 기업의 기술 경쟁력 등급을 시각화합니다.
-                  </p>
+                  </span>
                 </div>
-              </div>
+              </header>
               <div style={{ fontSize: "0.8rem", color: "var(--color-primary)", fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.4, wordBreak: "keep-all" }}>
                 * 기업 상세페이지 하단에서 실시간 확인
               </div>
-            </div>
+            </li>
 
             {/* 서비스 4: 실시간 고용 트렌드 분석 (신설) */}
-            <div className="card" style={{
+            <li className="card" style={{
               padding: "28px",
               border: "1px solid var(--color-border)",
               backgroundColor: "var(--bg-color-card)",
@@ -908,7 +913,7 @@ export default async function MainPage() {
               gap: "16px",
               justifyContent: "space-between"
             }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+              <header style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
                 <div
                   aria-hidden="true"
                   style={{
@@ -932,21 +937,21 @@ export default async function MainPage() {
                   </svg>
                 </div>
                 <div>
-                  <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", marginBottom: "8px" }}>
+                  <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--color-text-main)", margin: "0 0 8px 0" }}>
                     실시간 고용 트렌드 분석
                   </h3>
-                  <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, margin: 0, wordBreak: "keep-all" }}>
+                  <span style={{ display: "block", fontSize: "0.85rem", color: "var(--color-text-desc)", lineHeight: 1.5, wordBreak: "keep-all" }}>
                     국민연금 실시간 가입 데이터를 연동하여 상시근로자 수 변화, 당월 신규 취득자(입사) 및 상실자(퇴사) 추이를 추적하고 인력 성장률을 분석합니다.
-                  </p>
+                  </span>
                 </div>
-              </div>
+              </header>
               <div style={{ fontSize: "0.8rem", color: "var(--color-primary)", fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.4, wordBreak: "keep-all" }}>
                 * 기업 상세페이지 하단에서 실시간 확인
               </div>
-            </div>
+            </li>
 
-          </div>
-        </div>
+          </ul>
+        </section>
 
         {/* 하단 B2B 경영지원 포털 CTA */}
         <section

@@ -24,48 +24,61 @@ export default function StatsDashboard({ summary, macroRatios }: StatsDashboardP
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-        {/* 설명 영역 */}
-        <div
+        {/* 설명 영역 (시맨틱 <header> + <span> 사용으로 자동 광고의 제목·부제 사이 반토막 침투 방지) */}
+        <header
           style={{
             display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-end",
-            flexWrap: "wrap",
-            gap: "8px",
+            flexDirection: "column",
+            gap: "6px",
           }}
         >
-          <div>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "8px",
+            }}
+          >
             <h2
               style={{
                 fontSize: "1.45rem",
                 fontWeight: 800,
                 letterSpacing: "-0.02em",
                 color: "var(--color-text-main)",
-                marginBottom: "4px",
+                margin: 0,
               }}
             >
               마음데이타 실데이터 검증 지표
             </h2>
-            <p style={{ fontSize: "0.85rem", color: "var(--color-text-desc)", margin: 0 }}>
-              국세청·국민연금·DART 공공데이터와 실제 동기화된 DB 실시간 집계입니다. 카드를 클릭하면 기업별 상세 랭킹으로 이동합니다.
-            </p>
+            {summary.latestSyncDate && (
+              <span
+                style={{
+                  fontSize: "0.75rem",
+                  color: "var(--color-text-desc)",
+                  backgroundColor: "var(--bg-color-card)",
+                  border: "1px solid var(--color-border)",
+                  padding: "4px 10px",
+                  borderRadius: "20px",
+                  fontWeight: 600,
+                }}
+              >
+                최종 DB 동기화: {summary.latestSyncDate}
+              </span>
+            )}
           </div>
-          {summary.latestSyncDate && (
-            <span
-              style={{
-                fontSize: "0.75rem",
-                color: "var(--color-text-desc)",
-                backgroundColor: "var(--bg-color-card)",
-                border: "1px solid var(--color-border)",
-                padding: "4px 10px",
-                borderRadius: "20px",
-                fontWeight: 600,
-              }}
-            >
-              최종 DB 동기화: {summary.latestSyncDate}
-            </span>
-          )}
-        </div>
+          <span
+            style={{
+              display: "block",
+              width: "100%",
+              fontSize: "0.85rem",
+              color: "var(--color-text-desc)",
+            }}
+          >
+            국세청·국민연금·DART 공공데이터와 실제 동기화된 DB 실시간 집계입니다. 카드를 클릭하면 기업별 상세 랭킹으로 이동합니다.
+          </span>
+        </header>
 
         {/* 대시보드 그리드 */}
         <div

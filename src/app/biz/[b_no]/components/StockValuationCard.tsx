@@ -192,8 +192,8 @@ export default function StockValuationCard({
         border: "1px solid var(--color-border)",
       }}
     >
-      {/* 헤더 영역 */}
-      <div
+      {/* 헤더 영역 (시맨틱 <header>) */}
+      <header
         style={{
           display: "flex",
           justifyContent: "space-between",
@@ -265,11 +265,12 @@ export default function StockValuationCard({
             {priceDateDot} 장마감 기준
           </span>
         )}
-      </div>
+      </header>
 
-      {/* 메인 KPI 그리드 (데스크탑 균형 4열) */}
-      <div
+      {/* 메인 KPI 그리드 (시맨틱 <dl>/<dt>/<dd>로 자동 광고 카드 침투 방지) */}
+      <dl
         style={{
+          margin: 0,
           display: "grid",
           gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
           gap: "12px",
@@ -288,11 +289,12 @@ export default function StockValuationCard({
               gap: "8px",
             }}
           >
-            <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-text-desc)" }}>
+            <dt style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-text-desc)" }}>
               기준 종가
-            </div>
-            <div
+            </dt>
+            <dd
               style={{
+                margin: 0,
                 fontSize: "1.32rem",
                 fontWeight: 850,
                 color: "var(--color-text-main)",
@@ -303,9 +305,9 @@ export default function StockValuationCard({
             >
               {Math.round(stockPrice as number).toLocaleString("ko-KR")}
               <span style={{ fontSize: "0.86rem", fontWeight: 700, marginLeft: "2px" }}>원</span>
-            </div>
+            </dd>
             {changePillLabel && (
-              <div>
+              <dd style={{ margin: 0 }}>
                 <span
                   style={{
                     display: "inline-flex",
@@ -323,7 +325,7 @@ export default function StockValuationCard({
                 >
                   {changePillLabel}
                 </span>
-              </div>
+              </dd>
             )}
           </div>
         )}
@@ -341,11 +343,12 @@ export default function StockValuationCard({
               gap: "8px",
             }}
           >
-            <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-text-desc)" }}>
+            <dt style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-text-desc)" }}>
               시가총액
-            </div>
-            <div
+            </dt>
+            <dd
               style={{
+                margin: 0,
                 fontSize: "1.24rem",
                 fontWeight: 850,
                 color: "var(--color-primary)",
@@ -356,10 +359,10 @@ export default function StockValuationCard({
               }}
             >
               {formatMarketCapWon(marketCap as number)}
-            </div>
-            <div style={{ fontSize: "0.73rem", fontWeight: 600, color: "var(--color-text-desc)" }}>
+            </dd>
+            <dd style={{ margin: 0, fontSize: "0.73rem", fontWeight: 600, color: "var(--color-text-desc)" }}>
               KRX 보통주 종가 기준
-            </div>
+            </dd>
           </div>
         )}
 
@@ -376,11 +379,12 @@ export default function StockValuationCard({
               gap: "8px",
             }}
           >
-            <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-text-desc)" }}>
+            <dt style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-text-desc)" }}>
               PER (주가수익비율)
-            </div>
-            <div
+            </dt>
+            <dd
               style={{
+                margin: 0,
                 fontSize: "1.32rem",
                 fontWeight: 850,
                 color: "var(--color-text-main)",
@@ -394,10 +398,10 @@ export default function StockValuationCard({
                 maximumFractionDigits: 1,
               })}
               <span style={{ fontSize: "0.86rem", fontWeight: 700, marginLeft: "2px" }}>배</span>
-            </div>
-            <div style={{ fontSize: "0.73rem", fontWeight: 600, color: "var(--color-text-desc)" }}>
+            </dd>
+            <dd style={{ margin: 0, fontSize: "0.73rem", fontWeight: 600, color: "var(--color-text-desc)" }}>
               {latestFinanceYear ? `${latestFinanceYear}년 순이익 기준` : "최근 결산 순이익 기준"}
-            </div>
+            </dd>
           </div>
         )}
 
@@ -414,11 +418,12 @@ export default function StockValuationCard({
               gap: "8px",
             }}
           >
-            <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-text-desc)" }}>
+            <dt style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-text-desc)" }}>
               PBR (주가순자산비율)
-            </div>
-            <div
+            </dt>
+            <dd
               style={{
+                margin: 0,
                 fontSize: "1.32rem",
                 fontWeight: 850,
                 color: "var(--color-text-main)",
@@ -432,13 +437,13 @@ export default function StockValuationCard({
                 maximumFractionDigits: 2,
               })}
               <span style={{ fontSize: "0.86rem", fontWeight: 700, marginLeft: "2px" }}>배</span>
-            </div>
-            <div style={{ fontSize: "0.73rem", fontWeight: 600, color: "var(--color-text-desc)" }}>
+            </dd>
+            <dd style={{ margin: 0, fontSize: "0.73rem", fontWeight: 600, color: "var(--color-text-desc)" }}>
               {latestFinanceYear ? `${latestFinanceYear}년 자본총계 기준` : "최근 결산 자본총계 기준"}
-            </div>
+            </dd>
           </div>
         )}
-      </div>
+      </dl>
 
       {/* 하단 컴팩트 거래량·상장주식수·ISIN 및 출처 안내 바 */}
       <div

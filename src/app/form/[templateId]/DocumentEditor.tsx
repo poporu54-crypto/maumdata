@@ -4513,13 +4513,13 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
               </div>
             </div>
 
-            {/* 우측 미리보기 하단 광고 지면 */}
-            <AdSpace format="auto" minHeight={250} style={{ width: "100%", marginTop: "24px" }} />
-
           </div>
         </div>
 
       </div>
+
+      {/* 에디터 하단 전체 폭 광고 지면 (1,296px 풀와이드 — 970×250/728×90/336×280 표준 사이즈 확보) */}
+      <AdSpace format="auto" minHeight={250} style={{ width: "100%", marginTop: "24px" }} />
 
       {/* 전자 서명 · 인감 모달 (열릴 때만 지연 로드) */}
       {isSignatureModalOpen && (
