@@ -36,14 +36,50 @@ const MIN_VALID_TIMESTAMP_MS = Date.UTC(2020, 0, 1, 0, 0, 0);
 const SEO_SNAPSHOT_STALE_MS = 24 * 60 * 60 * 1000; // 24시간
 const SEO_MEMORY_TTL_MS = 60 * 60 * 1000; // 프로세스 메모리 1시간
 
+const COMPANY_SITEMAP_SHARD_SIZE = 25000;
+const MAX_COMPANY_SITEMAP_SHARDS = 30;
+
 const SEO_SNAP_KEYS = {
-  sitemapIndex: "seo_feed_v2:sitemap_index",
+  sitemapIndexV3: "seo_feed_v3:sitemap_index",
+  sitemapIndexLegacyV2: "seo_feed_v2:sitemap_index",
   sitemapCore: "seo_feed_v2:sitemap_core",
   sitemapDirectory: "seo_feed_v2:sitemap_directory",
   sitemapForms: "seo_feed_v1:sitemap_forms",
-  sitemapCompanies: "seo_feed_v2:sitemap_companies",
+  sitemapCompaniesShard1: "seo_feed_v2:sitemap_companies",
   rss: "seo_feed_v2:rss",
 } as const;
+
+function getCompanyShardSnapKey(shardIndex: number): string {
+  if (shardIndex <= 1) return SEO_SNAP_KEYS.sitemapCompaniesShard1;
+  return `seo_feed_v3:sitemap_companies_${shardIndex}`;
+}
+
+function getCompanyShardPath(shardIndex: number): string {
+  return shardIndex <= 1 ? "/sitemap/companies.xml" : `/sitemap/companies-${shardIndex}.xml`;
+}
+
+const TIER1_COMPANY_WHERE_SQL = `
+  b.b_stt_cd = '01'
+  AND b.b_nm IS NOT NULL
+  AND b.b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자', '불러오는 중...', '정보 조회 중...')
+  AND (
+    b.nps_sbscrb_nmps > 0
+    OR b.fsc_employees > 0
+    OR b.fsc_avg_salary > 0
+    OR (b.auditor_name IS NOT NULL AND b.auditor_name <> '')
+    OR b.market_board IN ('KOSPI', 'KOSDAQ')
+    OR b.listing_status IN ('유가', '코스닥', '코넥스', '상장')
+    OR b.latest_revenue > 0
+    OR b.has_disclosures = true
+    OR b.total_patent_count > 0
+    OR (
+      b.mail_order_no IS NOT NULL AND b.mail_order_no <> ''
+      AND b.homepage IS NOT NULL AND b.homepage NOT IN ('', '-')
+      AND b.goods_type IS NOT NULL AND b.goods_type <> ''
+    )
+  )
+  AND NOT EXISTS (SELECT 1 FROM public.invalid_businesses inv WHERE inv.b_no = b.b_no)
+`;
 
 const memSeoCache = new Map<string, { data: unknown; expiresAt: number }>();
 const seoRefreshInFlight = new Set<string>();
@@ -272,46 +308,62 @@ async function computeSitemapIndexEntries(): Promise<SitemapEntry[]> {
               )
             )
             FROM public.businesses b
-            WHERE b.b_stt_cd = '01'
-              AND b.b_nm IS NOT NULL
-              AND b.b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자', '불러오는 중...', '정보 조회 중...')
-              AND (
-                b.nps_sbscrb_nmps > 0
-                OR b.market_board IN ('KOSPI', 'KOSDAQ')
-                OR b.listing_status IN ('유가', '코스닥', '코넥스', '상장')
-                OR b.latest_revenue > 0
-                OR b.has_disclosures = true
-              )
-              AND NOT EXISTS (SELECT 1 FROM public.invalid_businesses inv WHERE inv.b_no = b.b_no)
+            WHERE ${TIER1_COMPANY_WHERE_SQL}
           ) AS max_biz_dt
       `),
       query(
         `SELECT key, updated_at
          FROM public.system_settings
-         WHERE key = ANY($1::text[])`,
+         WHERE key = ANY($1::text[])
+            OR key LIKE 'seo_feed_v3:sitemap_companies_%'
+         ORDER BY key ASC`,
         [[
           SEO_SNAP_KEYS.sitemapCore,
           SEO_SNAP_KEYS.sitemapDirectory,
           SEO_SNAP_KEYS.sitemapForms,
-          SEO_SNAP_KEYS.sitemapCompanies,
+          SEO_SNAP_KEYS.sitemapCompaniesShard1,
         ]]
       ),
     ]);
 
     const snapUpdatedMap = new Map<string, string>();
+    const extraShardIndices: number[] = [];
     for (const r of snapMetaRes.rows) {
+      const k = String(r.key);
       const iso = toW3CDate(r.updated_at);
-      if (iso) snapUpdatedMap.set(String(r.key), iso);
+      if (iso) snapUpdatedMap.set(k, iso);
+      const m = /^seo_feed_v3:sitemap_companies_(\d+)$/.exec(k);
+      if (m) {
+        const idx = Number(m[1]);
+        if (idx >= 2 && idx <= MAX_COMPANY_SITEMAP_SHARDS) {
+          extraShardIndices.push(idx);
+        }
+      }
     }
+    extraShardIndices.sort((a, b) => a - b);
 
     const row = dbRes.rows[0];
     const maxTplDt = toW3CDate(row?.max_tpl_dt);
     const maxBizDt = toW3CDate(row?.max_biz_dt);
 
     formsLastmod = pickLatestIsoDate(maxTplDt, snapUpdatedMap.get(SEO_SNAP_KEYS.sitemapForms));
-    companiesLastmod = pickLatestIsoDate(maxBizDt, snapUpdatedMap.get(SEO_SNAP_KEYS.sitemapCompanies));
+    companiesLastmod = pickLatestIsoDate(maxBizDt, snapUpdatedMap.get(SEO_SNAP_KEYS.sitemapCompaniesShard1));
     directoryLastmod = pickLatestIsoDate(maxBizDt, snapUpdatedMap.get(SEO_SNAP_KEYS.sitemapDirectory));
     coreLastmod = pickLatestIsoDate(maxBizDt, maxTplDt, snapUpdatedMap.get(SEO_SNAP_KEYS.sitemapCore));
+
+    const indexEntries: SitemapEntry[] = [
+      { loc: `${SITE_URL}/sitemap/core.xml`, lastmod: coreLastmod },
+      { loc: `${SITE_URL}/sitemap/directory.xml`, lastmod: directoryLastmod || companiesLastmod },
+      { loc: `${SITE_URL}/sitemap/forms.xml`, lastmod: formsLastmod },
+      { loc: `${SITE_URL}/sitemap/companies.xml`, lastmod: companiesLastmod },
+    ];
+    for (const idx of extraShardIndices) {
+      indexEntries.push({
+        loc: `${SITE_URL}${getCompanyShardPath(idx)}`,
+        lastmod: pickLatestIsoDate(maxBizDt, snapUpdatedMap.get(getCompanyShardSnapKey(idx))),
+      });
+    }
+    return indexEntries;
   } catch (err) {
     console.error("[seoFeeds] Failed to query sitemap index timestamps:", err);
   }
@@ -325,7 +377,7 @@ async function computeSitemapIndexEntries(): Promise<SitemapEntry[]> {
 }
 
 export async function getSitemapIndexEntries(): Promise<SitemapEntry[]> {
-  return getOrRefreshSeoSnapshot(SEO_SNAP_KEYS.sitemapIndex, computeSitemapIndexEntries);
+  return getOrRefreshSeoSnapshot(SEO_SNAP_KEYS.sitemapIndexV3, computeSitemapIndexEntries);
 }
 
 /**
@@ -537,13 +589,16 @@ export async function getFormsSitemapEntries(): Promise<SitemapEntry[]> {
 }
 
 /**
- * 3) /sitemap/companies.xml: 실데이터(국민연금 가입자 > 0, 매출 재무제표, DART 공시, 상장 여부)가
- * 검증된 계속사업자 Tier 1 알짜 기업만 엄선하여 수록 (/biz/[b_no] 품질 게이트 100% 정렬, has_disclosures 영속 컬럼 직결)
+ * 3) /sitemap/companies.xml 및 /sitemap/companies-N.xml:
+ * 실데이터(국민연금 가입자 > 0, FSC 종업원/평균급여/외부감사인, 매출 재무제표, DART 공시, 상장 여부, 특허)가
+ * 검증된 계속사업자 Tier 1 알짜 기업만 엄선하여 25,000건씩 샤딩 수록 (/biz/[b_no] 품질 게이트 100% 정렬)
  */
-async function computeTier1CompanySitemapEntries(): Promise<SitemapEntry[]> {
+async function computeCompanySitemapShardEntries(shardIndex: number): Promise<SitemapEntry[]> {
+  if (shardIndex < 1 || shardIndex > MAX_COMPANY_SITEMAP_SHARDS) return [];
+  const offset = (shardIndex - 1) * COMPANY_SITEMAP_SHARD_SIZE;
   try {
-    const res = await query(`
-      SELECT
+    const res = await query(
+      `SELECT
         b.b_no,
         GREATEST(
           CASE WHEN b.nts_last_sync_at >= '2020-01-01'::timestamptz AND b.nts_last_sync_at <= NOW() + INTERVAL '2 days' THEN b.nts_last_sync_at ELSE NULL END,
@@ -552,20 +607,11 @@ async function computeTier1CompanySitemapEntries(): Promise<SitemapEntry[]> {
           CASE WHEN b.fin_last_sync_at >= '2020-01-01'::timestamptz AND b.fin_last_sync_at <= NOW() + INTERVAL '2 days' THEN b.fin_last_sync_at ELSE NULL END
         ) AS last_sync_at
       FROM public.businesses b
-      WHERE b.b_stt_cd = '01'
-        AND b.b_nm IS NOT NULL
-        AND b.b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자', '불러오는 중...', '정보 조회 중...')
-        AND (
-          b.nps_sbscrb_nmps > 0
-          OR b.market_board IN ('KOSPI', 'KOSDAQ')
-          OR b.listing_status IN ('유가', '코스닥', '코넥스', '상장')
-          OR b.latest_revenue > 0
-          OR b.has_disclosures = true
-        )
-        AND NOT EXISTS (SELECT 1 FROM public.invalid_businesses inv WHERE inv.b_no = b.b_no)
-      ORDER BY b.nps_sbscrb_nmps DESC NULLS LAST, b.b_no ASC
-      LIMIT 45000
-    `);
+      WHERE ${TIER1_COMPANY_WHERE_SQL}
+      ORDER BY b.nps_sbscrb_nmps DESC NULLS LAST, b.latest_revenue DESC NULLS LAST, b.b_no ASC
+      LIMIT $1 OFFSET $2`,
+      [COMPANY_SITEMAP_SHARD_SIZE, offset]
+    );
 
     const entries: SitemapEntry[] = [];
     for (const row of res.rows) {
@@ -579,13 +625,59 @@ async function computeTier1CompanySitemapEntries(): Promise<SitemapEntry[]> {
     }
     return entries;
   } catch (err) {
-    console.error("[seoFeeds] Failed to query Tier 1 companies for sitemap:", err);
+    console.error(`[seoFeeds] Failed to query Tier 1 companies shard #${shardIndex}:`, err);
     return [];
   }
 }
 
+export async function getCompanySitemapShardEntries(shardIndex: number): Promise<SitemapEntry[]> {
+  if (!Number.isInteger(shardIndex) || shardIndex < 1 || shardIndex > MAX_COMPANY_SITEMAP_SHARDS) {
+    return [];
+  }
+  const snapKey = getCompanyShardSnapKey(shardIndex);
+  if (shardIndex === 1) {
+    return getOrRefreshSeoSnapshot(snapKey, () => computeCompanySitemapShardEntries(1));
+  }
+  // 샤드 2..N은 존재하지 않는 샤드 요청 시 DB/스냅샷에 빈 배열을 영구 캐시하지 않도록 조회 후 저장
+  const now = Date.now();
+  const memHit = memSeoCache.get(snapKey);
+  if (memHit && memHit.expiresAt > now) {
+    return memHit.data as SitemapEntry[];
+  }
+  try {
+    const snapRes = await query(
+      `SELECT value, updated_at FROM public.system_settings WHERE key = $1 LIMIT 1`,
+      [snapKey]
+    );
+    const row = snapRes.rows[0];
+    if (row && Array.isArray(row.value)) {
+      const hydrated = row.value as SitemapEntry[];
+      memSeoCache.set(snapKey, { data: hydrated, expiresAt: now + SEO_MEMORY_TTL_MS });
+      const updatedMs = row.updated_at ? new Date(row.updated_at).getTime() : 0;
+      if (now - updatedMs > SEO_SNAPSHOT_STALE_MS && !seoRefreshInFlight.has(snapKey)) {
+        seoRefreshInFlight.add(snapKey);
+        scheduleBackgroundRefresh(async () => {
+          try {
+            const fresh = await computeCompanySitemapShardEntries(shardIndex);
+            if (fresh.length > 0) {
+              await saveSeoSnapshot(snapKey, fresh);
+            }
+            memSeoCache.set(snapKey, { data: fresh, expiresAt: Date.now() + SEO_MEMORY_TTL_MS });
+          } finally {
+            seoRefreshInFlight.delete(snapKey);
+          }
+        });
+      }
+      return hydrated;
+    }
+  } catch (err) {
+    console.warn("[seoFeeds] Shard snapshot lookup skipped:", snapKey, err);
+  }
+  return [];
+}
+
 export async function getTier1CompanySitemapEntries(): Promise<SitemapEntry[]> {
-  return getOrRefreshSeoSnapshot(SEO_SNAP_KEYS.sitemapCompanies, computeTier1CompanySitemapEntries);
+  return getCompanySitemapShardEntries(1);
 }
 
 /**
@@ -771,12 +863,43 @@ export async function rebuildAllSeoFeedSnapshots() {
     expiresAt: Date.now() + SEO_MEMORY_TTL_MS,
   });
 
-  const sitemapCompanies = await computeTier1CompanySitemapEntries();
-  await saveSeoSnapshot(SEO_SNAP_KEYS.sitemapCompanies, sitemapCompanies);
-  memSeoCache.set(SEO_SNAP_KEYS.sitemapCompanies, {
-    data: sitemapCompanies,
-    expiresAt: Date.now() + SEO_MEMORY_TTL_MS,
-  });
+  // Neon 0.25 CU OOM 원천 차단: 500K 단일 조회 대신 샤드별(25,000건) 순차 조회 후 즉시 저장
+  const shardLastmods: Array<{ shard: number; count: number; lastmod?: string }> = [];
+  let totalCompanyEntries = 0;
+  for (let s = 1; s <= MAX_COMPANY_SITEMAP_SHARDS; s++) {
+    const slice = await computeCompanySitemapShardEntries(s);
+    if (slice.length === 0) break;
+    const snapKey = getCompanyShardSnapKey(s);
+    await saveSeoSnapshot(snapKey, slice);
+    memSeoCache.set(snapKey, {
+      data: slice,
+      expiresAt: Date.now() + SEO_MEMORY_TTL_MS,
+    });
+    totalCompanyEntries += slice.length;
+    shardLastmods.push({
+      shard: s,
+      count: slice.length,
+      lastmod: extractLatestLastmod(slice),
+    });
+    if (slice.length < COMPANY_SITEMAP_SHARD_SIZE) break;
+  }
+
+  const companyShardCount = Math.max(1, shardLastmods.length);
+
+  // 기존에 생성되었다가 현재 샤드 수를 초과한 이전 v3 샤드 정리
+  const staleKeysRes = await query(
+    `SELECT key FROM public.system_settings WHERE key LIKE 'seo_feed_v3:sitemap_companies_%'`
+  );
+  const staleKeysToDelete: string[] = [];
+  for (const r of staleKeysRes.rows) {
+    const m = /^seo_feed_v3:sitemap_companies_(\d+)$/.exec(String(r.key));
+    if (m && Number(m[1]) > companyShardCount) {
+      staleKeysToDelete.push(String(r.key));
+    }
+  }
+  if (staleKeysToDelete.length > 0) {
+    await query(`DELETE FROM public.system_settings WHERE key = ANY($1::text[])`, [staleKeysToDelete]);
+  }
 
   const rss = await computeRssFeedItems();
   await saveSeoSnapshot(SEO_SNAP_KEYS.rss, rss);
@@ -786,29 +909,41 @@ export async function rebuildAllSeoFeedSnapshots() {
   });
 
   const rebuiltIso = new Date().toISOString();
-  const companiesLastmod = pickLatestIsoDate(extractLatestLastmod(sitemapCompanies), rebuiltIso);
+  const companiesLastmod = pickLatestIsoDate(shardLastmods[0]?.lastmod, rebuiltIso);
   const directoryLastmod = pickLatestIsoDate(extractLatestLastmod(sitemapDirectory), companiesLastmod, rebuiltIso);
   const formsLastmod = pickLatestIsoDate(extractLatestLastmod(sitemapForms), rebuiltIso);
   const coreLastmod = pickLatestIsoDate(extractLatestLastmod(sitemapCore), companiesLastmod, formsLastmod, rebuiltIso);
 
-  const sitemapIndex: SitemapEntry[] = [
+  // 무중단 하위 호환: 배포 전 실서버(v2)가 읽는 4개 고정 인덱스 키도 최신 시각으로 병행 갱신
+  const legacySitemapIndexV2: SitemapEntry[] = [
     { loc: `${SITE_URL}/sitemap/core.xml`, lastmod: coreLastmod },
     { loc: `${SITE_URL}/sitemap/directory.xml`, lastmod: directoryLastmod },
     { loc: `${SITE_URL}/sitemap/forms.xml`, lastmod: formsLastmod },
     { loc: `${SITE_URL}/sitemap/companies.xml`, lastmod: companiesLastmod },
   ];
-  await saveSeoSnapshot(SEO_SNAP_KEYS.sitemapIndex, sitemapIndex);
-  memSeoCache.set(SEO_SNAP_KEYS.sitemapIndex, {
-    data: sitemapIndex,
+  await saveSeoSnapshot(SEO_SNAP_KEYS.sitemapIndexLegacyV2, legacySitemapIndexV2);
+
+  // v3 샤딩 인덱스
+  const sitemapIndexV3: SitemapEntry[] = [...legacySitemapIndexV2];
+  for (let s = 2; s <= companyShardCount; s++) {
+    sitemapIndexV3.push({
+      loc: `${SITE_URL}${getCompanyShardPath(s)}`,
+      lastmod: pickLatestIsoDate(shardLastmods[s - 1]?.lastmod, rebuiltIso),
+    });
+  }
+  await saveSeoSnapshot(SEO_SNAP_KEYS.sitemapIndexV3, sitemapIndexV3);
+  memSeoCache.set(SEO_SNAP_KEYS.sitemapIndexV3, {
+    data: sitemapIndexV3,
     expiresAt: Date.now() + SEO_MEMORY_TTL_MS,
   });
 
   return {
-    sitemapIndex: sitemapIndex.length,
+    sitemapIndex: sitemapIndexV3.length,
     sitemapCore: sitemapCore.length,
     sitemapDirectory: sitemapDirectory.length,
     sitemapForms: sitemapForms.length,
-    sitemapCompanies: sitemapCompanies.length,
+    sitemapCompaniesTotal: totalCompanyEntries,
+    companyShardCount,
     rss: rss.length,
   };
 }

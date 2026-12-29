@@ -324,7 +324,7 @@ interface RawFtcCandidate {
 async function fetchFtcTotalCount(): Promise<number> {
   const ftcKey = getFtcServiceKey();
   if (!ftcKey) return 0;
-  const url = `https://apis.data.go.kr/1130000/MllBsDtl_3Service/getMllBsInfoDetail_3?serviceKey=${ftcKey}&pageNo=1&numOfRows=1&resultType=json`;
+  const url = `https://apis.data.go.kr/1130000/MllBsDtl_4Service/getMllBsInfoDetail_4?serviceKey=${ftcKey}&pageNo=1&numOfRows=1&resultType=json`;
   const json = await fetchJsonWithTimeout(url, 5000);
   const total = Number(json?.totalCount ?? json?.response?.body?.totalCount ?? 0);
   return Number.isFinite(total) && total > 0 ? total : 0;
@@ -333,7 +333,7 @@ async function fetchFtcTotalCount(): Promise<number> {
 async function fetchFtcPageCandidates(pageNo: number): Promise<RawFtcCandidate[]> {
   const ftcKey = getFtcServiceKey();
   if (!ftcKey || pageNo < 1) return [];
-  const url = `https://apis.data.go.kr/1130000/MllBsDtl_3Service/getMllBsInfoDetail_3?serviceKey=${ftcKey}&pageNo=${pageNo}&numOfRows=50&resultType=json`;
+  const url = `https://apis.data.go.kr/1130000/MllBsDtl_4Service/getMllBsInfoDetail_4?serviceKey=${ftcKey}&pageNo=${pageNo}&numOfRows=50&resultType=json`;
   const json = await fetchJsonWithTimeout(url, 6000);
   const rawItems = json?.items ?? json?.response?.body?.items?.item ?? json?.response?.body?.items;
   const list = Array.isArray(rawItems) ? rawItems : rawItems && typeof rawItems === "object" ? [rawItems] : [];

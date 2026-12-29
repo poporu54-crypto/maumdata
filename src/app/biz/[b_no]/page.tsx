@@ -540,6 +540,14 @@ export async function generateMetadata({ params }: { params: any }): Promise<Met
     (business.auditOpinion && business.auditOpinion.trim()) ||
     (business.fscAvgSalary && business.fscAvgSalary > 0)
   );
+  const hasRichFtcEcommerce = Boolean(
+    business.mailOrderNo &&
+    business.mailOrderNo.trim() &&
+    business.homepage &&
+    business.homepage.trim() !== "-" &&
+    business.goodsType &&
+    business.goodsType.trim()
+  );
 
   const passesFastGate =
     (business.npsSbscrbNmps || 0) > 0 ||
@@ -550,6 +558,7 @@ export async function generateMetadata({ params }: { params: any }): Promise<Met
     hasRealDisclosures ||
     hasTotalPatents ||
     hasFscGovernance ||
+    hasRichFtcEcommerce ||
     hasBids ||
     hasPatents ||
     isVerifiedMetaCustom;

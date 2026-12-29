@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
 import {
   buildUrlsetXml,
+  getCompanySitemapShardEntries,
   getCoreSitemapEntries,
   getDirectorySitemapEntries,
   getFormsSitemapEntries,
-  getTier1CompanySitemapEntries,
 } from "@/lib/seoFeeds";
 import { isCloudflarePurgeConfigured } from "@/lib/cloudflare-purge";
 
 export const revalidate = 86400;
-export const dynamicParams = false;
+export const dynamicParams = true;
 
 export function generateStaticParams() {
   return [
@@ -34,9 +34,17 @@ export async function GET(
   } else if (section === "forms.xml") {
     entries = await getFormsSitemapEntries();
   } else if (section === "companies.xml") {
-    entries = await getTier1CompanySitemapEntries();
+    entries = await getCompanySitemapShardEntries(1);
   } else {
-    return new NextResponse("Not Found", { status: 404 });
+    const shardMatch = /^companies-([2-9]|[12]\d|30)\.xml$/.exec(section);
+    if (!shardMatch) {
+      return new NextResponse("Not Found", { status: 404 });
+    }
+    const shardIndex = Number(shardMatch[1]);
+    entries = await getCompanySitemapShardEntries(shardIndex);
+    if (!entries || entries.length === 0) {
+      return new NextResponse("Not Found", { status: 404 });
+    }
   }
 
   const xml = buildUrlsetXml(entries);

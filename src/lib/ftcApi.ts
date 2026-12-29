@@ -137,8 +137,8 @@ export async function getFtcMailOrderInfo(bNo: string): Promise<FtcMailOrderBusi
   const cleanBNo = bNo.replace(/[^0-9]/g, "");
   if (cleanBNo.length !== 10) return null;
 
-  // 공정거래위원회_통신판매사업자 등록상세 제공 서비스
-  const url = `https://apis.data.go.kr/1130000/MllBsDtl_3Service/getMllBsInfoDetail_3?serviceKey=${SERVICE_KEY}&pageNo=1&numOfRows=1&resultType=json&brno=${cleanBNo}`;
+  // 공정거래위원회_통신판매사업자 등록상세 제공 서비스 (v4)
+  const url = `https://apis.data.go.kr/1130000/MllBsDtl_4Service/getMllBsInfoDetail_4?serviceKey=${SERVICE_KEY}&pageNo=1&numOfRows=1&resultType=json&brno=${cleanBNo}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FTC_TIMEOUT_MS);
 

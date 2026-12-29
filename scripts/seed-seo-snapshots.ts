@@ -10,7 +10,7 @@ async function main() {
   const check = await query(
     `SELECT key, pg_column_size(value) AS bytes, updated_at
      FROM public.system_settings
-     WHERE key LIKE 'seo_feed_v1:%'
+     WHERE key LIKE 'seo_feed_v%'
      ORDER BY key`
   );
   console.table(check.rows);
