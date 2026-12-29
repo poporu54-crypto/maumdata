@@ -563,7 +563,7 @@ export async function generateMetadata({ params }: { params: any }): Promise<Met
     hasPatents ||
     isVerifiedMetaCustom;
 
-  if (!isUnnamed && !passesFastGate && cleanBNo.length === 10) {
+  if (!isUnnamed && !hasValidAddrFlag && !passesFastGate && cleanBNo.length === 10) {
     const [bids, patents, contracts] = await Promise.all([
       getCachedBidsByCompany(name, cleanBNo),
       getCachedPatentsByCompany(name, business.p_nm || "", cleanBNo),
@@ -574,8 +574,10 @@ export async function generateMetadata({ params }: { params: any }): Promise<Met
     hasPublicContracts = contracts.length > 0;
   }
 
+  // 미등록·로딩중·상호없음·주소+실데이터 없음(깡통)만 noindex 차단; 상호·유효주소가 확인된 실존 기업(계속·휴업·폐업 포함)은 색인 허용
   const passesQualityGate =
-    !isUnnamed && (passesFastGate || hasBids || hasPatents || hasPublicContracts);
+    !isUnnamed &&
+    (hasValidAddrFlag || passesFastGate || hasBids || hasPatents || hasPublicContracts);
   const metaHideSalary = isVerifiedMetaCustom && Boolean(customProfile?.hideSalary);
   const metaHideFinancials = isVerifiedMetaCustom && Boolean(customProfile?.hideFinancials);
 
