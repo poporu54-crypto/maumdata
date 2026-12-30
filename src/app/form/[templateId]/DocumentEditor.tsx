@@ -3386,10 +3386,10 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                   textAlign: "left",
                 }}
               >
-                <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                  <span>🔍 사업자번호로 회사·거래처 정보 자동 채우기</span>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", flex: 1, minWidth: 0, textAlign: "left", wordBreak: "keep-all", lineHeight: 1.35 }}>
+                  <span>🔍 사업자번호로 회사·거래처 자동 채우기</span>
                 </span>
-                <span style={{ fontSize: "0.75rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
+                <span style={{ fontSize: "0.75rem", color: "var(--color-text-desc)", fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0, marginLeft: "8px" }}>
                   {autofillOpen ? "접기 ▲" : "열기 ▼"}
                 </span>
               </button>
@@ -3801,7 +3801,7 @@ export default function DocumentEditor({ templateId, initialTemplate }: { templa
                       }
                     >
                       <span>{grp.title} ({grp.fields.length})</span>
-                      <span style={{ fontSize: "0.75rem", color: "var(--color-text-desc)" }}>
+                      <span style={{ fontSize: "0.75rem", color: "var(--color-text-desc)", whiteSpace: "nowrap", flexShrink: 0, marginLeft: "8px" }}>
                         {isCollapsed ? "펼치기 ▼" : "접기 ▲"}
                       </span>
                     </button>

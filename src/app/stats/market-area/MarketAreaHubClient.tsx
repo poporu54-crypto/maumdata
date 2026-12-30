@@ -227,7 +227,7 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
             </div>
             <input
               type="text"
-              placeholder="동 이름 · 구 · 지역명 입력 (예: 역삼, 판교, 해운대)"
+              placeholder="동·지역명 입력 (예: 역삼, 판교)"
               value={searchQuery}
               aria-label="상권 행정동 검색"
               aria-expanded={isSuggestOpen && matchedDongs.length > 0}
@@ -279,7 +279,7 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
                 flexShrink: 0,
               }}
             >
-              상권 분석하기
+              상권 분석
             </button>
           </div>
         </form>
@@ -405,7 +405,7 @@ export default function MarketAreaHubClient({ regions }: MarketAreaHubClientProp
         </div>
       </div>
 
-      <AdBanner />
+      <AdBanner compact />
 
       {/* 지도 및 정보 그리드 레이아웃 */}
       <div className="market-hub-grid">

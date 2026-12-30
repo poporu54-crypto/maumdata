@@ -444,10 +444,10 @@ export async function IndustrySection({
 function DualChart({ history }: { history: BusinessData["history"] }) {
   if (!history || history.length === 0) return null;
   const chartWidth = 340;
-  const height = 140;
+  const height = 156;
   const padX = 38;
   const padTop = 30;
-  const padBottom = 26;
+  const padBottom = 34;
 
   const revenues = history.map((d) => d.revenue);
   const incomes = history.map((d) => d.operatingIncome);
@@ -505,11 +505,21 @@ function DualChart({ history }: { history: BusinessData["history"] }) {
       ))}
 
       {/* 영업이익 포인트 */}
-      {incomePoints.map((p, i) => (
-        <g key={`inc-${i}`}>
-          <circle cx={p.x} cy={p.y} r="3.5" fill="#a855f7" stroke="var(--bg-color-card)" strokeWidth="1" />
-        </g>
-      ))}
+      {incomePoints.map((p, i) => {
+        const revY = revenuePoints[i]?.y ?? -999;
+        const tooCloseToRev = Math.abs(p.y - revY) < 20;
+        const labelY = tooCloseToRev
+          ? Math.min(height - padBottom + 4, p.y + 13)
+          : Math.max(padTop - 8, p.y - 7);
+        return (
+          <g key={`inc-${i}`}>
+            <circle cx={p.x} cy={p.y} r="3.5" fill="#a855f7" stroke="var(--bg-color-card)" strokeWidth="1" />
+            <text x={p.x} y={labelY} textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#a855f7">
+              {formatMoney(p.val)}
+            </text>
+          </g>
+        );
+      })}
     </svg>
   );
 }

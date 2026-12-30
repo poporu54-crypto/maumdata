@@ -30,7 +30,7 @@ export function TrustShieldSvg({
         strokeLinecap="round"
         strokeLinejoin="round"
         className="exec-svg-draw"
-        style={{ "--svg-path-len": 24 } as React.CSSProperties}
+        style={{ "--svg-path-len": "24" } as React.CSSProperties}
       />
     </svg>
   );
@@ -53,7 +53,7 @@ export function SolutionMiniSvg({
           strokeLinecap="round"
           strokeLinejoin="round"
           className="exec-svg-draw-loop"
-          style={{ "--svg-path-len": 40 } as React.CSSProperties}
+          style={{ "--svg-path-len": "40" } as React.CSSProperties}
         />
         <path
           d="M26 14L17 17.6V24.6C17 30.2 20.8 35.2 26 36.8C31.2 35.2 35 30.2 35 24.6V17.6L26 14Z"
@@ -100,7 +100,7 @@ export function SolutionMiniSvg({
           strokeLinecap="round"
           strokeLinejoin="round"
           className="exec-svg-draw-loop"
-          style={{ "--svg-path-len": 20 } as React.CSSProperties}
+          style={{ "--svg-path-len": "20" } as React.CSSProperties}
         />
       </svg>
     );
@@ -127,7 +127,7 @@ export function SolutionMiniSvg({
           strokeLinecap="round"
           strokeLinejoin="round"
           className="exec-svg-draw-loop"
-          style={{ "--svg-path-len": 36 } as React.CSSProperties}
+          style={{ "--svg-path-len": "36" } as React.CSSProperties}
         />
         <path
           d="M34.5 28.5L42 21L44.5 23.5L37 31L33.2 32.2L34.5 28.5Z"
@@ -198,7 +198,6 @@ export function ExecutiveHeroVisual() {
       style={{ display: "block", width: "100%", height: "auto" }}
       className="exec-svg-anim"
     >
-      <title>마음데이타 BIZ 인텔리전스 콘솔</title>
       <defs>
         <linearGradient id="execCenterGrad" x1="190" y1="130" x2="370" y2="255" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#1d4ed8" />
@@ -329,7 +328,7 @@ export function ExecutiveHeroVisual() {
           strokeLinecap="round"
           strokeLinejoin="round"
           className="exec-svg-draw-loop"
-          style={{ "--svg-path-len": 26 } as React.CSSProperties}
+          style={{ "--svg-path-len": "26" } as React.CSSProperties}
         />
         <text x="280" y="207" textAnchor="middle" fill="#ffffff" fontSize="13.5" fontWeight="800">
           MaumData BIZ Engine
@@ -365,7 +364,7 @@ export function ExecutiveHeroVisual() {
           strokeLinecap="round"
           strokeLinejoin="round"
           className="exec-svg-draw-loop"
-          style={{ "--svg-path-len": 160 } as React.CSSProperties}
+          style={{ "--svg-path-len": "160" } as React.CSSProperties}
         />
         <circle cx="258" cy="329" r="3.5" fill="var(--color-primary)" />
       </g>
@@ -393,7 +392,7 @@ export function ExecutiveHeroVisual() {
           strokeLinecap="round"
           strokeLinejoin="round"
           className="exec-svg-draw-loop"
-          style={{ "--svg-path-len": 130 } as React.CSSProperties}
+          style={{ "--svg-path-len": "130" } as React.CSSProperties}
         />
       </g>
     </svg>

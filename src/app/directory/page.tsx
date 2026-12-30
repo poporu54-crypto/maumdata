@@ -244,7 +244,7 @@ export default async function DirectoryOverviewPage() {
           )}
         </nav>
 
-        <AdBanner />
+        <AdBanner compact />
 
         <HubGridSection
           id="section-rankings"

@@ -1603,15 +1603,18 @@ export default function BulkCheckClient() {
                               {row.companyName}
                             </Link>
                             {row.representative && (
-                              <span
-                                style={{
-                                  fontSize: "0.77rem",
-                                  color: "var(--color-text-desc)",
-                                  marginLeft: "6px",
-                                }}
-                              >
-                                ({row.representative})
-                              </span>
+                              <>
+                                {" "}
+                                <span
+                                  style={{
+                                    fontSize: "0.77rem",
+                                    color: "var(--color-text-desc)",
+                                    marginLeft: "4px",
+                                  }}
+                                >
+                                  ({row.representative})
+                                </span>
+                              </>
                             )}
                           </div>
                         ) : row.checksumValid ? (

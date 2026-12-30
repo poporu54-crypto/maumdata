@@ -40,6 +40,7 @@ interface ContractSummary {
 
 export default function ContractsDashboardPage() {
   const [currentUser, setCurrentUser] = useState<ContractUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [contracts, setContracts] = useState<ContractSummary[]>([]);
@@ -78,6 +79,9 @@ export default function ContractsDashboardPage() {
 
     const bootstrapSessionAndVault = async () => {
       let activeUser = getLoggedInUser();
+      if (activeUser && !isCancelled) {
+        setCurrentUser(activeUser);
+      }
 
       if (typeof window !== "undefined") {
         const params = new URLSearchParams(window.location.search);
@@ -157,6 +161,7 @@ export default function ContractsDashboardPage() {
 
       if (!isCancelled) {
         setCurrentUser(activeUser);
+        setAuthChecked(true);
         fetchMyVault(activeUser);
       }
     };
@@ -420,6 +425,22 @@ export default function ContractsDashboardPage() {
                 </button>
               </div>
             </>
+          ) : !authChecked ? (
+            <div style={{ display: "flex", alignItems: "center", gap: "12px", width: "100%", padding: "4px 0" }}>
+              <div
+                style={{
+                  width: "46px",
+                  height: "46px",
+                  borderRadius: "14px",
+                  backgroundColor: "var(--bg-color-main)",
+                  border: "1px solid var(--color-border)",
+                  flexShrink: 0,
+                }}
+              />
+              <div style={{ fontSize: "0.88rem", fontWeight: 600, color: "var(--color-text-desc)", wordBreak: "keep-all" }}>
+                로그인 세션을 확인하는 중입니다...
+              </div>
+            </div>
           ) : (
             <>
               <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
@@ -438,11 +459,11 @@ export default function ContractsDashboardPage() {
                 >
                   🔐
                 </div>
-                <div>
-                  <div style={{ fontSize: "1.02rem", fontWeight: 800, color: "var(--color-text-main)" }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: "1.02rem", fontWeight: 800, color: "var(--color-text-main)", wordBreak: "keep-all" }}>
                     기기가 바뀌어도 평생 보관하려면 보관함에 로그인하세요
                   </div>
-                  <div style={{ fontSize: "0.82rem", color: "var(--color-text-sub)", marginTop: "3px" }}>
+                  <div style={{ fontSize: "0.82rem", color: "var(--color-text-sub)", marginTop: "3px", wordBreak: "keep-all" }}>
                     타인의 무단 조회를 막기 위해 <strong>로그인한 본인에게만</strong> 계약서 리스트가 표시됩니다.
                   </div>
                 </div>
@@ -525,6 +546,7 @@ export default function ContractsDashboardPage() {
               padding: "48px 20px",
               textAlign: "center",
               color: "var(--color-text-sub)",
+              wordBreak: "keep-all",
             }}
           >
             보관함에서 계약서 목록을 불러오는 중입니다...

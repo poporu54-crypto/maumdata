@@ -85,7 +85,11 @@ export default async function MainPage() {
 
               <h1 className="exec-hero-title">
                 거래처 리스크 검증부터{" "}
-                <span className="exec-hero-title-accent">공식 기업 관리 · 전자계약</span>까지
+                <span className="exec-hero-title-accent">
+                  <span style={{ whiteSpace: "nowrap" }}>공식 기업 관리</span>
+                  {" "}
+                  <span style={{ whiteSpace: "nowrap" }}>· 전자계약까지</span>
+                </span>
               </h1>
 
               <p className="exec-hero-subtitle">

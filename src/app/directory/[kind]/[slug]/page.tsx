@@ -257,7 +257,9 @@ export default async function DirectoryHubDetailPage({ params }: HubPageProps) {
 
             <div>
               <div style={{ fontSize: "0.75rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
-                분류 평균 추정연봉 (5인+)
+                {detail.kind === "ranking" && detail.slug === "top-salary"
+                  ? "분류 평균 추정연봉 (10인+)"
+                  : "분류 평균 추정연봉 (5인+)"}
               </div>
               <div style={{ fontSize: "1.3rem", fontWeight: 850, color: "var(--color-primary)", marginTop: "3px" }}>
                 {detail.stats.avgSalaryManwon

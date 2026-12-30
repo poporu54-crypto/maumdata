@@ -62,6 +62,12 @@ const nextConfig: NextConfig = {
   images: {
     formats: ["image/avif", "image/webp"],
   },
+  async redirects() {
+    return [
+      { source: "/ranking", destination: "/directory", permanent: true },
+      { source: "/stats", destination: "/stats/market-area", permanent: true },
+    ];
+  },
   async rewrites() {
     return [
       {

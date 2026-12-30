@@ -1106,7 +1106,8 @@ export default function WorkspaceClient() {
                                 </div>
                                 <div style={{ minWidth: 0 }}>
                                   <div style={{ fontSize: "0.71rem", opacity: 0.9, fontWeight: 700 }}>
-                                    ✓ 공식 관리자 인증 · {formatBNoDisplay(biz.bNo)}
+                                    ✓ 공식 관리자 인증 ·{" "}
+                                    <span style={{ whiteSpace: "nowrap" }}>{formatBNoDisplay(biz.bNo)}</span>
                                   </div>
                                   <h3
                                     style={{
@@ -1114,9 +1115,12 @@ export default function WorkspaceClient() {
                                       fontSize: "1.12rem",
                                       fontWeight: 850,
                                       color: "#ffffff",
+                                      display: "-webkit-box",
+                                      WebkitLineClamp: 2,
+                                      WebkitBoxOrient: "vertical",
                                       overflow: "hidden",
-                                      textOverflow: "ellipsis",
-                                      whiteSpace: "nowrap",
+                                      wordBreak: "keep-all",
+                                      lineHeight: 1.3,
                                     }}
                                   >
                                     {biz.companyName}
@@ -1182,8 +1186,9 @@ export default function WorkspaceClient() {
                                   }}
                                 >
                                   <div style={{ color: "var(--color-text-desc)" }}>직책 · 상태</div>
-                                  <strong style={{ color: "var(--color-text-main)" }}>
-                                    {biz.role} · {biz.bStt || "계속사업자"}
+                                  <strong style={{ color: "var(--color-text-main)", wordBreak: "keep-all" }}>
+                                    {biz.role} ·{" "}
+                                    <span style={{ whiteSpace: "nowrap" }}>{biz.bStt || "계속사업자"}</span>
                                   </strong>
                                 </div>
                                 <div

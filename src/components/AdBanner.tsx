@@ -62,15 +62,18 @@ export default function AdBanner({
 
     const scheduleFallbackCheck = () => {
       if (fallbackTimer !== null) return;
-      // 광고 차단기/네트워크 무응답 시에만 10초 뒤 접음 (실제 push 실행 이후에만 카운트)
+      // 광고 차단기/네트워크 무응답 시에만 4.5초 뒤 접음 (실제 push 실행 이후에만 카운트)
       fallbackTimer = window.setTimeout(() => {
         const currentStatus = insEl.getAttribute("data-ad-status");
+        const visibleIframe = Array.from(insEl.querySelectorAll("iframe")).some(
+          (iframe) => iframe.offsetHeight >= 20
+        );
         if (currentStatus === "filled") {
           setStatus("filled");
-        } else if (currentStatus === "unfilled" || insEl.querySelectorAll("iframe").length === 0) {
+        } else if (currentStatus === "unfilled" || !visibleIframe) {
           setStatus("unfilled");
         }
-      }, 10000);
+      }, 4500);
     };
 
     const checkStatus = () => {
@@ -85,6 +88,16 @@ export default function AdBanner({
         setStatus("filled");
         return true;
       }
+      if (insEl.getAttribute("data-adsbygoogle-status") === "done") {
+        const visibleIframe = Array.from(insEl.querySelectorAll("iframe")).some(
+          (iframe) => iframe.offsetHeight >= 20
+        );
+        if (!visibleIframe) {
+          clearFallbackTimer();
+          setStatus("unfilled");
+          return true;
+        }
+      }
       return false;
     };
 
@@ -93,7 +106,10 @@ export default function AdBanner({
     const mutObserver = new MutationObserver(() => {
       checkStatus();
     });
-    mutObserver.observe(insEl, { attributes: true, attributeFilter: ["data-ad-status"] });
+    mutObserver.observe(insEl, {
+      attributes: true,
+      attributeFilter: ["data-ad-status", "data-adsbygoogle-status"],
+    });
 
     let resizeObserver: ResizeObserver | null = null;
     const tryPushAd = () => {
@@ -143,17 +159,19 @@ export default function AdBanner({
       data-ad-collapsed={shouldCollapse ? "true" : "false"}
       aria-hidden={shouldCollapse ? true : undefined}
       style={{
-        margin: shouldCollapse ? "0" : "20px 0",
+        margin: shouldCollapse ? "0" : "20px auto",
         padding: 0,
         textAlign: "center",
         width: "100%",
-        maxWidth: "100%",
+        maxWidth: "min(100%, 1200px)",
         minWidth: 0,
+        height: shouldCollapse ? 0 : undefined,
         minHeight: shouldCollapse ? 0 : reservedPx,
         maxHeight: shouldCollapse ? "0px" : "none",
         opacity: shouldCollapse ? 0 : 1,
         pointerEvents: shouldCollapse ? "none" : "auto",
         backgroundColor: "transparent",
+        overflow: shouldCollapse ? "hidden" : undefined,
         overflowX: "clip",
         boxSizing: "border-box",
         position: "relative",

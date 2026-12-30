@@ -296,7 +296,8 @@ export default function SearchForm({ initialQuery = "" }: { initialQuery?: strin
 
           <input
             type="text"
-            placeholder="사업자번호(10자리), 법인번호(13자리), 상호명 검색"
+            placeholder="상호명 · 사업자번호 검색"
+            aria-label="상호명, 사업자등록번호(10자리), 법인등록번호(13자리) 검색"
             value={query}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}

@@ -1271,7 +1271,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                       <span>소재지</span>
                       <InlineEditErrorButton label="오류 제보" />
                     </div>
-                    <div style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--color-text-main)", wordBreak: "keep-all", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={business.b_adr || ""}>
+                    <div style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--color-text-main)", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", lineHeight: 1.4, wordBreak: "keep-all" }} title={business.b_adr || ""}>
                       {isValidAddr(business.b_adr) ? business.b_adr : "-"}
                     </div>
                   </div>
@@ -2006,7 +2006,7 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
               />
             )}
 
-            <AdBanner />
+            <AdBanner compact />
 
             {/* 소재지 주소 */}
             <div className="card" style={{ padding: "28px" }}>

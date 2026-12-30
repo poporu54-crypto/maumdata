@@ -82,15 +82,18 @@ export default function AdSpace({
 
     const scheduleFallbackCheck = () => {
       if (fallbackTimer !== null) return;
-      // 숨김 탭에서 복귀해 실제 push()가 실행된 뒤 10초 동안만 대기
+      // 숨김 탭에서 복귀해 실제 push()가 실행된 뒤 4.5초 동안만 대기
       fallbackTimer = window.setTimeout(() => {
         const currentStatus = insEl.getAttribute("data-ad-status");
+        const visibleIframe = Array.from(insEl.querySelectorAll("iframe")).some(
+          (iframe) => iframe.offsetHeight >= 20
+        );
         if (currentStatus === "filled") {
           setStatus("filled");
-        } else if (currentStatus === "unfilled" || insEl.querySelectorAll("iframe").length === 0) {
+        } else if (currentStatus === "unfilled" || !visibleIframe) {
           setStatus("unfilled");
         }
-      }, 10000);
+      }, 4500);
     };
 
     const checkStatus = () => {
@@ -105,6 +108,16 @@ export default function AdSpace({
         setStatus("filled");
         return true;
       }
+      if (insEl.getAttribute("data-adsbygoogle-status") === "done") {
+        const visibleIframe = Array.from(insEl.querySelectorAll("iframe")).some(
+          (iframe) => iframe.offsetHeight >= 20
+        );
+        if (!visibleIframe) {
+          clearFallbackTimer();
+          setStatus("unfilled");
+          return true;
+        }
+      }
       return false;
     };
 
@@ -113,7 +126,10 @@ export default function AdSpace({
     const mutObserver = new MutationObserver(() => {
       checkStatus();
     });
-    mutObserver.observe(insEl, { attributes: true, attributeFilter: ["data-ad-status"] });
+    mutObserver.observe(insEl, {
+      attributes: true,
+      attributeFilter: ["data-ad-status", "data-adsbygoogle-status"],
+    });
 
     let resizeObserver: ResizeObserver | null = null;
     const tryPushAd = () => {
@@ -167,7 +183,7 @@ export default function AdSpace({
       ? `min(100%, ${style.maxWidth})`
       : typeof style.maxWidth === "number"
         ? `min(100%, ${style.maxWidth}px)`
-        : "100%";
+        : "min(100%, 1200px)";
 
   const {
     margin: styleMargin,
@@ -212,6 +228,7 @@ export default function AdSpace({
         ...restStyle,
         ...spacingStyle,
         backgroundColor: "transparent",
+        height: shouldCollapse ? 0 : undefined,
         minHeight: shouldCollapse ? 0 : reservedPx,
         maxHeight: shouldCollapse ? "0px" : "none",
         opacity: shouldCollapse ? 0 : 1,
@@ -222,6 +239,7 @@ export default function AdSpace({
         width: "100%",
         maxWidth: safeMaxWidth,
         minWidth: 0,
+        overflow: shouldCollapse ? "hidden" : undefined,
         overflowX: "clip",
         boxSizing: "border-box",
       }}

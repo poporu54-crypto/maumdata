@@ -324,7 +324,30 @@ h1, h2, h3, h4, .card h3, .card h4, .exec-bento-title {
   display: none;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1180px) {
+  .header-inner {
+    gap: 8px;
+  }
+
+  .header-nav-scroll {
+    gap: 2px;
+  }
+
+  .nav-link {
+    font-size: 0.81rem;
+    padding: 5px 7px;
+  }
+
+  .header-auth-pill.is-signed-in {
+    padding: 0 9px 0 4px;
+  }
+
+  .header-auth-role {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
   .mobile-menu-trigger-btn {
     width: 34px;
     height: 34px;
@@ -522,8 +545,8 @@ h1, h2, h3, h4, .card h3, .card h4, .exec-bento-title {
   }
 }
 
-@media (max-width: 768px) {
-  /* 모바일 헤더: 1행(로고 + 테마/전체메뉴) + 2행(손가락 가로 스와이프 메뉴 바) */
+@media (max-width: 900px) {
+  /* 태블릿 세로·모바일 헤더: 1행(로고 + 테마/전체메뉴) + 2행(손가락 가로 스와이프 메뉴 바) */
   .header-inner {
     height: auto !important;
     flex-direction: row !important;
@@ -566,6 +589,34 @@ h1, h2, h3, h4, .card h3, .card h4, .exec-bento-title {
     border-radius: 999px;
   }
 
+  .biz-sticky-nav {
+    top: 101px;
+  }
+
+  .header-auth-pill {
+    height: 34px;
+    padding: 0 10px;
+    font-size: 0.76rem;
+    gap: 4px;
+  }
+
+  .header-auth-pill.is-signed-in {
+    padding: 0 8px 0 4px;
+  }
+
+  .header-auth-avatar {
+    width: 22px;
+    height: 22px;
+    font-size: 0.68rem;
+  }
+
+  .header-auth-name {
+    max-width: 64px;
+    font-size: 0.75rem;
+  }
+}
+
+@media (max-width: 768px) {
   /* 모바일에서는 하단 탭바와의 겹침 방지를 위해 우측 하단 플로팅 피드백 버튼 숨김 (전체메뉴 내 수납) */
   .feedback-floating-btn {
     display: none !important;
@@ -2201,13 +2252,17 @@ ins.adsbygoogle {
   isolation: isolate;
 }
 
+.ad-wrapper.ad-collapsible[data-ad-collapsed="true"],
+.ad-container.ad-collapsible[data-ad-collapsed="true"],
 .ad-wrapper.ad-collapsible:has(ins.adsbygoogle[data-ad-status="unfilled"]),
 .ad-container.ad-collapsible:has(ins.adsbygoogle[data-ad-status="unfilled"]) {
   display: none !important;
   height: 0 !important;
   min-height: 0 !important;
+  max-height: 0 !important;
   margin: 0 !important;
   padding: 0 !important;
+  overflow: hidden !important;
 }
 
 .ad-wrapper.ad-reserve-space ins.adsbygoogle[data-ad-status="unfilled"],
@@ -2218,13 +2273,15 @@ ins.adsbygoogle {
 ins.adsbygoogle {
   position: relative;
   z-index: 1;
-  margin-left: 0 !important;
-  margin-right: 0 !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
 }
 
 ins.adsbygoogle iframe,
 ins.adsbygoogle > div {
   max-width: 100% !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
   background: transparent !important;
 }
 
@@ -3320,6 +3377,16 @@ ins.adsbygoogle iframe {
     flex: 0 0 calc(100% + 32px) !important;
     width: calc(100% + 32px) !important;
     margin: 4px -16px 0 -16px !important;
+  }
+
+  .header-nav-scroll {
+    padding: 6px 12px !important;
+    gap: 5px !important;
+  }
+
+  .nav-link {
+    font-size: 0.8rem !important;
+    padding: 5px 9px !important;
   }
 
   .header-logo-link .maumdata-logo-wrapper {

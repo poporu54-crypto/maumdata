@@ -55,6 +55,7 @@ export default function HeaderAuthButton() {
       href="/workspace"
       prefetch={false}
       className="header-auth-pill is-signed-in"
+      aria-label={`${displayName} 기업관리`}
       title={`${displayName} 기업관리 워크스페이스로 이동`}
     >
       <span className="header-auth-avatar" aria-hidden="true">

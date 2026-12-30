@@ -401,7 +401,7 @@ export default function ExecutiveOfficeBanner({
                 />
                 <rect x="6" y="27" width="16" height="2" rx="1" fill="#cbd5e1" />
               </svg>
-              <div style={{ fontSize: "0.78rem", color: "#e2e8f0", lineHeight: 1.45 }}>
+              <div style={{ fontSize: "0.78rem", color: "#e2e8f0", lineHeight: 1.45, wordBreak: "keep-all" }}>
                 {espressoQuoteIdx !== null
                   ? ESPRESSO_QUOTES[espressoQuoteIdx]
                   : "임원실 에스프레소 머신 대기 중 · 한 잔 내리고 오늘 업무를 시작해 보세요."}

@@ -173,12 +173,25 @@ export default function DirectoryTableClient({
           <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
             {(
               [
-                { key: "default", label: `기본 (${defaultSortHint})` },
-                { key: "employees", label: "임직원순" },
-                { key: "salary", label: salaryMode === "disclosed" ? "연봉순(공시우선)" : "추정연봉순" },
-                { key: "revenue", label: "매출액순" },
-                { key: "hires", label: "신규채용순" },
-              ] as const
+                {
+                  key: "default" as const,
+                  label:
+                    defaultSalaryFirst && salaryMode === "disclosed"
+                      ? "기본 (공시급여 우선)"
+                      : `기본 (${defaultSortHint})`,
+                },
+                { key: "employees" as const, label: "임직원순" },
+                ...(!defaultSalaryFirst
+                  ? [
+                      {
+                        key: "salary" as const,
+                        label: salaryMode === "disclosed" ? "연봉순(공시우선)" : "추정연봉순",
+                      },
+                    ]
+                  : []),
+                { key: "revenue" as const, label: "매출액순" },
+                { key: "hires" as const, label: "신규채용순" },
+              ]
             ).map((opt) => {
               const active = sortBy === opt.key;
               return (
@@ -284,45 +297,59 @@ export default function DirectoryTableClient({
 
             {hasDisclosedAny && (
               <div
-                title="국민연금 고지액 역산 연봉은 상한선(연 약 7,908만원)이 존재하므로, 상장·공시 기업은 금융위 공시 평균급여 우선 보기를 권장합니다."
                 style={{
                   display: "inline-flex",
                   alignItems: "center",
-                  padding: "2px",
-                  borderRadius: "999px",
-                  border: "1px solid var(--color-border)",
-                  backgroundColor: "var(--bg-color-main)",
+                  gap: "6px",
                   marginLeft: "6px",
+                  flexWrap: "wrap",
                 }}
               >
-                {(
-                  [
-                    { key: "disclosed", label: "🏛️ 공시 급여 우선" },
-                    { key: "nps", label: "📊 국민연금 추정" },
-                  ] as const
-                ).map((m) => {
-                  const active = salaryMode === m.key;
-                  return (
-                    <button
-                      key={m.key}
-                      type="button"
-                      onClick={() => setSalaryMode(m.key)}
-                      style={{
-                        padding: "4px 10px",
-                        borderRadius: "999px",
-                        border: "none",
-                        backgroundColor: active ? "var(--color-primary)" : "transparent",
-                        color: active ? "#ffffff" : "var(--color-text-sub)",
-                        fontSize: "0.72rem",
-                        fontWeight: 700,
-                        cursor: "pointer",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {m.label}
-                    </button>
-                  );
-                })}
+                <span style={{ fontSize: "0.74rem", color: "var(--color-text-desc)", fontWeight: 700 }}>
+                  급여 기준:
+                </span>
+                <div
+                  title="국민연금 고지액 역산 연봉은 상한선(연 약 7,908만원)이 존재하므로, 상장·공시 기업은 금융위 공시 평균급여 우선 보기를 권장합니다."
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    padding: "2px",
+                    borderRadius: "999px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--bg-color-main)",
+                  }}
+                >
+                  {(
+                    [
+                      { key: "disclosed", label: "🏛️ 공시 급여 우선" },
+                      { key: "nps", label: "📊 국민연금 추정" },
+                    ] as const
+                  ).map((m) => {
+                    const active = salaryMode === m.key;
+                    return (
+                      <button
+                        key={m.key}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setSalaryMode(m.key)}
+                        style={{
+                          padding: "4px 10px",
+                          borderRadius: "999px",
+                          border: active ? "1px solid var(--color-border)" : "1px solid transparent",
+                          backgroundColor: active ? "var(--bg-color-card)" : "transparent",
+                          color: active ? "var(--color-primary)" : "var(--color-text-sub)",
+                          boxShadow: active ? "0 1px 3px rgba(15, 23, 42, 0.1)" : "none",
+                          fontSize: "0.72rem",
+                          fontWeight: active ? 800 : 600,
+                          cursor: "pointer",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {m.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
@@ -368,7 +395,11 @@ export default function DirectoryTableClient({
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
           {visibleItems.map((company, idx) => {
-            const displayRank = sortBy === "default" && !keyword.trim() ? company.rank : idx + 1;
+            const isReordered =
+              sortBy !== "default" ||
+              hasActiveFilter ||
+              (defaultSalaryFirst && salaryMode === "disclosed");
+            const displayRank = isReordered ? idx + 1 : company.rank;
             const isTop3 = displayRank <= 3;
 
             return (

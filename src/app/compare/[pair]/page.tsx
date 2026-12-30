@@ -770,8 +770,8 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
         {highlights.length > 0 && (
           <div
             style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
+              display: "flex",
+              flexWrap: "wrap",
               gap: "12px",
               marginTop: "18px",
             }}
@@ -781,6 +781,8 @@ export default async function ComparePairPage({ params }: ComparePairPageProps) 
                 key={hl.metric}
                 className="card"
                 style={{
+                  flex: "1 1 260px",
+                  minWidth: "min(100%, 240px)",
                   padding: "16px 18px",
                   border: "1px solid var(--color-border)",
                 }}
