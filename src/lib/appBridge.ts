@@ -223,6 +223,7 @@ export function showAppToast(message: string, durationMs: number = 2400): void {
 const modalBackStack: Array<{ id: number; onBack: () => void }> = [];
 let nextBackId = 1;
 let manualPtrLockCount = 0;
+let isGlobalEscapeBound = false;
 
 function syncNativePullToRefreshLock() {
   if (typeof window === "undefined") return;
@@ -231,6 +232,18 @@ function syncNativePullToRefreshLock() {
     window.AndroidBridge?.setPullToRefreshLocked?.(shouldLock);
   } catch {
     // ignore
+  }
+}
+
+function handleGlobalModalEscape(e: KeyboardEvent) {
+  if (e.key !== "Escape" || e.isComposing || e.defaultPrevented) return;
+  if (modalBackStack.length === 0) return;
+  const top = modalBackStack[modalBackStack.length - 1];
+  e.preventDefault();
+  try {
+    top.onBack();
+  } catch (err) {
+    console.warn("Modal Escape handler error", err);
   }
 }
 
@@ -249,6 +262,10 @@ function ensureGlobalBackDispatcher() {
       }
       return false;
     };
+  }
+  if (!isGlobalEscapeBound) {
+    window.addEventListener("keydown", handleGlobalModalEscape);
+    isGlobalEscapeBound = true;
   }
 }
 

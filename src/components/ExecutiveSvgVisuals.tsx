@@ -182,7 +182,7 @@ export function SolutionMiniSvg({
         strokeLinecap="round"
         strokeLinejoin="round"
         className="exec-svg-draw-loop"
-        style={{ "--svg-path-len": 40 } as React.CSSProperties}
+        style={{ "--svg-path-len": "40" } as React.CSSProperties}
       />
     </svg>
   );

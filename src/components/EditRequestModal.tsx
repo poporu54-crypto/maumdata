@@ -58,6 +58,15 @@ export default function EditRequestModal({
 
   useAppModalBack(isOpen, onClose);
 
+  useEffect(() => {
+    if (!isOpen || typeof document === "undefined") return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
+
   if (!isOpen || !mounted) return null;
 
   // 연혁 한 줄 추가 액션
@@ -157,19 +166,27 @@ export default function EditRequestModal({
   };
 
   return createPortal(
-    <div style={{
-      position: "fixed",
-      top: 0,
-      left: 0,
-      width: "100vw",
-      height: "100vh",
-      zIndex: 10020,
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: "rgba(0, 0, 0, 0.75)",
-      backdropFilter: "blur(6px)"
-    }}>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="기업 정보 수정 제안하기"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !loading) onClose();
+      }}
+      style={{
+        position: "fixed",
+        top: 0,
+        left: 0,
+        width: "100vw",
+        height: "100vh",
+        zIndex: 10020,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "rgba(0, 0, 0, 0.75)",
+        backdropFilter: "blur(6px)"
+      }}
+    >
       <div style={{
         width: "92%",
         maxWidth: "600px",

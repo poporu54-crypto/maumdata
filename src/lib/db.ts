@@ -883,6 +883,11 @@ export async function upsertBusiness(biz: any) {
       }
     }
   }
+
+  // 실존 기업이 정상 적재/갱신된 경우 과거 잘못 등록된 블랙리스트 항목 자동 해제
+  if (clean.length === 10) {
+    await query("DELETE FROM invalid_businesses WHERE b_no = $1", [clean]).catch(() => {});
+  }
 }
 
 // 1-1. 실제 사용자 상세 페이지 진입 시에만 조회수 및 실시간 로그 1회 기록 (프리패치 및 백그라운드 리프레시 제외)

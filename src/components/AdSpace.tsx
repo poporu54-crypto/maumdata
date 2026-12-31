@@ -239,8 +239,8 @@ export default function AdSpace({
         width: "100%",
         maxWidth: safeMaxWidth,
         minWidth: 0,
-        overflow: shouldCollapse ? "hidden" : undefined,
-        overflowX: "clip",
+        overflowX: shouldCollapse ? "hidden" : "clip",
+        overflowY: shouldCollapse ? "hidden" : undefined,
         boxSizing: "border-box",
       }}
     >

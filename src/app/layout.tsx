@@ -71,7 +71,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body>
+      <body suppressHydrationWarning>
         <JsonLd data={buildSiteGraphJsonLd()} />
         <AdSenseLoader />
         <Script
@@ -175,7 +175,7 @@ export default function RootLayout({
                   <hr style={{ border: "none", borderTop: "1px solid var(--color-border)" }} />
                   <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
                     <div style={{ lineHeight: 1.6, wordBreak: "keep-all" }}>
-                      © 2026 지윤 주식회사 (마음데이타). All rights reserved. 본 서비스에서 제공하는 기업 정보 및 통계 분석 데이터는 독자적인 데이터 필터링을 거쳐 제공되는 마음데이타의 자산입니다.
+                      © 2026–2027 지윤 주식회사 (마음데이타). All rights reserved. 본 서비스에서 제공하는 기업 정보 및 통계 분석 데이터는 독자적인 데이터 필터링을 거쳐 제공되는 마음데이타의 자산입니다.
                     </div>
                   </div>
                 </div>
