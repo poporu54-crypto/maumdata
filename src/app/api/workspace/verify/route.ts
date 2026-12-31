@@ -6,6 +6,7 @@ import {
   getClientIp,
 } from "@/lib/sessionAuth";
 import { validateBizrNo } from "@/lib/bizValidation";
+import { validateProofImageDimensions } from "@/lib/inputGuard";
 import { getBusinessByBNo } from "@/lib/db";
 import { isInactiveOrBankruptBusiness } from "@/lib/bizStatusHelpers";
 import {
@@ -231,6 +232,14 @@ export async function POST(request: NextRequest) {
       if (!matchesProofMagicBytes(buffer, normalizedMime)) {
         return NextResponse.json(
           { error: "업로드된 파일의 실제 형식이 올바르지 않습니다. 정상적인 이미지 또는 PDF 파일을 첨부해 주세요." },
+          { status: 400, headers: NO_STORE_HEADERS }
+        );
+      }
+
+      const dimCheck = validateProofImageDimensions(buffer, normalizedMime);
+      if (!dimCheck.ok) {
+        return NextResponse.json(
+          { error: dimCheck.reason },
           { status: 400, headers: NO_STORE_HEADERS }
         );
       }

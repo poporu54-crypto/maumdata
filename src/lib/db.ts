@@ -886,17 +886,20 @@ export async function upsertBusiness(biz: any) {
 }
 
 // 1-1. 실제 사용자 상세 페이지 진입 시에만 조회수 및 실시간 로그 1회 기록 (프리패치 및 백그라운드 리프레시 제외)
-export function recordBusinessView(bNo: string): Promise<void> {
+export async function recordBusinessView(bNo: string): Promise<void> {
   const clean = bNo.replace(/[^0-9]/g, "");
-  if (clean.length !== 10) return Promise.resolve();
-  return Promise.all([
-    query("UPDATE businesses SET view_count = view_count + 1 WHERE b_no = $1", [clean]),
-    query("INSERT INTO business_view_logs (b_no) VALUES ($1)", [clean]),
-  ])
-    .then(() => undefined)
-    .catch((err) => {
-      console.error("Failed to record view metrics:", err);
-    });
+  if (clean.length !== 10) return;
+  try {
+    const res = await query(
+      "UPDATE businesses SET view_count = view_count + 1 WHERE b_no = $1 RETURNING b_no",
+      [clean]
+    );
+    if ((res.rowCount ?? 0) > 0) {
+      await query("INSERT INTO business_view_logs (b_no) VALUES ($1)", [clean]);
+    }
+  } catch (err) {
+    console.error("Failed to record view metrics:", err);
+  }
 }
 
 // 5. 미등록/폐업 블랙리스트 제한 조회 (단건 확인은 isInvalidBusiness 사용)

@@ -5,8 +5,11 @@ import {
   sanitizeHttpUrl,
 } from "@/lib/sessionAuth";
 import { guardApiRequest } from "@/lib/apiBotGuard";
+import { consumeExternalApiBudget } from "@/lib/externalApiBudget";
+import { hasMaliciousValueDeep } from "@/lib/inputGuard";
 
 const ALLOWED_CATEGORIES = new Set(["suggestion", "bug", "data_error", "inquiry"]);
+const NO_STORE_HEADERS = { "Cache-Control": "private, no-store, max-age=0" };
 
 // 1. 피드백 제출 (사용자)
 export async function POST(req: NextRequest) {
@@ -20,36 +23,67 @@ export async function POST(req: NextRequest) {
     });
     if (blocked) return blocked;
 
+    if (!isAdminRequest(req)) {
+      const globalBudget = consumeExternalApiBudget("api_feedback_global", {
+        maxPerMinute: 10,
+        maxPerHour: 60,
+      });
+      if (!globalBudget.allowed) {
+        return NextResponse.json(
+          { error: `피드백 접수가 일시적으로 집중되었습니다. ${globalBudget.retryAfterSec}초 후 다시 시도해 주세요.` },
+          {
+            status: 429,
+            headers: {
+              ...NO_STORE_HEADERS,
+              "Retry-After": String(globalBudget.retryAfterSec),
+            },
+          }
+        );
+      }
+    }
+
     const body = await req.json().catch(() => ({}));
     const { message, url, userAgent, userId, category } = body;
 
-    if (!message || typeof message !== "string" || message.trim().length === 0) {
+    if (!message || typeof message !== "string" || message.trim().length < 2) {
       return NextResponse.json(
-        { error: "피드백 내용을 입력해주세요." },
-        { status: 400 }
+        { error: "피드백 내용을 2자 이상 입력해주세요." },
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
     const trimmedMessage = message.trim().slice(0, 3000);
     const safeUrl = sanitizeHttpUrl(typeof url === "string" ? url : "");
+    const safeUserAgent = typeof userAgent === "string" ? userAgent.trim().slice(0, 500) : "";
+    const safeUserId = typeof userId === "string" ? userId.trim().slice(0, 200) : "";
     const safeCategory =
       typeof category === "string" && ALLOWED_CATEGORIES.has(category)
         ? category
         : "suggestion";
 
+    if (hasMaliciousValueDeep([trimmedMessage, safeUrl, safeUserId, safeUserAgent])) {
+      return NextResponse.json(
+        { error: "허용되지 않는 HTML 태그 또는 스크립트 문자열이 포함되어 있습니다." },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+
     const created = await createFeedback({
       message: trimmedMessage,
       url: safeUrl,
-      userAgent: typeof userAgent === "string" ? userAgent.trim().slice(0, 500) : "",
-      userId: typeof userId === "string" ? userId.trim().slice(0, 200) : "",
+      userAgent: safeUserAgent,
+      userId: safeUserId,
       category: safeCategory,
     });
 
-    return NextResponse.json({
-      success: true,
-      message: "소중한 피드백이 성공적으로 접수되었습니다.",
-      feedback: created,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        message: "소중한 피드백이 성공적으로 접수되었습니다.",
+        feedback: created,
+      },
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (error) {
     console.error("Failed to submit feedback:", error);
     return NextResponse.json(

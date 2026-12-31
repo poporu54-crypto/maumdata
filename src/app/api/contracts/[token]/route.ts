@@ -18,6 +18,7 @@ import {
   SessionUserPayload,
 } from "@/lib/sessionAuth";
 import { guardApiRequest } from "@/lib/apiBotGuard";
+import { containsMaliciousMarkup, validateSignatureDataUrl } from "@/lib/inputGuard";
 
 export const dynamic = "force-dynamic";
 
@@ -47,10 +48,7 @@ function stripSignatureKeysFromFormData(raw: unknown): Record<string, any> {
 }
 
 function isValidSignatureImage(val: unknown): val is string {
-  if (typeof val !== "string" || val.length < 32 || val.length > 700_000) {
-    return false;
-  }
-  return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=\s]+$/.test(val);
+  return validateSignatureDataUrl(val).ok;
 }
 
 function isUserVerifiedParty(contract: any, authUser: SessionUserPayload | null): boolean {
@@ -478,6 +476,13 @@ export async function POST(
     const clientIp = getClientIp(request);
     const safeSignerName =
       typeof signerName === "string" ? signerName.trim().slice(0, 120) : "";
+
+    if (containsMaliciousMarkup(safeSignerName)) {
+      return NextResponse.json(
+        { error: "서명자 이름에 허용되지 않는 문자 또는 HTML 태그가 포함되어 있습니다." },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
 
     const rawFormData =
       typeof existing.form_data === "string"

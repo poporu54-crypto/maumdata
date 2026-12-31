@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getLocalBusiness, syncAndCacheBusinessData } from "@/app/biz/[b_no]/utils/dataLoader";
+import { isInvalidBusiness } from "@/lib/db";
 import { validateBizrNo } from "@/lib/bizValidation";
 import { guardApiRequest } from "@/lib/apiBotGuard";
+import { consumeExternalApiBudget } from "@/lib/externalApiBudget";
+import { checkRateLimit, isAdminRequest } from "@/lib/sessionAuth";
 import { submitBizNosToIndexNow } from "@/lib/indexNow";
 import { purgeCloudflarePaths } from "@/lib/cloudflare-purge";
 
@@ -44,7 +47,9 @@ export async function POST(
       const lastSyncMs = new Date(rawLastSync).getTime();
       if (!Number.isNaN(lastSyncMs) && Date.now() - lastSyncMs < SYNC_COOLDOWN_MS) {
         revalidatePath(`/biz/${cleanBNo}`);
-        await purgeCloudflarePaths([`/biz/${cleanBNo}`]);
+        if (checkRateLimit(`cf_purge_sync:${cleanBNo}`, 1, 60_000).allowed) {
+          await purgeCloudflarePaths([`/biz/${cleanBNo}`]);
+        }
         return NextResponse.json({
           success: true,
           cached: true,
@@ -56,6 +61,42 @@ export async function POST(
             b_sector: existingBiz.b_sector
           }
         });
+      }
+    }
+
+    // DB 미등재 사업자번호 중 이미 미등록으로 확정된 블랙리스트 번호는 외부 API·퍼지 호출 없이 즉시 반환
+    if (!existingBiz) {
+      const alreadyInvalid = await isInvalidBusiness(cleanBNo);
+      if (alreadyInvalid) {
+        return NextResponse.json({
+          success: true,
+          cached: true,
+          isInvalid: true,
+          message: "국세청에 등록되지 않은 사업자등록번호입니다.",
+        });
+      }
+    }
+
+    // 분산 IP 봇의 국세청·금융위·공정위 공공 API 쿼터 고갈 방어 (전역 슬라이딩 윈도우 상한)
+    if (!isAdminRequest(request)) {
+      const syncBudget = consumeExternalApiBudget("api_biz_sync_global", {
+        maxPerMinute: 30,
+        maxPerHour: 400,
+      });
+      if (!syncBudget.allowed) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `실시간 외부 공공기관 동기화 한도가 일시적으로 초과되었습니다. ${syncBudget.retryAfterSec}초 후 다시 시도해 주세요.`,
+          },
+          {
+            status: 429,
+            headers: {
+              "Cache-Control": "private, no-store, max-age=0",
+              "Retry-After": String(syncBudget.retryAfterSec),
+            },
+          }
+        );
       }
     }
 
