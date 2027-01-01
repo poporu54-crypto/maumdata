@@ -434,7 +434,7 @@ export async function runSafeTier1EnrichmentBatch(
         npsEnrichedCount++;
 
         if (Array.isArray(npsInfo.monthlyHistory) && npsInfo.monthlyHistory.length > 0) {
-          for (const eh of npsInfo.monthlyHistory.slice(0, 6)) {
+          for (const eh of npsInfo.monthlyHistory.slice(0, 12)) {
             if (!eh.recordMonth) continue;
             await query(
               `INSERT INTO public.business_employment_history (

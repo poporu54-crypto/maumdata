@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { getEditRequestById, updateEditRequestStatus, query } from "@/lib/db";
+import { getEditRequestById, updateEditRequestStatus, pool } from "@/lib/db";
 import { isAdminRequest, isTrustedAdminOrigin, sanitizeHttpUrl } from "@/lib/sessionAuth";
 import { purgeCloudflarePathsAsync } from "@/lib/cloudflare-purge";
 
@@ -70,39 +70,52 @@ export async function POST(
     const safeDescription = (reqData.proposedDescription || "").trim().slice(0, 4000) || null;
     const safeBusinessName = (reqData.proposedBusinessName || "").trim().slice(0, 200) || null;
 
-    await query(
-      `
-      UPDATE businesses 
-      SET brand_name = COALESCE($1, brand_name),
-          homepage = COALESCE($2, homepage),
-          description = COALESCE($3, description),
-          b_nm = COALESCE($5, b_nm)
-      WHERE b_no = $4
-    `,
-      [safeBrandName, safeHomepage, safeDescription, reqData.b_no, safeBusinessName]
-    );
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        "SELECT set_config('maumdata.change_source', 'admin_edit', true)"
+      );
+      await client.query(
+        `
+        UPDATE businesses 
+        SET brand_name = COALESCE($1, brand_name),
+            homepage = COALESCE($2, homepage),
+            description = COALESCE($3, description),
+            b_nm = COALESCE($5, b_nm)
+        WHERE b_no = $4
+      `,
+        [safeBrandName, safeHomepage, safeDescription, reqData.b_no, safeBusinessName]
+      );
 
-    if (reqData.proposedTimeline && Array.isArray(reqData.proposedTimeline)) {
-      for (const ev of reqData.proposedTimeline) {
-        if (!ev?.date || !ev?.title || !ev?.desc) continue;
-        const cleanDate = String(ev.date).replace(/[^0-9]/g, "");
-        if (cleanDate.length !== 8) continue;
+      if (reqData.proposedTimeline && Array.isArray(reqData.proposedTimeline)) {
+        for (const ev of reqData.proposedTimeline) {
+          if (!ev?.date || !ev?.title || !ev?.desc) continue;
+          const cleanDate = String(ev.date).replace(/[^0-9]/g, "");
+          if (cleanDate.length !== 8) continue;
 
-        await query(
-          `
-          INSERT INTO business_timeline (b_no, event_date, event_title, event_description)
-          VALUES ($1, $2, $3, $4)
-          ON CONFLICT (b_no, event_date, event_title) DO UPDATE SET
-            event_description = EXCLUDED.event_description
-        `,
-          [
-            reqData.b_no,
-            cleanDate,
-            String(ev.title).trim().slice(0, 200),
-            String(ev.desc).trim().slice(0, 1000),
-          ]
-        );
+          await client.query(
+            `
+            INSERT INTO business_timeline (b_no, event_date, event_title, event_description)
+            VALUES ($1, $2, $3, $4)
+            ON CONFLICT (b_no, event_date, event_title) DO UPDATE SET
+              event_description = EXCLUDED.event_description
+          `,
+            [
+              reqData.b_no,
+              cleanDate,
+              String(ev.title).trim().slice(0, 200),
+              String(ev.desc).trim().slice(0, 1000),
+            ]
+          );
+        }
       }
+      await client.query("COMMIT");
+    } catch (txErr) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw txErr;
+    } finally {
+      client.release();
     }
 
     await updateEditRequestStatus(requestId, "approved");

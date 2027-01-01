@@ -32,7 +32,6 @@ import {
 import { 
   DartDisclosuresSection, 
   DartKeyDisclosuresSection, 
-  TimelineSection,
   RecommendedSection,
   B2BDueDiligenceSection,
   PublicRecordsAndSummarySection,
@@ -40,6 +39,12 @@ import {
   getCachedPatentsByCompany,
   getCachedPublicContracts,
 } from "./components/DetailSections";
+import BusinessHistorySection from "./components/BusinessHistorySection";
+import {
+  buildUnifiedBusinessHistory,
+  buildMetricTrajectories,
+  sanitizePersonalBirthdates,
+} from "@/lib/businessChangeHistory";
 import { 
   SalarySection, 
   IndustrySection,
@@ -855,12 +860,43 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
     !isNew && business?.fscEmployees && business.fscEmployees > 0 ? business.fscEmployees : null;
   const resolvedFtcChangeHistory =
     !isNew && business?.ftcChangeHistory && business.ftcChangeHistory.trim() && business.ftcChangeHistory.trim() !== "-"
-      ? business.ftcChangeHistory.trim()
+      ? sanitizePersonalBirthdates(business.ftcChangeHistory.trim()) || null
       : null;
   const resolvedFtcModifiedDate =
     !isNew && business?.ftcModifiedDate && business.ftcModifiedDate.trim() && business.ftcModifiedDate.trim() !== "-"
       ? business.ftcModifiedDate.trim()
       : null;
+
+  const unifiedHistory =
+    !isInvalid && !isNew && business
+      ? buildUnifiedBusinessHistory({
+          companyName: business.b_nm || "",
+          currentCeo: business.p_nm || null,
+          startDt: business.start_dt || null,
+          listingDate: resolvedListingDate,
+          listingStatus: business.listing_status || null,
+          closeDate: business.closeDate || null,
+          ntsCloseDate: business.ntsCloseDate || apiStatus?.end_dt || null,
+          taxType: apiStatus?.tax_type || business.taxType || null,
+          rbfTaxType: resolvedRbfTaxType,
+          taxTypeChangeDt: business.taxTypeChangeDt || apiStatus?.tax_type_change_dt || null,
+          ftcChangeHistory: business.ftcChangeHistory || null,
+          ftcModifiedDate: resolvedFtcModifiedDate,
+          timeline: business.historyTimeline,
+          changeLogs: business.changeLogs,
+        })
+      : {
+          entries: [],
+          previousNames: [],
+          previousCeos: [],
+          changeEntryCount: 0,
+          availableCategories: [],
+        };
+
+  const metricTrajectories =
+    !isInvalid && !isNew && business
+      ? buildMetricTrajectories(business, { hideFinancials })
+      : [];
 
   // 실제 DB 검증 데이터만으로 구성한 FAQ (화면 노출 텍스트와 FAQPage JSON-LD 1:1 일치)
   const bizFaqs: FaqItem[] = [];
@@ -1163,6 +1199,30 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                       ) : null;
                     })()}
                   </h1>
+                  {!isNew && unifiedHistory.previousNames.length > 0 && (
+                    <div style={{ marginTop: "6px" }}>
+                      <a
+                        href="#section-history"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "4px",
+                          fontSize: "0.78rem",
+                          fontWeight: 700,
+                          color: "var(--color-warning-text)",
+                          backgroundColor: "var(--color-warning-bg)",
+                          border: "1px solid var(--color-warning-border)",
+                          padding: "3px 9px",
+                          borderRadius: "999px",
+                          textDecoration: "none",
+                          wordBreak: "keep-all",
+                        }}
+                      >
+                        <span>구 상호: {unifiedHistory.previousNames.join(", ")}</span>
+                        <span aria-hidden="true">→</span>
+                      </a>
+                    </div>
+                  )}
                 </div>
 
                 <div style={{
@@ -1248,6 +1308,11 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                     <div style={{ fontSize: "0.84rem", fontWeight: 700, color: "var(--color-text-main)", wordBreak: "keep-all" }}>
                       {business.p_nm && business.p_nm !== "-" ? business.p_nm : "-"}
                     </div>
+                    {unifiedHistory.previousCeos.length > 0 && (
+                      <div style={{ fontSize: "0.7rem", fontWeight: 600, color: "var(--color-text-desc)", marginTop: "2px", wordBreak: "keep-all" }}>
+                        이전 대표: {unifiedHistory.previousCeos.join(", ")}
+                      </div>
+                    )}
                   </div>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: "0.7rem", fontWeight: 700, color: "var(--color-text-desc)", marginBottom: "3px" }}>
@@ -2316,24 +2381,20 @@ export default async function BusinessDetailPage({ params }: { params: any }) {
                   />
                 )}
 
-                {/* 기업 연혁 및 상호 변경 히스토리 */}
-                {(() => {
-                  const timelineData = (business?.historyTimeline && business.historyTimeline.length > 0)
-                    ? business.historyTimeline
-                    : (business?.start_dt && business.start_dt !== "-" && business.start_dt.replace(/[^0-9]/g, "").length === 8
-                      ? [{ eventDate: business.start_dt, eventTitle: "법인 설립", eventDescription: `${business.b_nm} 설립 및 개업` }]
-                      : []);
-                  return (
-                    <TimelineSection
-                      timeline={timelineData}
-                      bNo={cleanBNo}
-                      currentBusinessName={business?.b_nm || ""}
-                      brandName={business?.brand_name || ""}
-                      homepage={effectiveHomepageRaw || ""}
-                      description={business?.description || ""}
-                    />
-                  );
-                })()}
+                {/* 기업 변경 이력 · 과거 → 현재 통합 히스토리 */}
+                {business && (
+                  <BusinessHistorySection
+                    bNo={cleanBNo}
+                    currentBusinessName={business.b_nm || ""}
+                    brandName={business.brand_name || ""}
+                    homepage={effectiveHomepageRaw || ""}
+                    description={business.description || ""}
+                    entries={unifiedHistory.entries}
+                    availableCategories={unifiedHistory.availableCategories}
+                    trajectories={metricTrajectories}
+                    changeEntryCount={unifiedHistory.changeEntryCount}
+                  />
+                )}
 
                 {/* 기업 주변 도보권 점심 맛집 · 비즈니스 미팅 카페 지도 (폐업·휴업·파산 법인은 자동 숨김) */}
                 {isValidAddr(business?.b_adr) && !bizLifecycle.blockExternalHomepage && (

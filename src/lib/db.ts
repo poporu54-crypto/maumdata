@@ -118,6 +118,14 @@ export interface BusinessRecord {
   ftcChangeHistory?: string | null;
   ftcModifiedDate?: string | null;
   hasDisclosures?: boolean;
+  changeLogs?: Array<{
+    id: number;
+    fieldKey: string;
+    oldValue: string;
+    newValue: string;
+    changedAt: string;
+    changeSource: string;
+  }>;
   historyTimeline: Array<{
     eventDate: string;
     eventTitle: string;
@@ -174,8 +182,8 @@ export async function getBusinessByBNo(bNo: string): Promise<BusinessRecord | nu
 
   const business = bizResult.rows[0];
 
-  // 1:N 연도별 재무 이력(최신 50년) · 타임라인 연혁(최신 50건) · 월별 고용 이력(최신 60개월)을 병렬(Promise.all)로 제한 조회하여 RTT 지연 및 과다 페칭 방지
-  const [histResult, timelineResult, empHistResult] = await Promise.all([
+  // 1:N 연도별 재무 이력(최신 50년) · 타임라인 연혁(최신 50건) · 월별 고용 이력(최신 60개월) · 변경 로그(최신 30건) 병렬 조회
+  const [histResult, timelineResult, empHistResult, changeLogsResult] = await Promise.all([
     query(
       `SELECT * FROM (
          SELECT year, revenue, operating_income as "operatingIncome", net_income as "netIncome", 
@@ -209,6 +217,15 @@ export async function getBusinessByBNo(bNo: string): Promise<BusinessRecord | nu
        ORDER BY "recordMonth" ASC`,
       [clean]
     ),
+    query(
+      `SELECT id, field_key as "fieldKey", old_value as "oldValue", new_value as "newValue",
+              changed_at as "changedAt", change_source as "changeSource"
+       FROM public.business_change_logs
+       WHERE b_no = $1
+       ORDER BY changed_at DESC, id DESC
+       LIMIT 30`,
+      [clean]
+    ).catch(() => ({ rows: [] as any[] })),
   ]);
 
   return {
@@ -287,6 +304,14 @@ export async function getBusinessByBNo(bNo: string): Promise<BusinessRecord | nu
     ftcChangeHistory: business.ftc_change_history || null,
     ftcModifiedDate: business.ftc_modified_date || null,
     hasDisclosures: Boolean(business.has_disclosures),
+    changeLogs: changeLogsResult.rows.map((r: any) => ({
+      id: Number(r.id),
+      fieldKey: String(r.fieldKey || ""),
+      oldValue: String(r.oldValue || ""),
+      newValue: String(r.newValue || ""),
+      changedAt: r.changedAt ? new Date(r.changedAt).toISOString() : "",
+      changeSource: String(r.changeSource || "auto_sync"),
+    })),
     historyTimeline: timelineResult.rows.map((r: any) => ({
       eventDate: r.eventDate,
       eventTitle: r.eventTitle,
@@ -847,7 +872,6 @@ export async function upsertBusiness(biz: any) {
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        await client.query(`DELETE FROM business_history WHERE b_no = $1`, [clean]);
         for (const h of uniqueHistoryMap.values()) {
           await client.query(
             `INSERT INTO business_history (
@@ -860,7 +884,7 @@ export async function upsertBusiness(biz: any) {
               total_assets = EXCLUDED.total_assets,
               total_liabilities = EXCLUDED.total_liabilities,
               total_equity = EXCLUDED.total_equity,
-              employees = EXCLUDED.employees`,
+              employees = CASE WHEN EXCLUDED.employees > 0 THEN EXCLUDED.employees ELSE business_history.employees END`,
             [
               clean,
               h.year,
@@ -1477,7 +1501,6 @@ export async function savePatents(bNo: string, patents: any[]) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query("DELETE FROM business_patents WHERE b_no = $1", [clean]);
     for (const p of patents) {
       await client.query(
         `INSERT INTO business_patents (
@@ -1548,7 +1571,6 @@ export async function saveBids(bNo: string, bids: any[]) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query("DELETE FROM business_bids WHERE b_no = $1", [clean]);
     for (const b of bids) {
       await client.query(
         `INSERT INTO business_bids (
@@ -1645,7 +1667,6 @@ export async function saveDisclosures(bNo: string, disclosures: any[]) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query("DELETE FROM business_disclosures WHERE b_no = $1", [clean]);
     for (const d of disclosures) {
       await client.query(
         `
@@ -1684,10 +1705,16 @@ export async function saveDisclosures(bNo: string, disclosures: any[]) {
         [clean]
       );
     } else {
-      await client.query(
-        "UPDATE public.businesses SET has_disclosures = false WHERE b_no = $1 AND has_disclosures IS TRUE",
+      const existingDiscRes = await client.query(
+        "SELECT 1 FROM public.business_disclosures WHERE b_no = $1 LIMIT 1",
         [clean]
       );
+      if ((existingDiscRes.rowCount ?? 0) === 0) {
+        await client.query(
+          "UPDATE public.businesses SET has_disclosures = false WHERE b_no = $1 AND has_disclosures IS TRUE",
+          [clean]
+        );
+      }
     }
     await client.query("COMMIT");
   } catch (err) {

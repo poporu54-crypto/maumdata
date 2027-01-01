@@ -14,6 +14,7 @@ const ALL_SECTIONS: NavSection[] = [
   { id: "section-bids", label: "정부입찰" },
   { id: "section-ip", label: "특허·IP" },
   { id: "dart-disclosures-section", label: "DART공시" },
+  { id: "section-history", label: "변경이력" },
 ];
 
 function SectionNavIcon({ id }: { id: string }) {
@@ -74,6 +75,14 @@ function SectionNavIcon({ id }: { id: string }) {
           <path d="M9 18h6" />
           <path d="M10 22h4" />
           <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
+        </svg>
+      );
+    case "section-history":
+      return (
+        <svg {...common}>
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+          <path d="M3 3v5h5" />
+          <path d="M12 7v5l4 2" />
         </svg>
       );
     default:

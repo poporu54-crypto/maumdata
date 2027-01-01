@@ -132,6 +132,14 @@ export interface BusinessData {
   stockListedShares?: number | null;
   stockPriceDate?: string | null;
   hasDisclosures?: boolean;
+  changeLogs?: Array<{
+    id: number;
+    fieldKey: string;
+    oldValue: string;
+    newValue: string;
+    changedAt: string;
+    changeSource: string;
+  }>;
 }
 
 function parsePositiveFinite(val: unknown): number | null {
