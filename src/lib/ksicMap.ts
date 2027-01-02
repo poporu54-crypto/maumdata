@@ -260,8 +260,6 @@ export function getKsicName(code: string, bNo?: string): string {
  */
 export function getPeerSectorGroup(bSector: string): {
   groupTitle: string;
-  sqlCondition: string;
-  params: string[];
 } {
   const s = (bSector || "").trim();
 
@@ -270,41 +268,23 @@ export function getPeerSectorGroup(bSector: string): {
     s.includes("식품 도매") ||
     s.includes("식품도매") ||
     s.includes("음ㆍ식료품") ||
-    s.includes("과실") && s.includes("도매") ||
-    s.includes("채소") && s.includes("도매") ||
-    s.includes("육류") && s.includes("도매") ||
-    s.includes("수산물") && s.includes("도매") ||
-    s.includes("건어물") && s.includes("도매") ||
-    s.includes("커피") && s.includes("도매") ||
-    s.includes("차류") && s.includes("도매") ||
-    s.includes("빵류") && s.includes("도매") ||
-    s.includes("과자") && s.includes("도매") ||
-    s.includes("낙농품") && s.includes("도매") ||
-    s.includes("반찬") && s.includes("도매") ||
+    (s.includes("과실") && s.includes("도매")) ||
+    (s.includes("채소") && s.includes("도매")) ||
+    (s.includes("육류") && s.includes("도매")) ||
+    (s.includes("수산물") && s.includes("도매")) ||
+    (s.includes("건어물") && s.includes("도매")) ||
+    (s.includes("커피") && s.includes("도매")) ||
+    (s.includes("차류") && s.includes("도매")) ||
+    (s.includes("빵류") && s.includes("도매")) ||
+    (s.includes("과자") && s.includes("도매")) ||
+    (s.includes("낙농품") && s.includes("도매")) ||
+    (s.includes("반찬") && s.includes("도매")) ||
     s.includes("주류 도매") ||
     s.includes("음료 도매") ||
-    s.includes("곡물") && s.includes("도매")
+    (s.includes("곡물") && s.includes("도매"))
   ) {
     return {
       groupTitle: "음ㆍ식료품 및 가공식품 도매업",
-      sqlCondition: `(
-        b.b_sector = $1
-        OR b.b_sector LIKE '463%'
-        OR b.b_sector LIKE '%식품%도매%'
-        OR b.b_sector LIKE '%음ㆍ식료품%도매%'
-        OR b.b_sector LIKE '%과실%도매%'
-        OR b.b_sector LIKE '%육류%도매%'
-        OR b.b_sector LIKE '%수산물%도매%'
-        OR b.b_sector LIKE '%건어물%도매%'
-        OR b.b_sector LIKE '%커피%도매%'
-        OR b.b_sector LIKE '%빵류%도매%'
-        OR b.b_sector LIKE '%낙농품%도매%'
-        OR b.b_sector LIKE '%반찬%도매%'
-        OR b.b_sector LIKE '%주류 도매%'
-        OR b.b_sector LIKE '%음료 도매%'
-        OR b.b_sector LIKE '%음료 및 담배 도매%'
-      )`,
-      params: [s],
     };
   }
 
@@ -312,8 +292,6 @@ export function getPeerSectorGroup(bSector: string): {
   if (s.includes("도매업") || s.includes("상품 중개업")) {
     return {
       groupTitle: s.length <= 15 ? s : "도매 및 상품 중개업",
-      sqlCondition: `(b.b_sector = $1 OR b.b_sector LIKE '%도매업%' OR b.b_sector LIKE '46%')`,
-      params: [s],
     };
   }
 
@@ -321,8 +299,6 @@ export function getPeerSectorGroup(bSector: string): {
   if (s.includes("전자상거래") || s.includes("통신판매") || s.includes("소매업")) {
     return {
       groupTitle: "전자상거래 및 소매업",
-      sqlCondition: `(b.b_sector = $1 OR b.b_sector LIKE '%전자상거래%' OR b.b_sector LIKE '%통신판매%' OR b.b_sector LIKE '%소매업%' OR b.b_sector LIKE '47%')`,
-      params: [s],
     };
   }
 
@@ -338,8 +314,6 @@ export function getPeerSectorGroup(bSector: string): {
   ) {
     return {
       groupTitle: "소프트웨어 개발 및 IT 서비스업",
-      sqlCondition: `(b.b_sector = $1 OR b.b_sector LIKE '%소프트웨어%' OR b.b_sector LIKE '%IT%' OR b.b_sector LIKE '%컴퓨터 프로그래밍%' OR b.b_sector LIKE '%포털%' OR b.b_sector LIKE '%정보 제공%')`,
-      params: [s],
     };
   }
 
@@ -347,8 +321,6 @@ export function getPeerSectorGroup(bSector: string): {
   if (s.includes("반도체") || s.includes("전자부품") || s.includes("전자 부품") || s.includes("인쇄회로")) {
     return {
       groupTitle: "반도체 및 전자부품 제조업",
-      sqlCondition: `(b.b_sector = $1 OR b.b_sector LIKE '%반도체%' OR b.b_sector LIKE '%전자부품%' OR b.b_sector LIKE '%전자 부품%')`,
-      params: [s],
     };
   }
 
@@ -356,8 +328,6 @@ export function getPeerSectorGroup(bSector: string): {
   if (s.includes("식품 제조") || s.includes("식료품 제조") || s.includes("면류") || s.includes("음료 제조") || s.includes("제과") || s.includes("제빵")) {
     return {
       groupTitle: "식료품 및 음료 제조업",
-      sqlCondition: `(b.b_sector = $1 OR b.b_sector LIKE '%식품 제조%' OR b.b_sector LIKE '%식료품 제조%' OR b.b_sector LIKE '%면류%' OR b.b_sector LIKE '%음료 제조%')`,
-      params: [s],
     };
   }
 
@@ -365,15 +335,11 @@ export function getPeerSectorGroup(bSector: string): {
   if (s.includes("의약품") || s.includes("의약 관련") || s.includes("생물학적 제제")) {
     return {
       groupTitle: "의료용 물질 및 의약품 제조업",
-      sqlCondition: `(b.b_sector = $1 OR b.b_sector LIKE '%의약품%' OR b.b_sector LIKE '%의약 관련%')`,
-      params: [s],
     };
   }
 
   // 기본: 동일 b_sector 일치
   return {
     groupTitle: s,
-    sqlCondition: `b.b_sector = $1`,
-    params: [s],
   };
 }

@@ -284,8 +284,31 @@ const MARKET_AREA_DONG_CODES = [
 ];
 
 /**
+ * idx_businesses_indexnow_tier1_recent 부분 인덱스를 그대로 타는 초고속(Index Only Scan ~2.6ms) 최신 동기화 시각 서브쿼리
+ */
+const TIER1_LATEST_BIZ_SYNC_SUBQUERY_SQL = `
+  SELECT nts_last_sync_at
+  FROM public.businesses
+  WHERE b_stt_cd = '01'
+    AND b_nm IS NOT NULL
+    AND b_nm NOT IN ('', '상호 정보 없음', '상호 미등록 사업자')
+    AND nts_last_sync_at IS NOT NULL
+    AND nts_last_sync_at >= '2020-01-01'::timestamptz
+    AND nts_last_sync_at <= NOW() + INTERVAL '2 days'
+    AND (
+      nps_sbscrb_nmps > 0
+      OR COALESCE(latest_revenue, 0) > 0
+      OR market_board IN ('KOSPI', 'KOSDAQ')
+      OR (dart_code IS NOT NULL AND dart_code <> '')
+    )
+  ORDER BY nts_last_sync_at DESC
+  LIMIT 1
+`;
+
+/**
  * Sitemap Index(/sitemap.xml)용 하위 사이트맵 목록 및 각 섹션별 실제 최신 수정일 계산
- * - businesses.has_disclosures 영속 컬럼 + system_settings 스냅샷 갱신 시각 활용 (125K business_disclosures 풀스캔 제거)
+ * - system_settings 스냅샷 저장 시각(updated_at)을 섞지 않고 실제 콘텐츠/동기화 타임스탬프만 사용
+ * - idx_businesses_indexnow_tier1_recent Index Only Scan(~2.6ms)으로 풀스캔 제거
  */
 async function computeSitemapIndexEntries(): Promise<SitemapEntry[]> {
   let coreLastmod: string | undefined;
@@ -294,45 +317,23 @@ async function computeSitemapIndexEntries(): Promise<SitemapEntry[]> {
   let companiesLastmod: string | undefined;
 
   try {
-    const [dbRes, snapMetaRes] = await Promise.all([
+    const [dbRes, shardKeyRes] = await Promise.all([
       query(`
         SELECT
           (SELECT MAX(created_at) FROM public.document_templates WHERE created_at >= '2020-01-01'::timestamptz AND created_at <= NOW() + INTERVAL '2 days') AS max_tpl_dt,
-          (
-            SELECT MAX(
-              GREATEST(
-                CASE WHEN b.nts_last_sync_at >= '2020-01-01'::timestamptz AND b.nts_last_sync_at <= NOW() + INTERVAL '2 days' THEN b.nts_last_sync_at ELSE NULL END,
-                CASE WHEN b.nps_last_sync_at >= '2020-01-01'::timestamptz AND b.nps_last_sync_at <= NOW() + INTERVAL '2 days' THEN b.nps_last_sync_at ELSE NULL END,
-                CASE WHEN b.dart_last_sync_at >= '2020-01-01'::timestamptz AND b.dart_last_sync_at <= NOW() + INTERVAL '2 days' THEN b.dart_last_sync_at ELSE NULL END,
-                CASE WHEN b.fin_last_sync_at >= '2020-01-01'::timestamptz AND b.fin_last_sync_at <= NOW() + INTERVAL '2 days' THEN b.fin_last_sync_at ELSE NULL END
-              )
-            )
-            FROM public.businesses b
-            WHERE ${TIER1_COMPANY_WHERE_SQL}
-          ) AS max_biz_dt
+          (${TIER1_LATEST_BIZ_SYNC_SUBQUERY_SQL}) AS max_biz_dt
       `),
       query(
-        `SELECT key, updated_at
+        `SELECT key
          FROM public.system_settings
-         WHERE key = ANY($1::text[])
-            OR key LIKE 'seo_feed_v3:sitemap_companies_%'
-         ORDER BY key ASC`,
-        [[
-          SEO_SNAP_KEYS.sitemapCore,
-          SEO_SNAP_KEYS.sitemapDirectory,
-          SEO_SNAP_KEYS.sitemapForms,
-          SEO_SNAP_KEYS.sitemapCompaniesShard1,
-        ]]
+         WHERE key LIKE 'seo_feed_v3:sitemap_companies_%'
+         ORDER BY key ASC`
       ),
     ]);
 
-    const snapUpdatedMap = new Map<string, string>();
     const extraShardIndices: number[] = [];
-    for (const r of snapMetaRes.rows) {
-      const k = String(r.key);
-      const iso = toW3CDate(r.updated_at);
-      if (iso) snapUpdatedMap.set(k, iso);
-      const m = /^seo_feed_v3:sitemap_companies_(\d+)$/.exec(k);
+    for (const r of shardKeyRes.rows) {
+      const m = /^seo_feed_v3:sitemap_companies_(\d+)$/.exec(String(r.key));
       if (m) {
         const idx = Number(m[1]);
         if (idx >= 2 && idx <= MAX_COMPANY_SITEMAP_SHARDS) {
@@ -346,21 +347,21 @@ async function computeSitemapIndexEntries(): Promise<SitemapEntry[]> {
     const maxTplDt = toW3CDate(row?.max_tpl_dt);
     const maxBizDt = toW3CDate(row?.max_biz_dt);
 
-    formsLastmod = pickLatestIsoDate(maxTplDt, snapUpdatedMap.get(SEO_SNAP_KEYS.sitemapForms));
-    companiesLastmod = pickLatestIsoDate(maxBizDt, snapUpdatedMap.get(SEO_SNAP_KEYS.sitemapCompaniesShard1));
-    directoryLastmod = pickLatestIsoDate(maxBizDt, snapUpdatedMap.get(SEO_SNAP_KEYS.sitemapDirectory));
-    coreLastmod = pickLatestIsoDate(maxBizDt, maxTplDt, snapUpdatedMap.get(SEO_SNAP_KEYS.sitemapCore));
+    formsLastmod = maxTplDt;
+    companiesLastmod = maxBizDt;
+    directoryLastmod = maxBizDt;
+    coreLastmod = pickLatestIsoDate(maxBizDt, maxTplDt);
 
     const indexEntries: SitemapEntry[] = [
       { loc: `${SITE_URL}/sitemap/core.xml`, lastmod: coreLastmod },
-      { loc: `${SITE_URL}/sitemap/directory.xml`, lastmod: directoryLastmod || companiesLastmod },
+      { loc: `${SITE_URL}/sitemap/directory.xml`, lastmod: directoryLastmod },
       { loc: `${SITE_URL}/sitemap/forms.xml`, lastmod: formsLastmod },
       { loc: `${SITE_URL}/sitemap/companies.xml`, lastmod: companiesLastmod },
     ];
     for (const idx of extraShardIndices) {
       indexEntries.push({
         loc: `${SITE_URL}${getCompanyShardPath(idx)}`,
-        lastmod: pickLatestIsoDate(maxBizDt, snapUpdatedMap.get(getCompanyShardSnapKey(idx))),
+        lastmod: maxBizDt,
       });
     }
     return indexEntries;
@@ -370,7 +371,7 @@ async function computeSitemapIndexEntries(): Promise<SitemapEntry[]> {
 
   return [
     { loc: `${SITE_URL}/sitemap/core.xml`, lastmod: coreLastmod },
-    { loc: `${SITE_URL}/sitemap/directory.xml`, lastmod: directoryLastmod || companiesLastmod },
+    { loc: `${SITE_URL}/sitemap/directory.xml`, lastmod: directoryLastmod },
     { loc: `${SITE_URL}/sitemap/forms.xml`, lastmod: formsLastmod },
     { loc: `${SITE_URL}/sitemap/companies.xml`, lastmod: companiesLastmod },
   ];
@@ -386,18 +387,7 @@ export async function getSitemapIndexEntries(): Promise<SitemapEntry[]> {
 async function computeDirectorySitemapEntries(): Promise<SitemapEntry[]> {
   let bizLastmod: string | undefined;
   try {
-    const res = await query(`
-      SELECT MAX(
-        GREATEST(
-          CASE WHEN nts_last_sync_at >= '2020-01-01'::timestamptz AND nts_last_sync_at <= NOW() + INTERVAL '2 days' THEN nts_last_sync_at ELSE NULL END,
-          CASE WHEN nps_last_sync_at >= '2020-01-01'::timestamptz AND nps_last_sync_at <= NOW() + INTERVAL '2 days' THEN nps_last_sync_at ELSE NULL END,
-          CASE WHEN dart_last_sync_at >= '2020-01-01'::timestamptz AND dart_last_sync_at <= NOW() + INTERVAL '2 days' THEN dart_last_sync_at ELSE NULL END,
-          CASE WHEN fin_last_sync_at >= '2020-01-01'::timestamptz AND fin_last_sync_at <= NOW() + INTERVAL '2 days' THEN fin_last_sync_at ELSE NULL END
-        )
-      ) AS max_dt
-      FROM public.businesses
-      WHERE b_stt_cd = '01'
-    `);
+    const res = await query(`SELECT (${TIER1_LATEST_BIZ_SYNC_SUBQUERY_SQL}) AS max_dt`);
     bizLastmod = toW3CDate(res.rows[0]?.max_dt);
   } catch (err) {
     console.error("[seoFeeds] Failed to query directory sitemap timestamp:", err);
@@ -447,18 +437,7 @@ async function computeCoreSitemapEntries(): Promise<SitemapEntry[]> {
   try {
     const res = await query(`
       SELECT
-        (
-          SELECT MAX(
-            GREATEST(
-              CASE WHEN nts_last_sync_at >= '2020-01-01'::timestamptz AND nts_last_sync_at <= NOW() + INTERVAL '2 days' THEN nts_last_sync_at ELSE NULL END,
-              CASE WHEN nps_last_sync_at >= '2020-01-01'::timestamptz AND nps_last_sync_at <= NOW() + INTERVAL '2 days' THEN nps_last_sync_at ELSE NULL END,
-              CASE WHEN dart_last_sync_at >= '2020-01-01'::timestamptz AND dart_last_sync_at <= NOW() + INTERVAL '2 days' THEN dart_last_sync_at ELSE NULL END,
-              CASE WHEN fin_last_sync_at >= '2020-01-01'::timestamptz AND fin_last_sync_at <= NOW() + INTERVAL '2 days' THEN fin_last_sync_at ELSE NULL END
-            )
-          )
-          FROM public.businesses
-          WHERE b_stt_cd = '01'
-        ) AS max_biz_sync_dt,
+        (${TIER1_LATEST_BIZ_SYNC_SUBQUERY_SQL}) AS max_biz_sync_dt,
         (SELECT MAX(created_at) FROM public.document_templates WHERE created_at >= '2020-01-01'::timestamptz AND created_at <= NOW() + INTERVAL '2 days') AS max_tpl_dt
     `);
     const row = res.rows[0];
@@ -908,13 +887,12 @@ export async function rebuildAllSeoFeedSnapshots() {
     expiresAt: Date.now() + SEO_MEMORY_TTL_MS,
   });
 
-  const rebuiltIso = new Date().toISOString();
-  const companiesLastmod = pickLatestIsoDate(shardLastmods[0]?.lastmod, rebuiltIso);
-  const directoryLastmod = pickLatestIsoDate(extractLatestLastmod(sitemapDirectory), companiesLastmod, rebuiltIso);
-  const formsLastmod = pickLatestIsoDate(extractLatestLastmod(sitemapForms), rebuiltIso);
-  const coreLastmod = pickLatestIsoDate(extractLatestLastmod(sitemapCore), companiesLastmod, formsLastmod, rebuiltIso);
+  const companiesLastmod = shardLastmods[0]?.lastmod;
+  const directoryLastmod = pickLatestIsoDate(extractLatestLastmod(sitemapDirectory), companiesLastmod);
+  const formsLastmod = extractLatestLastmod(sitemapForms);
+  const coreLastmod = pickLatestIsoDate(extractLatestLastmod(sitemapCore), companiesLastmod, formsLastmod);
 
-  // 무중단 하위 호환: 배포 전 실서버(v2)가 읽는 4개 고정 인덱스 키도 최신 시각으로 병행 갱신
+  // 무중단 하위 호환: 배포 전 실서버(v2)가 읽는 4개 고정 인덱스 키도 실제 최신 수정일로 병행 갱신
   const legacySitemapIndexV2: SitemapEntry[] = [
     { loc: `${SITE_URL}/sitemap/core.xml`, lastmod: coreLastmod },
     { loc: `${SITE_URL}/sitemap/directory.xml`, lastmod: directoryLastmod },
@@ -928,7 +906,7 @@ export async function rebuildAllSeoFeedSnapshots() {
   for (let s = 2; s <= companyShardCount; s++) {
     sitemapIndexV3.push({
       loc: `${SITE_URL}${getCompanyShardPath(s)}`,
-      lastmod: pickLatestIsoDate(shardLastmods[s - 1]?.lastmod, rebuiltIso),
+      lastmod: shardLastmods[s - 1]?.lastmod,
     });
   }
   await saveSeoSnapshot(SEO_SNAP_KEYS.sitemapIndexV3, sitemapIndexV3);
