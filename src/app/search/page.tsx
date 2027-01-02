@@ -1,4 +1,4 @@
-import React, { Suspense } from "react";
+import React from "react";
 import { Metadata } from "next";
 import Link from "next/link";
 import SearchForm from "@/components/SearchForm";
@@ -44,47 +44,6 @@ export async function generateMetadata({ searchParams }: SearchPageProps): Promi
 }
 
 interface UnifiedSearchResult extends UnifiedSearchResultItem {}
-
-// 검색결과 로딩 시 시각적 CLS 및 체감 로딩 속도 완화를 위한 스켈레톤 로더 UI
-function SearchResultsSkeleton() {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "16px", width: "100%" }}>
-      <style dangerouslySetInnerHTML={{__html: `
-        @keyframes pulse-custom {
-          0%, 100% { opacity: 0.6; }
-          50% { opacity: 0.3; }
-        }
-        .skeleton-item {
-          animation: pulse-custom 1.5s infinite ease-in-out;
-        }
-      `}} />
-      <div className="skeleton-item" style={{ width: "130px", height: "14px", borderRadius: "4px", backgroundColor: "var(--color-border)" }} />
-      {[1, 2, 3].map((i) => (
-        <div key={i} style={{
-          padding: "24px",
-          borderRadius: "18px",
-          border: "1px solid var(--color-border)",
-          backgroundColor: "var(--bg-color-card)",
-          display: "flex",
-          flexDirection: "column",
-          gap: "12px",
-          boxShadow: "var(--shadow-sm)",
-          boxSizing: "border-box"
-        }}>
-          <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
-            <div style={{ display: "flex", flexDirection: "column", gap: "6px", width: "60%" }}>
-              <div className="skeleton-item" style={{ width: "80%", height: "20px", borderRadius: "6px", backgroundColor: "var(--color-border)" }} />
-              <div className="skeleton-item" style={{ width: "50%", height: "12px", borderRadius: "4px", backgroundColor: "var(--color-border)" }} />
-            </div>
-            <div className="skeleton-item" style={{ width: "95px", height: "22px", borderRadius: "20px", backgroundColor: "var(--color-border)" }} />
-          </div>
-          <div className="skeleton-item" style={{ width: "75%", height: "14px", borderRadius: "4px", backgroundColor: "var(--color-border)" }} />
-          <div className="skeleton-item" style={{ width: "45%", height: "14px", borderRadius: "4px", backgroundColor: "var(--color-border)" }} />
-        </div>
-      ))}
-    </div>
-  );
-}
 
 // 검색 결과가 존재하지 않을 때 추천 링크 목록과 함께 오류 메시지를 띄우는 비동기 컴포넌트
 async function NoSearchResultSection({ searchQuery }: { searchQuery: string }) {
@@ -309,9 +268,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
         </div>
 
         {searchQuery ? (
-          <Suspense fallback={<SearchResultsSkeleton />}>
-            <SearchResultList searchQuery={searchQuery} />
-          </Suspense>
+          <SearchResultList searchQuery={searchQuery} />
         ) : (
           <div style={{
             textAlign: "center",

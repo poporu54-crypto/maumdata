@@ -1,4 +1,4 @@
-import React, { Suspense } from "react";
+import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import CompareSelectorClient from "./CompareSelectorClient";
@@ -126,9 +126,7 @@ export default function CompareHubPage() {
         </div>
 
         {/* 기업 선택기 */}
-        <Suspense fallback={<div className="card" style={{ height: "160px" }} />}>
-          <CompareSelectorClient />
-        </Suspense>
+        <CompareSelectorClient />
 
         <div style={{ marginTop: "24px" }}>
           <AdBanner />

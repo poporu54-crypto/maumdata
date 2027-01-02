@@ -1,4 +1,4 @@
-import React, { Suspense } from "react";
+import React from "react";
 import type { Metadata } from "next";
 import PartnersFormClient from "./PartnersFormClient";
 import StatsRelatedNav from "@/components/StatsRelatedNav";
@@ -214,9 +214,7 @@ export default function PartnersPage() {
           </div>
         </div>
 
-        <Suspense fallback={<div className="card" style={{ height: "360px" }} />}>
-          <PartnersFormClient />
-        </Suspense>
+        <PartnersFormClient />
 
         <StatsRelatedNav currentPath="/partners" />
       </div>
